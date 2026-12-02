@@ -89,7 +89,7 @@ function bienvenida() {
 function ajustarZoom() {
   const pg = pagAct(), sc = S.el.querySelector('.inf-scroll'), hoja = S.el.querySelector('.inf-hoja'), cont = S.el.querySelector('.pg-esc'); if (!pg || !sc || !cont) return;
   const [W, H] = medida(pg);
-  const fit = Math.max(.1, Math.min((sc.clientWidth - 48) / (W * MM), (sc.clientHeight - 48) / (H * MM))), z = S.zoom || fit;
+  const fit = Math.max(.1, Math.min((sc.clientWidth - 26) / (W * MM), (sc.clientHeight - 26) / (H * MM))), z = S.zoom || fit;
   cont.style.transform = `scale(${z})`; hoja.style.width = `${W * MM * z}px`; hoja.style.height = `${H * MM * z}px`;
   S.z = z;
   const bz = S.el.querySelector('#infZ'); if (bz) bz.textContent = S.zoom ? `${Math.round(S.zoom / fit * 100)} %` : 'Ajustar';
