@@ -14,14 +14,18 @@ import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
 import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
-import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre } from './uni-dibujo.js';
+import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
 const parteAct = () => !libre() && unilinealEnDos(S.p) ? (S.parte || 'ac') : undefined;
 const vbAct = () => libre() ? vbLibre(libre()) : parteAct() === 'dc' ? VB_DC : VB_UNI;   // hoja del unilineal (mm)
-/* Editor: tool = sel | linea | texto | sim | bloque; sel = índices elegidos; temp = línea en curso */
-const S = { p: null, el: null, cb: {}, zoom: null, z: 1, tool: 'sel', color: 'ca', sim: 'interruptor', bloque: null, sel: new Set(), temp: null, hist: [], fut: [], orto: true, menu: null, bloques: [], ocultos: [], mouse: null, D: null };
+/* Editor: tool = sel | linea | texto | sim | bloque | fig; sel = índices elegidos; temp = línea o figura en curso.
+   w = grosor de lo que se dibuja; cLibre = color elegido con el selector (manda sobre la paleta);
+   fig = circ | rect | punto | puntoB; relleno de las figuras = none | #fff | #111 | trazo */
+const FIGURAS = { circ: 'Círculo', rect: 'Rectángulo', punto: 'Punto de unión (negro)', puntoB: 'Punto blanco (conductor)' };
+const S = { p: null, el: null, cb: {}, zoom: null, z: 1, tool: 'sel', color: 'ca', w: LW_UNI, cLibre: null, fig: 'circ', relleno: 'none', sim: 'interruptor', bloque: null, sel: new Set(), temp: null, hist: [], fut: [], orto: true, menu: null, bloques: [], ocultos: [], mouse: null, D: null };
 const uni = () => (S.p.uni ||= {});
+const colAct = () => S.cLibre ? { c: S.cLibre } : (COLORES_LINEA.find(c => c.k === S.color) || COLORES_LINEA[0]);
 const libre = () => S.p.uni?.libre || null;
 const activo = () => !!S.el?.isConnected;
 const cambio = () => { S.cb.cambio && S.cb.cambio(); };
@@ -50,21 +54,25 @@ function dibujarSVG() {
 }
 function ayuda() {
   return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo · usa la barra de arriba para dibujar, elegir y mover partes',
-    linea: 'Clic en cada punto · Enter o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
+    linea: 'Clic en cada punto · Enter o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, fig: S.fig === 'circ' ? 'Clic en el centro y otro clic en el borde · Esc para terminar' : S.fig === 'rect' ? 'Clic en una esquina y otro en la esquina opuesta · Esc para terminar' : 'Clic donde va el punto · Esc para terminar', bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
 }
 
 /* ---------- Barra de herramientas del dibujo ---------- */
 function barra() {
   const el = S.el?.querySelector('#uniHerr'); if (!el) return;
   const b = (act, k, txt, on, tit = '', dis = false) => `<button class="uh-b" data-act="${act}" ${k != null ? `data-k="${k}"` : ''} aria-pressed="${!!on}" title="${esc(tit)}" ${dis ? 'disabled' : ''}>${txt}</button>`;
-  const col = COLORES_LINEA.find(c => c.k === S.color);
+  const col = colAct();
   const visibles = [...BLOQUES_INCLUIDOS.filter(x => !S.ocultos.includes(x.id)), ...S.bloques];
   el.innerHTML = `
     ${b('uni-tool', 'sel', `${ic('cursor', 15)} Seleccionar`, S.tool === 'sel', 'Elegir, mover, copiar y borrar partes')}
-    <span class="uh-g">${b('uni-tool', 'linea', `${ic('pline', 15)} Línea`, S.tool === 'linea', 'Dibujar una línea (clic en cada punto)')}<span class="uh-cols">${COLORES_LINEA.map(c => `<button class="uh-col" data-act="uni-color" data-k="${c.k}" aria-pressed="${S.color === c.k}" title="${esc(c.n)}" style="--c:${c.c}${c.dash ? ';--d:dashed' : ''}"></button>`).join('')}</span></span>
+    <span class="uh-g">${b('uni-tool', 'linea', `${ic('pline', 15)} Línea`, S.tool === 'linea', 'Dibujar una línea (clic en cada punto)')}<span class="uh-cols">${COLORES_LINEA.map(c => `<button class="uh-col" data-act="uni-color" data-k="${c.k}" aria-pressed="${S.color === c.k}" title="${esc(c.n)}" style="--c:${c.c}${c.dash ? ';--d:dashed' : ''}"></button>`).join('')}<input type="color" class="uh-pick" data-uh="c" value="${S.cLibre || col.c}" title="Otro color" aria-pressed="${!!S.cLibre}"></span>
+      <select class="uh-sel" data-uh="w" title="Grosor de lo que dibujas (y de lo elegido)">${GROSORES.map(([g, n]) => `<option value="${g}" ${S.w === g ? 'selected' : ''}>${n}</option>`).join('')}${GROSORES.some(([g]) => g === S.w) ? '' : `<option value="${S.w}" selected>${S.w}</option>`}<option value="otro">Otro…</option></select></span>
     ${b('uni-tool', 'texto', `${ic('text', 15)} Texto`, S.tool === 'texto')}
     <span class="uh-dd">${b('uni-menu', 'sim', `${ic('inverter', 15)} Símbolo ▾`, S.tool === 'sim' || S.menu === 'sim', 'Interruptor, diferencial, inversor, MPPT, módulo, tierra…')}
       ${S.menu === 'sim' ? `<div class="uh-menu">${Object.entries(SIMBOLOS).map(([k, s]) => `<button data-act="uni-sim" data-k="${k}"><svg viewBox="-8 -8 16 16" width="22" height="22">${s.svg || '<rect x="-7" y="-5" width="14" height="10" fill="none" stroke="' + s.rect.c + '" stroke-width=".8"/>'}</svg>${esc(s.n)}</button>`).join('')}</div>` : ''}</span>
+    <span class="uh-dd">${b('uni-menu', 'fig', `${ic('shape', 15)} Figuras ▾`, S.tool === 'fig' || S.menu === 'fig', 'Círculo, rectángulo y puntos, con relleno')}
+      ${S.menu === 'fig' ? `<div class="uh-menu">${Object.entries(FIGURAS).map(([k, n]) => `<button data-act="uni-fig" data-k="${k}"><svg viewBox="-8 -8 16 16" width="22" height="22">${k === 'rect' ? '<rect x="-6" y="-4.5" width="12" height="9" fill="none" stroke="#111" stroke-width=".8"/>' : k === 'circ' ? '<circle r="5.5" fill="none" stroke="#111" stroke-width=".8"/>' : `<circle r="2.6" fill="${k === 'punto' ? '#111' : '#fff'}" stroke="#111" stroke-width=".8"/>`}</svg>${n}</button>`).join('')}</div>` : ''}</span>
+    ${S.tool === 'fig' && ['circ', 'rect'].includes(S.fig) ? `<select class="uh-sel" data-uh="rel" title="Relleno de la figura">${RELLENOS_UNI.map(([k, n]) => `<option value="${k}" ${S.relleno === k ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}
     <span class="uh-dd">${b('uni-menu', 'bloques', `${ic('block', 15)} Bloques ▾`, S.tool === 'bloque' || S.menu === 'bloques', 'Conjuntos guardados para insertar')}
       ${S.menu === 'bloques' ? `<div class="uh-menu uh-bloques">${visibles.map(x => `<div class="uh-bl"><button data-act="uni-bloque" data-k="${x.id}">${esc(x.nombre)}${x.id.startsWith('inc-') ? ' <em>incluido</em>' : ''}</button><button class="uh-del" data-act="uni-bloque-del" data-k="${x.id}" title="${x.id.startsWith('inc-') ? 'Quitar de la lista' : 'Borrar el bloque'}">${ic('trash', 13)}</button></div>`).join('') || '<p>Sin bloques.</p>'}
         <hr><button data-act="uni-bloque-crear" ${S.sel.size ? '' : 'disabled'}>${ic('plus', 13)} Crear bloque con lo seleccionado</button>${S.ocultos.length ? `<button data-act="uni-bloque-ver">Volver a mostrar los incluidos (${S.ocultos.length})</button>` : ''}</div>` : ''}</span>
@@ -73,7 +81,7 @@ function barra() {
     ${b('uni-borrar', null, `${ic('trash', 15)}`, false, 'Borrar lo seleccionado (Supr)', !S.sel.size)}
     ${b('uni-undo', null, ic('undo', 15), false, 'Deshacer (Ctrl+Z)', !S.hist.length)}${b('uni-redo', null, ic('redo', 15), false, 'Rehacer (Ctrl+Y)', !S.fut.length)}
     <span class="uh-sep"></span>${b('uni-orto', null, 'ORTO', S.orto, 'Líneas solo horizontales y verticales')}
-    <span class="tb-sp"></span>${libre() ? b('uni-regenerar', null, 'Volver a la base', false, 'Descarta el dibujo a mano y vuelve a armarlo con los datos') : `<span class="uh-nota" title="${esc(col ? col.n : '')}">Al dibujar o elegir partes, el unilineal pasa a dibujo editable</span>`}`;
+    <span class="tb-sp"></span>${b('uni-blanco', null, 'Hoja en blanco', false, 'Empezar un unilineal desde cero, sin la base')}${libre() ? b('uni-regenerar', null, 'Volver a la base', false, 'Descarta el dibujo a mano y vuelve a armarlo con los datos') : `<span class="uh-nota" title="${esc(col ? col.n : '')}">Al dibujar o elegir partes, el unilineal pasa a dibujo editable</span>`}`;
 }
 
 /* ---------- Pasar a dibujo editable, historial, portapapeles ---------- */
@@ -139,13 +147,23 @@ function ajustarPunto(q) {
 function temporal() {
   const g = S.el?.querySelector('#uniTemp'); if (!g) return;
   let s = '';
-  const col = COLORES_LINEA.find(c => c.k === S.color) || COLORES_LINEA[0];
-  if (S.tool === 'linea' && S.temp) { const pts = S.mouse ? [...S.temp, ajustarPunto(S.mouse)] : S.temp; s += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${col.c}" stroke-width="${col.w || .3}" ${col.dash ? `stroke-dasharray="${col.dash}"` : ''} opacity=".8"/>`; }
+  const col = colAct();
+  if (S.tool === 'fig' && S.mouse) { const q = ajustarPunto(S.mouse), n = S.temp && figuraDe(S.temp[0], q); s += n ? `<g opacity=".7">${svgElem(n)}</g>` : ''; if (!S.temp && !['circ', 'rect'].includes(S.fig)) s += `<g opacity=".6">${svgElem(figuraDe(q, q))}</g>`; s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
+  if (S.tool === 'linea' && S.temp) { const pts = S.mouse ? [...S.temp, ajustarPunto(S.mouse)] : S.temp; s += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${col.c}" stroke-width="${S.w}" ${col.dash ? `stroke-dasharray="${col.dash}"` : ''} opacity=".8"/>`; }
   if (S.mouse && S.tool === 'sim') s += `<g opacity=".55">${elemsSimbolo(S.sim, red(S.mouse[0]), red(S.mouse[1])).map(svgElem).join('')}</g>`;
   if (S.mouse && S.tool === 'bloque') { const B = bloquePorId(S.bloque); if (B) s += `<g opacity=".5" transform="translate(${red(S.mouse[0])} ${red(S.mouse[1])})">${B.elems.map(svgElem).join('')}</g>`; }
   if (S.D && S.D.modo === 'caja') { const a = S.D.a, b = S.D.b, izq = b[0] >= a[0]; s += `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(b[0] - a[0])}" height="${Math.abs(b[1] - a[1])}" fill="${izq ? 'rgba(61,123,255,.12)' : 'rgba(47,208,107,.12)'}" stroke="${izq ? '#3D7BFF' : '#2FD06B'}" stroke-width=".3" ${izq ? '' : 'stroke-dasharray="1.5 1"'}/>`; }
   if (S.mouse && S.tool === 'linea') { const q = ajustarPunto(S.mouse); s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
   g.innerHTML = s;
+}
+/* Figura nueva entre dos puntos (círculo: centro y borde; rectángulo: esquinas opuestas; puntos: solo el primero) */
+function figuraDe(a, b) {
+  const c = colAct().c, base = { c, sw: S.w, ...(S.relleno !== 'none' ? { fill: S.relleno } : {}) };
+  if (S.fig === 'punto') return { t: 'c', x: a[0], y: a[1], r: .55, c: '#111', sw: LW_UNI, fill: '#111' };
+  if (S.fig === 'puntoB') return { t: 'c', x: a[0], y: a[1], r: .6, c, sw: S.w, fill: '#fff' };
+  if (S.fig === 'circ') { const r = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100) / 100; return r > 0 ? { t: 'c', x: a[0], y: a[1], r, ...base } : null; }
+  const w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+  return w > 0 && h > 0 ? { t: 'r', x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w, h, ...base, sw: S.w } : null;
 }
 const bloquePorId = id => BLOQUES_INCLUIDOS.find(x => x.id === id) || S.bloques.find(x => x.id === id);
 
@@ -160,6 +178,12 @@ document.addEventListener('pointerdown', ev => {
     const r = ajustarPunto(q);
     if (!S.temp) S.temp = [r]; else if (!(r[0] === S.temp[S.temp.length - 1][0] && r[1] === S.temp[S.temp.length - 1][1])) S.temp.push(r);
     temporal(); return;
+  }
+  if (S.tool === 'fig') {
+    const r = ajustarPunto(q);
+    if (['circ', 'rect'].includes(S.fig) && !S.temp) { S.temp = [r]; temporal(); return; }
+    const n = figuraDe(S.temp ? S.temp[0] : r, r); S.temp = null; if (!n) { temporal(); return; }
+    const L = asegurarLibre(); antes(); L.elems.push(n); S.sel = new Set([L.elems.length - 1]); listo(false); barra(); return;
   }
   if (S.tool === 'texto') { const L = asegurarLibre(); antes(); L.elems.push({ t: 'x', x: red(q[0]), y: red(q[1]), s: 'Texto', size: 1.6, a: 'start', b: false, it: true, c: '#111' }); const i = L.elems.length - 1; S.sel = new Set([i]); S.tool = 'sel'; listo(); barra(); editarTextoLibre(i, true); return; }
   if (S.tool === 'sim') { const L = asegurarLibre(); antes(); const es = elemsSimbolo(S.sim, red(q[0]), red(q[1])), i0 = L.elems.length; L.elems.push(...es); S.sel = new Set(es.map((_, k) => i0 + k)); listo(false); barra(); return; }
@@ -205,14 +229,15 @@ document.addEventListener('pointerup', ev => {
 document.addEventListener('dblclick', ev => {
   if (!activo()) return;
   if (S.tool === 'linea' && S.temp) { terminarLinea(); return; }
-  const g = ev.target.closest?.('.uni-papel [data-i]'); if (!g || !libre()) return;
+  if (!libre()) { const t = ev.target.closest?.('.uni-papel text[data-u]') || document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.uni-papel text[data-u]'); if (t && S.tool === 'sel') editarTexto(t); return; }
+  const g = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.uni-papel [data-i]') || ev.target.closest?.('.uni-papel [data-i]'); if (!g) return;
   const i = +g.dataset.i; if (libre().elems[i]?.t === 'x') editarTextoLibre(i);
 });
 function terminarLinea() {
   const pts = S.temp; S.temp = null;
   if (pts && pts.length >= 2) {
-    const L = asegurarLibre(), c = COLORES_LINEA.find(x => x.k === S.color) || COLORES_LINEA[0]; antes();
-    L.elems.push({ t: 'l', pts, c: c.c, w: c.w || .3, ...(c.dash ? { dash: c.dash } : {}) }); S.sel = new Set([L.elems.length - 1]); listo(false); barra();
+    const L = asegurarLibre(), c = colAct(); antes();
+    L.elems.push({ t: 'l', pts, c: c.c, w: S.w, ...(c.dash ? { dash: c.dash } : {}) }); S.sel = new Set([L.elems.length - 1]); listo(false); barra();
   } else temporal();
 }
 function editarTextoLibre(i, nuevo) {
@@ -308,9 +333,14 @@ export function accionUnilineal(a, b) {
   if (!a.startsWith('uni-')) return false;
   const cerrarMenu = () => { S.menu = null; };
   if (a === 'uni-tool') { S.tool = b.dataset.k; S.temp = null; cerrarMenu(); barra(); dibujarSVG(); }
-  if (a === 'uni-color') { S.color = b.dataset.k; S.tool = 'linea'; barra(); dibujarSVG();
-    const L = libre(), c = COLORES_LINEA.find(x => x.k === S.color);   // con líneas elegidas: les cambia el color
-    if (L && S.sel.size && [...S.sel].some(i => L.elems[i]?.t === 'l')) { antes(); S.sel.forEach(i => { const e = L.elems[i]; if (e?.t === 'l') { e.c = c.c; e.w = c.w || .3; if (c.dash) e.dash = c.dash; else delete e.dash; } }); S.tool = 'sel'; listo(); barra(); } }
+  if (a === 'uni-color') { S.color = b.dataset.k; S.cLibre = null; const conSel = libre() && [...S.sel].some(i => TRAZO.has(libre().elems[i]?.t));
+    if (!conSel && S.tool !== 'fig') S.tool = 'linea'; barra(); dibujarSVG();
+    if (conSel) { const L = libre(), c = colAct(); antes(); S.sel.forEach(i => { const e = L.elems[i]; if (!TRAZO.has(e?.t)) return; e.c = c.c; if (e.t === 'l') { if (c.dash) e.dash = c.dash; else delete e.dash; } }); listo(); barra(); } }   // con partes elegidas: les cambia el color
+  if (a === 'uni-fig') { S.fig = b.dataset.k; S.tool = 'fig'; S.temp = null; cerrarMenu(); barra(); dibujarSVG(); }
+  if (a === 'uni-blanco') {
+    if (!confirm(libre() ? '¿Borrar todo el dibujo y empezar el unilineal en una hoja en blanco? (se puede deshacer con Ctrl+Z)' : '¿Empezar el unilineal desde cero, en una hoja en blanco? (con «Volver a la base» se arma de nuevo con los datos; también se puede deshacer con Ctrl+Z)')) return true;
+    antes(); uni().libre = { elems: [], desde: 'blanco', vb: [...VB_UNI] }; S.sel.clear(); S.tool = 'linea'; listo(); barra(); toast('Hoja en blanco: dibuja con Línea, Figuras, Símbolo, Texto y Bloques');
+  }
   if (a === 'uni-menu') { S.menu = S.menu === b.dataset.k ? null : b.dataset.k; barra(); }
   if (a === 'uni-sim') { S.sim = b.dataset.k; S.tool = 'sim'; cerrarMenu(); barra(); dibujarSVG(); }
   if (a === 'uni-bloque') { S.bloque = b.dataset.k; S.tool = 'bloque'; cerrarMenu(); barra(); dibujarSVG(); }
@@ -343,6 +373,7 @@ export function accionUnilineal(a, b) {
   if (a === 'uni-reset-all') { if (confirm('¿Volver todos los textos del unilineal al texto calculado?')) { uni().textos = {}; listo(); } }
   return true;
 }
+const TRAZO = new Set(['l', 'r', 'c', 'p']);   // partes con trazo (color, grosor y, las cerradas, relleno)
 function listo(panel = true) { cambio(); dibujarSVG(); if (panel) S.cb.panel && S.cb.panel(); }
 
 document.addEventListener('change', ev => {
@@ -362,6 +393,16 @@ document.addEventListener('change', ev => {
     else if (c === 'seccion') st.seccion = parseNum(v) || 6;
   }
   listo(typeof v === 'boolean' || k === 'u.base' || k === 'u.laminas' ||['p.inversor', 'p.cantInv'].includes(k) || pre === 's' || pre === 'L');
+});
+
+/* Barra: grosor, otro color y relleno. Si hay partes elegidas, también se les aplica */
+document.addEventListener('change', ev => {
+  const t = ev.target; if (!activo() || !t.matches?.('#uniHerr [data-uh]')) return;
+  const k = t.dataset.uh, L = libre(), el = L ? [...S.sel].map(i => L.elems[i]).filter(e => TRAZO.has(e?.t)) : [];
+  if (k === 'w') { let v = t.value; if (v === 'otro') { const n = parseNum(prompt('Grosor de la línea (mm de la hoja; el unilineal usa 0,13):', String(S.w).replace('.', ','))); if (!(n > 0)) { barra(); return; } v = n; } S.w = +v; if (el.length) { antes(); el.forEach(e => { if (e.t === 'l') e.w = S.w; else e.sw = S.w; }); listo(); } }
+  if (k === 'c') { S.cLibre = t.value; if (el.length) { antes(); el.forEach(e => { e.c = S.cLibre; }); listo(); } else if (S.tool !== 'fig') S.tool = 'linea'; }
+  if (k === 'rel') { S.relleno = t.value; if (el.length) { antes(); el.forEach(e => { if (e.t !== 'l') { if (S.relleno === 'none') delete e.fill; else e.fill = S.relleno; } }); listo(); } }
+  barra(); dibujarSVG();
 });
 
 /* ---------- Clic en un texto del diagrama: escribirlo ahí mismo ---------- */
@@ -434,17 +475,21 @@ function galeria() {
 /* ---------- Panel cuando el unilineal es un dibujo editable ---------- */
 function panelLibre(p, sec) {
   const L = p.uni.libre, el = [...S.sel].map(i => L.elems[i]).filter(Boolean), tipos = new Set(el.map(e => e.t));
-  const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo' };
-  let h = sec('Dibujo editable', `<p class="mut">El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo: elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo.</p>
+  const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo', c: 'círculo', p: 'trazo' };
+  let h = sec('Dibujo editable', `<p class="mut">${L.desde === 'blanco' ? 'El unilineal se dibuja desde cero (hoja en blanco):' : `El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo:`} elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo.</p>
     <p class="mut">Los datos del proyecto (inversor, strings, largos) ya no cambian este dibujo solos.</p>
     <div class="row wrap"><button class="btn sm" data-act="uni-bases">Elegir otra base</button><button class="btn sm" data-act="uni-regenerar">Volver a la base</button></div>`);
   if (!el.length) return h + sec('Selección', '<p class="mut">Nada elegido. Clic en una parte, o arrastra una ventana: de izquierda a derecha toma lo que queda adentro; de derecha a izquierda, lo que toca.</p>');
   const v = (k, def) => { const xs = [...new Set(el.map(e => e[k]))]; return xs.length === 1 ? (xs[0] ?? def) : def; };
   let c = `<p class="mut">${el.length} parte(s): ${[...tipos].map(t => N[t]).join(', ')}.</p>`;
-  if (tipos.has('l') || tipos.has('r')) {
-    c += `<label class="f"><span>Color del trazo</span><select class="in" data-ued="c"><option value="">—</option>${COLORES_LINEA.map(x => `<option value="${x.c}" ${v('c') === x.c ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>
-      <div class="row"><label class="f"><span>Grosor</span><select class="in" data-ued="w"><option value="">—</option>${[['.2', 'Fino'], ['.3', 'Normal'], ['.4', 'Grueso'], ['.6', 'Muy grueso']].map(([g, n]) => `<option value="${g}" ${String(v('w', v('sw'))) === g ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="chk"><input type="checkbox" data-ued="dash" ${v('dash') ? 'checked' : ''}> Punteada</label></div>`;
+  if ([...tipos].some(t => TRAZO.has(t))) {
+    const cc = v('c'), gw = el.filter(e => TRAZO.has(e.t)).map(e => e.t === 'l' ? e.w : e.sw), g1 = new Set(gw).size === 1 ? gw[0] : null, cerradas = el.filter(e => ['r', 'c', 'p'].includes(e.t));
+    c += `<div class="row"><label class="f"><span>Color del trazo</span><select class="in" data-ued="c"><option value="">—</option>${COLORES_LINEA.map(x => `<option value="${x.c}" ${cc === x.c ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}${cc && cc !== 'none' && !COLORES_LINEA.some(x => x.c === cc) ? `<option value="${esc(cc)}" selected>${esc(cc)}</option>` : ''}</select></label>
+      <label class="f" style="flex:0 0 auto"><span>Otro</span><input type="color" class="in uh-pick" data-ued="c" value="${/^#[0-9a-f]{6}$/i.test(cc || '') ? cc : '#111111'}"></label></div>
+      <div class="row"><label class="f"><span>Grosor</span><input class="in" data-ued="w" list="uniGros" value="${g1 != null ? String(g1).replace('.', ',') : ''}" placeholder="0,13 = como el unilineal" inputmode="decimal"><datalist id="uniGros">${GROSORES.map(([g, n]) => `<option value="${String(g).replace('.', ',')}">${n}</option>`).join('')}</datalist></label>
+      <label class="chk"><input type="checkbox" data-ued="dash" ${v('dash') ? 'checked' : ''}> Punteada</label></div>
+      ${cerradas.length ? `<label class="f"><span>Relleno (interior)</span><select class="in" data-ued="fill">${(() => { const fs = [...new Set(cerradas.map(e => !e.fill || e.fill === 'none' ? 'none' : e.fill))], f1 = fs.length === 1 ? fs[0] : ''; return `${f1 ? '' : '<option value="">—</option>'}${RELLENOS_UNI.map(([k, n]) => `<option value="${k}" ${f1 === k ? 'selected' : ''}>${n}</option>`).join('')}${f1 && !RELLENOS_UNI.some(([k]) => k === f1) ? `<option value="${esc(f1)}" selected>${esc(f1)}</option>` : ''}`; })()}</select></label>` : ''}
+      ${el.length === 1 && el[0].t === 'c' ? `<label class="f"><span>Radio (mm de la hoja)</span><input class="in" data-ued="r" value="${String(el[0].r).replace('.', ',')}" inputmode="decimal"></label>` : ''}`;
   }
   if (tipos.has('x')) {
     c += `${el.length === 1 ? `<label class="f"><span>Texto</span><input class="in" data-ued="s" value="${esc(el[0].s)}"></label>` : ''}
@@ -462,10 +507,11 @@ document.addEventListener('change', ev => {
   const k = t.dataset.ued, v = t.type === 'checkbox' ? t.checked : t.value; antes();
   S.sel.forEach(i => {
     const e = L.elems[i]; if (!e) return;
-    if ((e.t === 'l' || e.t === 'r') && k === 'c' && v) e.c = v;
-    if (e.t === 'l' && k === 'w' && v) e.w = +v;
-    if (e.t === 'r' && k === 'w' && v) e.sw = +v;
-    if ((e.t === 'l' || e.t === 'r') && k === 'dash') { if (v) e.dash = e.t === 'l' ? '1.5 1' : '2 1'; else delete e.dash; }
+    if (TRAZO.has(e.t) && k === 'c' && v) e.c = v;
+    if (TRAZO.has(e.t) && k === 'w') { const n = parseNum(v); if (n > 0) { if (e.t === 'l') e.w = n; else e.sw = n; } }
+    if (TRAZO.has(e.t) && k === 'dash') { if (v) e.dash = e.t === 'l' ? '1.5 1' : '2 1'; else delete e.dash; }
+    if (['r', 'c', 'p'].includes(e.t) && k === 'fill' && v) { if (v === 'none') delete e.fill; else e.fill = v; }
+    if (e.t === 'c' && k === 'r') { const n = parseNum(v); if (n > 0) e.r = n; }
     if (e.t === 'x') {
       if (k === 's') e.s = v;
       if (k === 'size') { const n = parseNum(v); if (n > 0) e.size = n; }

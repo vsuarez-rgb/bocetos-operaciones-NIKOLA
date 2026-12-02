@@ -6,7 +6,9 @@
    los dibujos a mano anteriores guardan su hoja en L.vb o usan la antigua 262 × 314).
      linea  { t:'l', pts:[[x,y]…], c, w, dash }
      rect   { t:'r', x, y, w, h, c, fill, sw, dash }
-     texto  { t:'x', x, y, s, size, a, b, it, c }
+     texto  { t:'x', x, y, s, size, a, b, it, c, ff }
+     círculo { t:'c', x, y, r, c, sw, fill, dash }   (x, y = centro; fill '#111' = punto negro, '#fff' = blanco, 'trazo' = del color del trazo)
+     trazo  { t:'p', d, x, y, c, sw, fill, dash }    (un path del unilineal; x, y = cuánto se movió)
      svg    { t:'s', svg, x, y }   símbolo o pieza (el svg está dibujado en torno a 0,0 + su x,y)
    Bloques guardados: conjuntos de elementos con su punto base en 0,0.
    ========================================================================== */
@@ -15,21 +17,28 @@ import { esc } from './util.js';
 const FONT = "'Archivo Narrow','Arial Narrow',Arial,sans-serif";
 export const VB_UNI = [336, 240];
 export const vbLibre = L => (L && L.vb) || [262, 314];
+/* Grosor de las líneas del unilineal generado (lamina.js LW): las líneas nuevas salen igual de finas */
+export const LW_UNI = .13;
+export const GROSORES = [[.13, 'Fino (como el unilineal)'], [.2, 'Normal'], [.3, 'Grueso'], [.5, 'Muy grueso']];
+export const RELLENOS_UNI = [['none', 'Sin relleno'], ['#fff', 'Blanco'], ['#111', 'Negro'], ['trazo', 'Del color del trazo']];
 
 /* Colores de línea (los de los planos) */
 export const COLORES_LINEA = [
-  { k: 'ca', n: 'CA (fase)', c: '#DD1111' }, { k: 'cc', n: 'CC', c: '#3D6BFF', dash: '1.5 1' }, { k: 'barra', n: 'Barra', c: '#2222BB', w: .4 },
+  { k: 'ca', n: 'CA (fase)', c: '#E00000' }, { k: 'cc', n: 'CC', c: '#3D6BFF', dash: '1.5 1' }, { k: 'barra', n: 'Barra', c: '#0000D0' }, { k: 'prot', n: 'Protección', c: '#00A000' },
   { k: 'tierra', n: 'Tierra', c: '#111111', dash: '2 1' }, { k: 'sub', n: 'Subterránea', c: '#FF8A00', dash: '.6 .9' }, { k: 'neg', n: 'Negro', c: '#111111' },
-  { k: 'mag', n: 'Magenta', c: '#CC00CC' }, { k: 'ama', n: 'Amarillo', c: '#E6C200' }, { k: 'ver', n: 'Verde', c: '#1A8F3C' }, { k: 'cia', n: 'Cian', c: '#00AAAA' }, { k: 'gris', n: 'Gris', c: '#888888' }
+  { k: 'mag', n: 'Magenta (equipos)', c: '#C800C8' }, { k: 'ama', n: 'Amarillo (tableros)', c: '#D4B000' }, { k: 'cia', n: 'Cian (medidor)', c: '#009CA8' }, { k: 'nar', n: 'Naranjo (batería)', c: '#FF7F00' }, { k: 'gris', n: 'Gris (guías)', c: '#808080' }
 ];
 
 /* ---------- Dibujo ---------- */
-const attrsTexto = e => `font-size="${e.size || 1.6}" font-family="${FONT}" ${e.it !== false ? 'font-style="italic"' : ''} ${e.b ? 'font-weight="700"' : ''} text-anchor="${e.a || 'start'}" fill="${e.c || '#111'}"`;
+const attrsTexto = e => `font-size="${e.size || 1.6}" font-family="${e.ff || FONT}" ${e.it !== false ? 'font-style="italic"' : ''} ${e.b ? 'font-weight="700"' : ''} text-anchor="${e.a || 'start'}" fill="${e.c || '#111'}"`;
+const rellenoDe = e => !e.fill || e.fill === 'none' ? 'none' : e.fill === 'trazo' ? (e.c || '#111') : e.fill;
 export function svgElem(e) {
   if (e.t === 'l') return `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${e.c || '#111'}" stroke-width="${e.w || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
-  if (e.t === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.rx || 0}" fill="${e.fill || 'none'}" stroke="${e.c || '#111'}" stroke-width="${e.sw || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
+  if (e.t === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.rx || 0}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
   if (e.t === 'x') return `<text x="${e.x}" y="${e.y}" ${attrsTexto(e)}>${esc(e.s)}</text>`;
   if (e.t === 's') return `<g transform="translate(${e.x || 0} ${e.y || 0})">${e.svg}</g>`;
+  if (e.t === 'c') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
+  if (e.t === 'p') return `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
   return '';
 }
 /* Para la lámina, el informe y la vista: el dibujo completo */
@@ -37,7 +46,7 @@ export const dibujoLibre = L => (L.elems || []).map(svgElem).join('');
 /* En el editor: cada elemento con su índice, y un trazo ancho invisible para poder pincharlo */
 export function dibujoLibreEditor(L, sel) {
   return (L.elems || []).map((e, i) => {
-    const toque = e.t === 'l' ? `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="2.4"/>` : e.t === 'r' ? `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="none" stroke="transparent" stroke-width="2.4"/>` : '';
+    const toque = e.t === 'c' ? `<circle cx="${e.x}" cy="${e.y}" r="${Math.max(e.r, .8)}" fill="transparent" stroke="transparent" stroke-width="1.6"/>` : e.t === 'p' ? `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="none" stroke="transparent" stroke-width="2"/>` : e.t === 'l' ? `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="2.4"/>` : e.t === 'r' ? `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="none" stroke="transparent" stroke-width="2.4"/>` : '';
     return `<g data-i="${i}" class="ue${sel && sel.has(i) ? ' sel' : ''}">${svgElem(e)}${toque}</g>`;
   }).join('');
 }
@@ -51,7 +60,9 @@ export function descomponer(svgTexto) {
     if (i === 0 && tag === 'rect' && el.getAttribute('fill') === '#fff') return;          // el fondo blanco
     if (tag === 'line') elems.push({ t: 'l', pts: [[num(el, 'x1'), num(el, 'y1')], [num(el, 'x2'), num(el, 'y2')]], c: el.getAttribute('stroke') || '#111', w: num(el, 'stroke-width') || .25, dash: el.getAttribute('stroke-dasharray') || undefined });
     else if (tag === 'rect') elems.push({ t: 'r', x: num(el, 'x'), y: num(el, 'y'), w: num(el, 'width'), h: num(el, 'height'), c: el.getAttribute('stroke') || '#111', fill: el.getAttribute('fill') || 'none', sw: num(el, 'stroke-width') || .25, dash: el.getAttribute('stroke-dasharray') || undefined });
-    else if (tag === 'text') { if (!el.textContent.trim()) return; elems.push({ t: 'x', x: num(el, 'x'), y: num(el, 'y'), s: el.textContent, size: num(el, 'font-size') || 1.6, a: el.getAttribute('text-anchor') || 'start', b: el.getAttribute('font-weight') === '700', it: el.getAttribute('font-style') === 'italic', c: el.getAttribute('fill') || '#111' }); }
+    else if (tag === 'circle' && !el.getAttribute('transform')) elems.push({ t: 'c', x: num(el, 'cx'), y: num(el, 'cy'), r: num(el, 'r'), c: el.getAttribute('stroke') || 'none', sw: num(el, 'stroke-width') || LW_UNI, fill: el.getAttribute('fill') || '#111', dash: el.getAttribute('stroke-dasharray') || undefined });
+    else if (tag === 'path' && !el.getAttribute('transform')) elems.push({ t: 'p', d: el.getAttribute('d'), x: 0, y: 0, c: el.getAttribute('stroke') || 'none', sw: num(el, 'stroke-width') || LW_UNI, fill: el.getAttribute('fill') || '#111', dash: el.getAttribute('stroke-dasharray') || undefined });
+    else if (tag === 'text') { if (!el.textContent.trim()) return; elems.push({ t: 'x', x: num(el, 'x'), y: num(el, 'y'), s: el.textContent, size: num(el, 'font-size') || 1.6, a: el.getAttribute('text-anchor') || 'start', b: el.getAttribute('font-weight') === '700', it: el.getAttribute('font-style') === 'italic', c: el.getAttribute('fill') || '#111', ...(/Times/.test(el.getAttribute('font-family') || '') ? { ff: el.getAttribute('font-family') } : {}) }); }
     else { el.removeAttribute('data-u'); elems.push({ t: 's', x: 0, y: 0, svg: new XMLSerializer().serializeToString(el).replace(/ xmlns="[^"]*"/g, '') }); }
   });
   return elems;
