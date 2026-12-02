@@ -430,13 +430,22 @@ export function unilinealSVG(p, R, SI, parte) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"><rect width="${w}" height="${h}" fill="#fff"/>${dib}</svg>`;
 }
 export const VB_DC = [260, 182];
-export async function lamina01(p, R, SI) {
-  const D = datos(p, R, SI), vx = 400, vy = M + 2, vw = W - M - 2 - vx, vh = 340;
+/* Recuadros de la Lámina 01 (mm de la hoja A1): el del unilineal y el de la planta. Se pueden mover y
+   cambiar de tamaño desde el bloque (b.cajas = { uni, planta }); sin eso van en su lugar de siempre. */
+export const HOJA_A1 = [W, H];
+export const cajasL01 = (c = {}) => ({
+  uni: { x: M + 4, y: M + 4, w: 400 - M - 10, h: 456, titulo: 'LÍMITES DEL PROYECTO', ...(c.uni || {}) },
+  planta: { x: 400, y: M + 2, w: W - M - 2 - 400, h: 340, ...(c.planta || {}) },
+});
+export async function lamina01(p, R, SI, cajas) {
+  const C = cajasL01(cajas), U = C.uni, P = C.planta;
+  const D = datos(p, R, SI), vx = P.x, vy = P.y, vw = P.w, vh = P.h;
   const img = await imagenPlanta(p, R, SI, vw, vh);
   let s = marco();
-  const ku = 1.45, uw = vx - M - 10, uh = 456;
-  s += Rc(M + 4, M + 4, uw, uh, { st: '#666', sw: .2 }) + T(M + 7, M + 9, 'LÍMITES DEL PROYECTO', 1.8);
-  s += `<g transform="translate(${M + 4} ${M + 4}) scale(${ku})">${unilineal(p, D, SI, 0, 4, uw / ku, uh / ku - 4)}</g>`;
+  // el unilineal se agranda o achica con su recuadro (1,45 es la escala en el recuadro de siempre)
+  const ku = Math.max(.4, Math.min(4, 1.45 * Math.min(U.w / 380, U.h / 456))), uw = U.w, uh = U.h;
+  s += Rc(U.x, U.y, uw, uh, { st: '#666', sw: .2 }) + (U.titulo ? T(U.x + 3, U.y + 5, U.titulo, 1.8) : '');
+  s += `<g transform="translate(${U.x} ${U.y}) scale(${ku})">${unilineal(p, D, SI, 0, 4, uw / ku, uh / ku - 4)}</g>`;
   s += `<image href="${img.url}" x="${vx}" y="${vy}" width="${vw}" height="${vh}" preserveAspectRatio="none"/>` + (img.capa ? `<image href="${img.capa}" x="${vx}" y="${vy}" width="${vw}" height="${vh}" preserveAspectRatio="none"/>` : '') + Rc(vx, vy, vw, vh, { sw: .35 });
   if (img.escalaReal) { const e = Math.round(img.escalaReal / 10) * 10; s += T(vx + 3, vy + vh - 3, `PLANTA DE TECHUMBRE · ESCALA APROX. 1:${e}`, 2.2, { fill: '#111' }); }
   s += simbologia(vx, vy + vh + 6, 160, 62);

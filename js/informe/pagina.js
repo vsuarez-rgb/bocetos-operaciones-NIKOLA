@@ -7,7 +7,7 @@ import { esc } from '../util.js';
 import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
-import { lamina01, lamina02, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
+import { lamina01, lamina02, cajasL01, HOJA_A1, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { cargarDatosFicha } from '../ficha/datos.js';
 import { calcularFicha } from '../ficha/motor.js';
 import { medida, esFijo } from './modelo.js';
@@ -113,7 +113,7 @@ async function interior(b, ctx) {
     case 'vista': {
       const h = resolverHoja(p, b.hoja);
       if (!h.existe) return editor ? `<div class="bq-vacio">Vista de hoja<b>Falta la hoja «${esc(h.falta)}»</b><span>Créala en el editor o elige otra hoja</span></div>` : '';
-      const r = await imagenHoja(p, h.id, b.w, b.h, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn });
+      const [iw, ih] = adentro(b), r = await imagenHoja(p, h.id, iw, ih, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn });
       if (!r) return editor ? `<div class="bq-vacio">Vista de hoja<b>La hoja no tiene foto</b><span>Súbela en el paso de la foto de esa hoja</span></div>` : '';
       if (ctx.ventanas) ctx.ventanas[b.id] = { ...r.ventana, escala: r.escala, hojaId: h.id };
       return `<div class="bq-vis"><img class="bq-img" src="${r.url}" alt="" draggable="false">${r.capa ? `<img class="bq-capa" src="${r.capa}" alt="" draggable="false">` : ''}</div>`;
@@ -132,8 +132,12 @@ async function interior(b, ctx) {
     case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined); }
     case 'lamina': {
       const R = calcular(p), SI = calcStrings(p, R);
-      const svg = await (b.lamina === '02' ? lamina02 : lamina01)(p, R, SI);
-      return svg.replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
+      const svg = (await (b.lamina === '02' ? lamina02(p, R, SI) : lamina01(p, R, SI, b.cajas))).replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
+      if (!editor || b.lamina === '02') return svg;
+      // En el editor: los recuadros del unilineal y de la planta se arrastran y se agrandan desde su esquina
+      const C = cajasL01(b.cajas), [k, ox, oy] = encajeA1(b);
+      const caja = (id, c, t) => `<div class="bq-sub" data-sub="${id}" title="${t}: arrástralo para moverlo; la esquina cambia su tamaño" style="left:${ox + c.x * k}mm;top:${oy + c.y * k}mm;width:${c.w * k}mm;height:${c.h * k}mm"><i class="bq-h"></i></div>`;
+      return svg + caja('uni', C.uni, 'Recuadro del unilineal') + caja('planta', C.planta, 'Recuadro de la planta');
     }
     case 'cajetin': {
       const R = calcular(p), SI = calcStrings(p, R), pg = ctx.pg || {}, lams = (ctx.paginas || [pg]).filter(x => (x.bloques || []).some(y => y.tipo === 'cajetin'));
@@ -149,12 +153,24 @@ async function interior(b, ctx) {
   return '';
 }
 
+/* La hoja A1 (841 × 594) dentro del bloque: escala y corrimiento (preserveAspectRatio meet) */
+export function encajeA1(b) { const k = Math.min(b.w / HOJA_A1[0], b.h / HOJA_A1[1]); return [k, (b.w - HOJA_A1[0] * k) / 2, (b.h - HOJA_A1[1] * k) / 2]; }
+/* Espacio de adentro de un bloque (sin el marco ni el margen) */
+const adentro = b => { const m = (+b.margen || 0) + (b.borde ? +(b.bordeGrosor ?? .3) : 0); return [Math.max(3, b.w - 2 * m), Math.max(3, b.h - 2 * m)]; };
+/* Marco de un bloque: color, grosor, título (como «LÍMITES DEL PROYECTO») y margen hacia adentro */
+function estiloMarco(b) {
+  let e = '';
+  if (b.borde) e += `;border:${+(b.bordeGrosor ?? .3)}mm ${b.bordeLinea === 'punteada' ? 'dashed' : 'solid'} ${b.bordeColor || '#111'}`;
+  if (+b.margen) e += `;padding:${+b.margen}mm`;
+  return e;
+}
+const tituloMarco = b => b.borde && b.bordeTitulo ? `<span class="bq-tit" style="font-size:${+(b.bordeTam || 2.6)}mm;color:${b.bordeColor || '#111'}">${esc(b.bordeTitulo)}</span>` : '';
 export async function htmlPagina(pg, ctx) {
   const [W, H] = medida(pg);
   const bloques = [];
   for (const b of pg.bloques || []) {
     let dentro; try { dentro = await interior(b, { ...ctx, pg }); } catch (e) { console.error(e); dentro = ctx.editor ? `<div class="bq-vacio">No se pudo dibujar<b>${esc(e.message)}</b></div>` : ''; }
-    bloques.push(`<div class="bq bq-${b.tipo}${b.borde ? ' con-borde' : ''}${ctx.sel === b.id ? ' sel' : ''}${ctx.editor && esFijo(b) ? ' fijo' : ''}" data-b="${b.id}" style="left:${b.x}mm;top:${b.y}mm;width:${b.w}mm;height:${b.h}mm">${dentro}${ctx.editor && !esFijo(b) ? '<i class="bq-h" title="Arrastra para cambiar el tamaño"></i>' : ''}</div>`);
+    bloques.push(`<div class="bq bq-${b.tipo}${b.borde ? ' con-borde' : ''}${ctx.sel === b.id ? ' sel' : ''}${ctx.editor && esFijo(b) ? ' fijo' : ''}" data-b="${b.id}" style="left:${b.x}mm;top:${b.y}mm;width:${b.w}mm;height:${b.h}mm${estiloMarco(b)}">${dentro}${tituloMarco(b)}${ctx.editor && !esFijo(b) ? '<i class="bq-h" title="Arrastra para cambiar el tamaño"></i>' : ''}</div>`);
   }
   return `<div class="pg" data-pg="${pg.id}" style="width:${W}mm;height:${H}mm">${bloques.join('')}</div>`;
 }
@@ -164,6 +180,7 @@ export const CSS_PAGINA = `
 .pg { position: relative; background: #fff; color: #111; overflow: hidden; font-family: Arial, 'Helvetica Neue', sans-serif; }
 .pg .bq { position: absolute; box-sizing: border-box; }
 .pg .con-borde { border: .3mm solid #111; }
+.pg .bq-tit { position: absolute; left: 1.2mm; top: .8mm; font-style: italic; line-height: 1.1; white-space: nowrap; pointer-events: none; }
 .pg .bq-tx { width: 100%; height: 100%; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 .pg .bq-img { width: 100%; height: 100%; display: block; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }

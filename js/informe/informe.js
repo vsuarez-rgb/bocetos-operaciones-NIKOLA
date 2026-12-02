@@ -12,9 +12,9 @@ import { esc, ic, toast, uid } from '../util.js';
 import { leerAjuste, guardarAjuste } from '../ajustes.js';
 import { listaHojas, TIPOS_HOJA } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
-import { panelLamina, unilinealEnDos } from '../lamina.js';
+import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo } from './modelo.js';
-import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja } from './pagina.js';
+import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
 const S = { p: null, el: null, cb: {}, pag: null, sel: null, zoom: null, datos: null, mias: [], editadas: {}, plantilla: null, gen: 0, ventanas: {}, encuadre: null };
@@ -144,7 +144,7 @@ export function panelInforme(p) {
     <div class="row wrap"><button class="btn sm" data-act="in-pg-plantilla">${ic('save', 14)} Guardar como plantilla</button><button class="btn sm" data-act="in-pg-dup">${ic('copy', 14)} Duplicar</button></div>
     ${pg.desde && (S.mias.some(x => x.id === pg.desde) || PLANTILLAS_INCLUIDAS.some(x => x.id === pg.desde)) ? `<button class="btn sm" data-act="in-pg-a-plantilla" title="La plantilla de la que salió esta página queda igual a como está ahora">${ic('save', 14)} Actualizar su plantilla con esta página</button>` : ''}
     <div class="row wrap"><button class="btn sm" data-act="in-pg-mover" data-k="-1">↑ Subir</button><button class="btn sm" data-act="in-pg-mover" data-k="1">↓ Bajar</button><button class="btn sm del" data-act="in-pg-del">${ic('trash', 14)} Borrar página</button></div>
-    <p class="mut">Clic en un bloque para editarlo; arrástralo para moverlo y usa la esquina para el tamaño (Mayús = de a 5 mm). Los bloques no se salen de la hoja; los fijos (como la lámina A1) no se mueven. Ctrl + rueda = zoom. Doble clic en una tabla para escribir en sus celdas y en una vista para encuadrarla. Supr borra.</p>`, !b);
+    <p class="mut">Clic en un bloque para editarlo; arrástralo para moverlo y usa la esquina para el tamaño (Mayús = de a 5 mm). Los bloques no se salen de la hoja; solo los marcados «Fijo» no se mueven. Ctrl + rueda = zoom. Doble clic en una tabla para escribir en sus celdas y en una vista para encuadrarla. Supr borra.</p>`, !b);
   // Láminas A1: los datos del cajetín, revisiones, notas y protecciones (antes era el paso "Lámina")
   const hayLamina = I.paginas.some(x => x.bloques.some(y => ['lamina', 'cajetin'].includes(y.tipo)));
   if (pg && !S.plantilla && (seccionDe(pg) === 'planos' || hayLamina)) {
@@ -185,7 +185,16 @@ function propsBloque(b) {
     <details class="in-filas"><summary>Editar como texto</summary><label class="f"><span>Una fila por línea, celdas separadas por |</span><textarea class="in mono" rows="7" data-in="b.filas">${esc((b.filas || []).map(f => f.join(' | ')).join('\n'))}</textarea></label>${campos}</details>
     <div class="row">${num('tam', 'Letra (pt)', .5)}<label class="f"><span>Ancho columnas (%)</span><input class="in" data-in="b.anchos" value="${esc(b.anchos || '')}" placeholder="35,30"></label></div>
     <div class="row wrap">${chk('cabecera', 'Primera fila es encabezado')}${chk('mayusculas', 'Datos en MAYÚSCULAS')}</div>${sel('cuerpo', 'Estilo', [['', 'Planos (cursiva, como AutoCAD)'], ['normal', 'Documento (texto normal)']])}`;
-  if (b.tipo === 'lamina') h += sel('lamina', 'Lámina', [['01', 'Lámina 01 · Planta y unilineal'], ['02', 'Lámina 02 · Cuadros de carga']]) + '<p class="mut">El cajetín, las firmas y las notas se completan abajo, en «Datos de las láminas A1».</p>';
+  if (b.tipo === 'lamina') {
+    h += sel('lamina', 'Lámina', [['01', 'Lámina 01 · Planta y unilineal'], ['02', 'Lámina 02 · Cuadros de carga']]);
+    if (b.lamina !== '02') {
+      const C = cajasL01(b.cajas), n = (c, k, l) => `<label class="f"><span>${l}</span><input class="in" type="number" step="1" data-in="b.cajas.${c}.${k}" value="${Math.round(C[c][k] * 10) / 10}"></label>`;
+      const grupo = (c, t) => `<div class="in-sub-t">${t}</div><div class="row">${n(c, 'x', 'X (mm)')}${n(c, 'y', 'Y (mm)')}</div><div class="row">${n(c, 'w', 'Ancho (mm)')}${n(c, 'h', 'Alto (mm)')}</div>`;
+      h += grupo('uni', 'Recuadro del unilineal') + `<label class="f"><span>Título del recuadro (vacío = sin título)</span><input class="in" data-in="b.cajas.uni.titulo" value="${esc(C.uni.titulo)}"></label>`
+        + grupo('planta', 'Recuadro de la planta (foto)') + `<p class="mut">Medidas en la hoja A1 (841 × 594 mm). También se arrastran en la página y se agrandan desde su esquina.</p>${b.cajas ? '<button class="btn sm" data-act="in-cajas-reset">Volver los recuadros a su lugar</button>' : ''}`;
+    }
+    h += '<p class="mut">El cajetín, las firmas y las notas se completan abajo, en «Datos de las láminas A1».</p>';
+  }
   if (b.tipo === 'cajetin') h += `<label class="f"><span>Título (vacío = nombre de la página, código, cliente y comuna)</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
     <label class="f"><span>Escala (vacío = la de «Cajetín y firmas»)</span><input class="in" data-in="b.escala" value="${esc(b.escala || '')}" placeholder="1:100 · NO A ESCALA"></label>
     ${chk('int', 'Con los parámetros de los interruptores (lámina del unilineal)')}
@@ -195,7 +204,10 @@ function propsBloque(b) {
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
   if (b.tipo === 'unilineal') h += sel('parte', 'Qué parte', [['', 'Todo el unilineal'], ['ac', 'Solo lado AC (empalme, tableros, inversor)'], ['dc', 'Solo lado DC (inversor, strings, batería)']]) + '<p class="mut">Es el unilineal del proyecto, el mismo de la lámina A1. Se edita en la pestaña «Unilineal» (datos, partes y cualquier texto con un clic). En proyectos grandes el juego de láminas lo separa en AC y DC.</p>';
   h += `<div class="row">${num('x', 'X (mm)')}${num('y', 'Y (mm)')}</div><div class="row">${num('w', 'Ancho (mm)')}${num('h', 'Alto (mm)')}</div>
-    ${b.tipo !== 'lamina' ? chk('borde', 'Con marco') : ''}
+    ${b.tipo !== 'lamina' ? chk('borde', 'Con marco') + (b.borde ? `<div class="row"><label class="f"><span>Color del marco</span><input class="in" type="color" data-in="b.bordeColor" value="${esc(b.bordeColor || '#111111')}"></label>${num('bordeGrosor', 'Grosor (mm)', .05).replace('value=""', 'value="0.3"')}</div>
+      <div class="row">${sel('bordeLinea', 'Línea', [['', 'Continua'], ['punteada', 'Punteada']])}${num('margen', 'Margen adentro (mm)', .5)}</div>
+      <label class="f"><span>Título del marco (ej. LÍMITES DEL PROYECTO)</span><input class="in" data-in="b.bordeTitulo" value="${esc(b.bordeTitulo || '')}"></label>
+      ${b.bordeTitulo ? num('bordeTam', 'Letra del título (mm)', .2).replace('value=""', 'value="2.6"') : ''}` : '') : ''}
     <label class="chk"><input type="checkbox" data-in="b.fijo" ${esFijo(b) ? 'checked' : ''}> Fijo en la página (el mouse no lo mueve)</label>
     <div class="row wrap"><button class="btn sm" data-act="in-b-orden" data-k="1">Al frente</button><button class="btn sm" data-act="in-b-orden" data-k="-1">Atrás</button><button class="btn sm" data-act="in-b-dup">${ic('copy', 14)} Duplicar</button><button class="btn sm del" data-act="in-b-del">${ic('trash', 14)} Borrar</button></div>`;
   return h;
@@ -233,6 +245,7 @@ export function accionInforme(a, el) {
     case 'in-b-dup': { const c = { ...JSON.parse(JSON.stringify(b)), id: uid('b'), x: b.x + 5, y: b.y + 5 }; pg.bloques.push(c); S.sel = c.id; repintar(); break; }
     case 'in-b-orden': { const i = pg.bloques.indexOf(b); pg.bloques.splice(i, 1); if (+el.dataset.k > 0) pg.bloques.push(b); else pg.bloques.unshift(b); repintar(); break; }
     case 'in-img-quitar': b.src = null; repintar(); break;
+    case 'in-cajas-reset': delete b.cajas; repintar(); break;
     case 'in-encuadrar': if (S.encuadre === b.id) salirEncuadre(true); else entrarEncuadre(b); break;
     case 'in-tb': {
       const f = b.filas ||= [[]], n = Math.max(1, ...f.map(x => x.length));
@@ -314,11 +327,20 @@ function aplicar(t) {
   if (k.startsWith('pg.')) { pg[k.slice(3)] = v; S.zoom = null; cambio(); pintar(); return; }
   if (!b) return;
   const c = k.slice(2);
-  if (c === 'filas') b.filas = String(v).split('\n').map(l => l.split('|').map(x => x.trim()));
+  if (c.startsWith('cajas.')) { if (!ponerCaja(b, c, v)) return; }
+  else if (c === 'filas') b.filas = String(v).split('\n').map(l => l.split('|').map(x => x.trim()));
+  else if (['bordeGrosor', 'margen', 'bordeTam'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n) || n < 0) return; b[c] = n; }
   else if (['x', 'y', 'w', 'h', 'tam', 'foto'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return; b[c] = c === 'w' || c === 'h' ? Math.max(3, n) : n; }
   else b[c] = v;
   if (c === 'hoja') delete b.ventana;                         // otra hoja: el encuadre propio ya no aplica
   cambio(); pintar();
+}
+/* b.cajas.uni.x = v (recuadros de la Lámina 01); la medida se guarda en mm de la hoja A1 */
+function ponerCaja(b, c, v) {
+  const [, caja, k] = c.split('.'); const o = ((b.cajas ||= {})[caja] ||= {});
+  if (k === 'titulo') { o.titulo = String(v); return true; }
+  const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return false;
+  o[k] = k === 'w' || k === 'h' ? Math.max(10, n) : n; return true;
 }
 let tTexto = null;
 document.addEventListener('input', ev => {
@@ -329,7 +351,7 @@ document.addEventListener('input', ev => {
 function aplicarSinPanel(t) {   // mientras se escribe: actualizar la página sin rehacer el panel (no se pierde el foco)
   const pg = pagAct(), b = bloqueAct(), k = t.dataset.in; if (!pg) return;
   if (k.startsWith('pg.')) pg[k.slice(3)] = t.value;
-  else if (b) { const c = k.slice(2); if (c === 'filas') b.filas = t.value.split('\n').map(l => l.split('|').map(x => x.trim())); else b[c] = t.value; }
+  else if (b) { const c = k.slice(2); if (c.startsWith('cajas.')) ponerCaja(b, c, t.value); else if (c === 'filas') b.filas = t.value.split('\n').map(l => l.split('|').map(x => x.trim())); else b[c] = t.value; }
   cambio(); repintarPagina();
 }
 async function repintarPagina() {
@@ -460,6 +482,12 @@ document.addEventListener('pointerdown', ev => {
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   ev.preventDefault();
   if (S.sel !== b.id) { S.sel = b.id; seleccionarVisual(); panel(); }
+  const sub = ev.target.closest('.bq-sub');
+  if (sub && b.tipo === 'lamina') {
+    const k = sub.dataset.sub, c = cajasL01(b.cajas)[k], [esc0, ox, oy] = encajeA1(b);
+    D = { b, el: sub, modo: ev.target.classList.contains('bq-h') ? 'subtam' : 'sub', k, c: { ...c }, esc0, ox, oy, sx: ev.clientX, sy: ev.clientY, movio: false };
+    return;
+  }
   if (esFijo(b)) return;                                           // fijo: solo se selecciona
   const [PW, PH] = medida(pagAct());
   D = { b, el: bq, modo: ev.target.classList.contains('bq-h') ? 'tam' : 'mover', sx: ev.clientX, sy: ev.clientY, x: b.x, y: b.y, w: b.w, h: b.h, PW, PH, movio: false };
@@ -474,6 +502,12 @@ document.addEventListener('pointermove', ev => {
   }
   const k = MM * (S.z || 1), dx = (ev.clientX - D.sx) / k, dy = (ev.clientY - D.sy) / k, paso = ev.shiftKey ? 5 : 1, r = v => Math.round(v / paso) * paso;
   if (Math.abs(dx) + Math.abs(dy) > .5) D.movio = true;
+  if (D.modo === 'sub' || D.modo === 'subtam') {                  // recuadro de la Lámina 01 (mm de la hoja A1)
+    const c = D.c, ax = dx / D.esc0, ay = dy / D.esc0, o = ((D.b.cajas ||= {})[D.k] ||= {}), [AW, AH] = HOJA_A1;
+    if (D.modo === 'sub') { o.x = entre(r(c.x + ax), 10, AW - 10 - c.w); o.y = entre(r(c.y + ay), 10, AH - 10 - c.h); D.el.style.left = D.ox + o.x * D.esc0 + 'mm'; D.el.style.top = D.oy + o.y * D.esc0 + 'mm'; }
+    else { o.w = entre(r(c.w + ax), 10, AW - 10 - (o.x ?? c.x)); o.h = entre(r(c.h + ay), 10, AH - 10 - (o.y ?? c.y)); D.el.style.width = o.w * D.esc0 + 'mm'; D.el.style.height = o.h * D.esc0 + 'mm'; }
+    return;
+  }
   // dentro de la hoja: un bloque no se puede sacar (ni agrandar) fuera del papel
   if (D.modo === 'mover') { D.b.x = entre(r(D.x + dx), 0, Math.max(0, D.PW - D.b.w)); D.b.y = entre(r(D.y + dy), 0, Math.max(0, D.PH - D.b.h)); D.el.style.left = D.b.x + 'mm'; D.el.style.top = D.b.y + 'mm'; }
   else { D.b.w = entre(r(D.w + dx), 3, Math.max(3, D.PW - D.b.x)); D.b.h = entre(r(D.h + dy), 3, Math.max(3, D.PH - D.b.y)); D.el.style.width = D.b.w + 'mm'; D.el.style.height = D.b.h + 'mm'; }
@@ -482,6 +516,7 @@ document.addEventListener('pointerup', () => {
   if (!D) return; const d = D; D = null;
   if (!d.movio || d.modo === 'pan') return;
   cambio(); panel();
+  if (d.modo === 'sub' || d.modo === 'subtam') { repintarPagina(); return; }
   if (d.modo === 'tam' && ['vista', 'lamina', 'unilineal'].includes(d.b.tipo)) {   // las vistas se vuelven a dibujar al nuevo tamaño
     if (d.b.ventana) { const asp0 = d.w / d.h, asp1 = d.b.w / d.b.h, W = d.b.ventana, cy = W.y0 + W.bw / asp0 / 2; d.b.ventana = { x0: W.x0, y0: cy - W.bw / asp1 / 2, bw: W.bw }; }
     repintarPagina();
