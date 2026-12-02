@@ -187,7 +187,8 @@ export function calcular(p) {
    d = distancia entre los 2 rieles (mm). Metros de riel = suma de las 2 líneas de cada fila, en todas las filas.
    Perfiles de losa plana, aparte de los rieles (se pueden poner los dos): r.perfiles = { on, largo, sob, d }
    (b.perfiles lo reemplaza en un bloque). 2 perfiles rojos a lo largo de cada fila; sob = cuánto sobresalen (mm),
-   largo 'techo' = hasta el borde del techo (cualquier otro valor = sobresalen). Los perfiles sueltos se dibujan a mano (ruta k 'perfil').
+   largo 'techo' = hasta el borde del techo (cualquier otro valor = sobresalen). modo 'perp' (por defecto: a lo largo de la fila)
+   o 'paral' (2 por panel, en el sentido de su largo), como los rieles y aparte de ellos. Los perfiles sueltos se dibujan a mano (ruta k 'perfil').
    Antes los perfiles eran rieles.modo 'perfil': esos proyectos se leen igual (perfilesDe). */
 export const DEF_RIEL = (modo, pn) => modo === 'paral' ? Math.round(pn.wmm / 2) : Math.round(pn.hmm / 2);
 const perfilViejo = x => x && x.rieles && x.rieles.modo === 'perfil' ? { on: true, largo: x.rieles.largo, sob: x.rieles.sob, d: x.rieles.d } : null;
@@ -201,11 +202,28 @@ export function calcRieles(p, out) {
     const poner = (kk, conf) => { if (!grupos.has(kk)) grupos.set(kk, { conf, pans: [] }); grupos.get(kk).pans.push(pn); };
     const cr = rielesDe(r, b); if (cr.modo && cr.modo !== 'no') poner('r|' + k, cr);
     // perfiles por fila (los sueltos se dibujan a mano con la herramienta Perfil)
-    const cp = perfilesDe(r, b); if (cp.on) poner('p|' + k, { ...cp, modo: 'perfil' });
+    const cp = perfilesDe(r, b); if (cp.on) poner('p|' + k, { ...cp, modo: 'perfil', dir: cp.modo === 'paral' ? 'paral' : 'perp' });
   });
   const fr = (d, largo) => { const t = Math.max(.04, Math.min(.46, .5 - d / 2 / largo)); return [t, 1 - t]; };
+  const vistos = new Set();
   grupos.forEach(({ conf, pans }) => {
-    const pn0 = pans[0], d = conf.d ?? DEF_RIEL(conf.modo, pn0);
+    const pn0 = pans[0], d = conf.d ?? DEF_RIEL(conf.dir || conf.modo, pn0);
+    if (conf.modo === 'perfil' && conf.dir === 'paral') {
+      // perfiles paralelos a los paneles: 2 por panel en el sentido de su largo; sobresalen conf.sob o llegan al borde del techo
+      pans.forEach(pn => {
+        const pxMm = dist(pn.q[0], pn.q[1]) / pn.wmm, sob = conf.sob ?? 150, poly = p.roofs[pn.ri].poly;
+        fr(d, pn.wmm).forEach(t => {
+          const a = lerp(pn.q[0], pn.q[1], t), b = lerp(pn.q[3], pn.q[2], t), L = dist(a, b) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+          let e0 = sob * pxMm, e1 = e0;
+          if (conf.largo === 'techo') { e0 = rayoPoligono(a, [-u[0], -u[1]], poly) ?? e0; e1 = rayoPoligono(b, u, poly) ?? e1; }
+          const A = [a[0] - u[0] * e0, a[1] - u[1] * e0], B = [b[0] + u[0] * e1, b[1] + u[1] * e1];
+          // hasta el techo: los paneles de una misma columna dan el mismo perfil, que se cuenta una vez
+          if (conf.largo === 'techo') { const c = `${pn.ri}|${Math.round(A[0])},${Math.round(A[1])}|${Math.round(B[0])},${Math.round(B[1])}`; if (vistos.has(c)) return; vistos.add(c); }
+          res.perfiles.push([A, B]); res.mmPerfil += (L + e0 + e1) / pxMm;
+        });
+      });
+      return;
+    }
     if (conf.modo === 'paral') {
       pans.forEach(pn => { fr(d, pn.wmm).forEach(t => res.lineas.push([lerp(pn.q[0], pn.q[1], t), lerp(pn.q[3], pn.q[2], t)])); res.mm += 2 * pn.hmm; res.porTecho[pn.ri] += 2 * pn.hmm; });
       res.filas++; return;

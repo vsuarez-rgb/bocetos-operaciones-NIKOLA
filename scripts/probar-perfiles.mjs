@@ -39,6 +39,21 @@ pr = proyecto({ modo: 'perp' }); pr.roofs[0].perfiles = { on: true }; pr.roofs[0
 R = calcular(pr);
 prueba('bloque sin perfiles en techo con perfiles', R.rieles.perfiles.length === 0 && R.rieles.lineas.length === 4);
 
+// Perfiles paralelos a los paneles (2 por panel), aparte y cruzados con los rieles
+pr = proyecto(undefined); pr.roofs[0].perfiles = { on: true, modo: 'paral', sob: 150 };
+R = calcular(pr);
+prueba('paralelos: 2 por panel', R.rieles.perfiles.length === 12, `(${R.rieles.perfiles.length} / ${R.rieles.mmPerfil})`);
+prueba('paralelos: verticales', R.rieles.perfiles.every(([a, b]) => cerca(a[0], b[0], .01)));
+prueba('paralelos: largo = panel + 2 × sobresale', cerca(R.rieles.mmPerfil, 12 * (P.h + 300), 2), `(${R.rieles.perfiles.length} / ${R.rieles.mmPerfil})`);
+pr.roofs[0].perfiles.largo = 'techo'; R = calcular(pr);
+prueba('paralelos hasta el techo: uno por línea de columna', R.rieles.perfiles.length === 6 && cerca(R.rieles.mmPerfil, 6 * 10000, 2), `(${R.rieles.perfiles.length} / ${R.rieles.mmPerfil})`);
+pr = proyecto({ modo: 'paral' }); pr.roofs[0].perfiles = { on: true };
+R = calcular(pr);
+prueba('rieles paralelos + perfiles perpendiculares', R.rieles.lineas.length === 12 && R.rieles.perfiles.length === 4 && R.rieles.perfiles.every(([a, b]) => cerca(a[1], b[1], .01)));
+pr = proyecto({ modo: 'perp' }); pr.roofs[0].perfiles = { on: true }; pr.roofs[0].bloques[0].perfiles = { on: true, modo: 'paral' };
+R = calcular(pr);
+prueba('bloque con perfiles paralelos en techo con perpendiculares', R.rieles.perfiles.length === 12);
+
 prueba('rayo', cerca(rayoPoligono([0, 0], [1, 0], [[5, -1], [5, 1], [-5, 1], [-5, -1]]), 5, 1e-9));
 prueba('rayo sin cruce', rayoPoligono([10, 10], [1, 0], [[0, 0], [1, 0], [1, 1]]) === null);
 

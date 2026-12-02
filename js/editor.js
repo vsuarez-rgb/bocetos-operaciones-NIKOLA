@@ -191,7 +191,7 @@ function barraPaneles() {
   return `${r && r.modo === 'manual' ? `${sbT('Bloque nuevo')}<span class="sb-stp">${stepper('blk.f', E.blk.f)} × ${stepper('blk.c', E.blk.c)}</span><span class="subbar-h">filas × col. · clic en el techo</span>${sbSep}` : ''}
     ${sbT('Dibujar a mano')}
     <button class="sb-b" data-act="rutaK" data-k="riel" aria-pressed="${act('riel')}" title="Riel a mano: clic en cada punto, Enter o doble clic termina"><i style="border-top:3px solid ${CANAL.riel.c}"></i>Riel</button>
-    <button class="sb-b" data-act="rutaK" data-k="perfil" aria-pressed="${act('perfil')}" title="Perfil a mano: clic en el inicio y en el final (se dibuja como rectángulo)"><i class="sb-perfil"></i>Perfil</button>
+    <button class="sb-b" data-act="rutaK" data-k="perfil" aria-pressed="${act('perfil')}" title="Perfil a mano: clic en cada punto, Enter o doble clic termina (se dibuja como rectángulo)"><i class="sb-perfil"></i>Perfil</button>
     ${sbTool('figpan', `${ic('grid', 14)} Paneles a mano`, 'Paneles dibujados a mano (hojas sin escala o en perspectiva)')}
     ${E.tool === 'figpan' ? `<span class="sb-seg">${seg('_figForma', E.figForma, [['grid', 'Cuadrícula'], ['poly', 'Figura libre']])}</span>${E.figForma === 'grid' ? `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span>` : ''}` : ''}`;
 }
@@ -370,7 +370,7 @@ function temporal(g, T) {
   const t = E.temp, m = E.mouse ? cursorFoto() : null;
   const linea = (pts, col, dash = []) => { g.beginPath(); pts.forEach((q, i) => { const a = T(q); i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]); }); g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); };
   const etiqueta = (a, b) => { const s = escala(E.p); if (!s) return; const q = T(lerp(a, b, .5)), txt = `${fmt(dist(a, b) * s / 1000, 2)} m`; g.font = "12px 'Archivo Narrow', Arial"; g.fillStyle = 'rgba(0,0,0,.75)'; const w = g.measureText(txt).width; g.fillRect(q[0] + 6, q[1] - 16, w + 8, 16); g.fillStyle = '#FAB704'; g.fillText(txt, q[0] + 10, q[1] - 4); };
-  if (t && t.tipo === 'poly' && m && E.tool === 'ruta' && E.rutaK === 'perfil') { lineaDoble(g, [T(t.pts[0]), T(m)], CANAL.perfil.c, 1, mediaPerfil(E.p, E.V.k)); etiqueta(t.pts[0], m); }   // el perfil se ve como rectángulo mientras se dibuja
+  if (t && t.tipo === 'poly' && m && E.tool === 'ruta' && E.rutaK === 'perfil') { lineaDoble(g, [...t.pts, m].map(T), CANAL.perfil.c, 1, mediaPerfil(E.p, E.V.k)); etiqueta(t.pts[t.pts.length - 1], m); }   // el perfil se ve como rectángulo mientras se dibuja
   else if (t && t.tipo === 'poly' && m) { const pts = [...t.pts, m]; linea(pts, t.col || '#FAB704', t.dash || [6, 4]); if (t.pts.length) etiqueta(t.pts[t.pts.length - 1], m); }
   if (t && t.tipo === 'linea' && m && E.tool === 'figura') { g.beginPath(); if (E.figK === 'circ') { const a = T(t.a); g.arc(a[0], a[1], dist(a, T(m)), 0, Math.PI * 2); } else rectDe(T(t.a), T(m)).forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.setLineDash([6, 4]); g.strokeStyle = E.figCol; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
   if (t && t.tipo === 'linea' && m) { linea([t.a, m], '#FAB704', [6, 4]); etiqueta(t.a, m); }
@@ -524,7 +524,7 @@ function down(ev) {
   }
   if (E.tool === 'ruta') {
     if (!E.temp) { E.temp = { tipo: 'poly', pts: [q], col: CANAL[E.rutaK].libre ? E.lineaColor : CANAL[E.rutaK].c, dash: CANAL[E.rutaK].libre ? (E.lineaDash ? [10, 6] : []) : CANAL[E.rutaK].dash }; prompt(`${CANAL[E.rutaK].corto}  Precise el siguiente punto (Enter o doble clic termina):`); }
-    else { E.temp.pts.push(q); if (E.rutaK === 'perfil') { terminar(); prompt('Perfil  Precise el primer punto (Esc para terminar):'); return; } }   // un perfil es recto: 2 clics
+    else E.temp.pts.push(q);   // riel y perfil a mano: clic en cada punto, Enter o doble clic termina
     dibujarTodo(); return;
   }
   if (E.tool === 'relleno') {
@@ -1081,10 +1081,10 @@ function panel() {
         ${rm !== 'no' ? num('riel.d', rl.d ? fmt(rl.d / 10, 0) : '', { l: 'Distancia entre los 2 rieles', u: 'cm' }, `placeholder="${fmt((rm === 'paral' ? panelDe(p, r).w : panelDe(p, r).h) / 20, 0)} (la mitad del panel)"`) : ''}
         ${R.rieles && R.rieles.porTecho[ri] ? `<dl class="dl"><dt>Metros de riel (techo)</dt><dd>${fmt(R.rieles.porTecho[ri] / 1000, 1)} m</dd></dl>` : ''}
         <div class="sub">Perfiles</div>
-        <label class="chk"><input type="checkbox" data-campo="perf.on" ${pf.on ? 'checked' : ''}> Poner perfiles (2 por fila; se pueden usar junto con los rieles)</label>
+        ${seg('perf.modo', pf.on ? (pf.modo === 'paral' ? 'paral' : 'perp') : 'no', [['no', 'Sin'], ['perp', 'Perpendiculares'], ['paral', 'Paralelos']])}
         ${pf.on ? `<label class="f"><span>Largo</span>${seg('perf.largo', pl, [['bloque', 'Sobresalen'], ['techo', 'Hasta el techo']])}</label>
           ${pl === 'bloque' ? num('perf.sob', pf.sob != null ? fmt(pf.sob / 10, 0) : '', { l: 'Cuánto sobresalen del bloque', u: 'cm' }, 'placeholder="15"') : ''}
-          ${num('perf.d', pf.d ? fmt(pf.d / 10, 0) : '', { l: 'Distancia entre los 2 perfiles', u: 'cm' }, `placeholder="${fmt(panelDe(p, r).h / 20, 0)} (la mitad del panel)"`)}` : ''}`, 'pp-prop');
+          ${num('perf.d', pf.d ? fmt(pf.d / 10, 0) : '', { l: 'Distancia entre los 2 perfiles', u: 'cm' }, `placeholder="${fmt((pf.modo === 'paral' ? panelDe(p, r).w : panelDe(p, r).h) / 20, 0)} (la mitad del panel)"`)}` : '<p class="mut">Van aparte de los rieles: se pueden poner los dos, en el mismo sentido o cruzados.</p>'}`, 'pp-prop');
     }
   }
   if (E.step === 'paneles') h += propiedades();
@@ -1186,7 +1186,7 @@ function propsSel(s, { num, rango, seg }) {
       ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${COLORES_LINEA.map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}"></button>`).join('')}</div></div>
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
-      ${r.k === 'riel' && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: 'Largo real del riel', u: 'm' }) : ''}
+      ${['riel', 'perfil'].includes(r.k) && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: r.k === 'perfil' ? 'Largo real del perfil' : 'Largo real del riel', u: 'm' }) : ''}
       <dl class="dl"><dt>Largo</dt><dd>${escala(p) ? fmt(largoM(p, r.pts), 2) + ' m' : r.mManual ? fmt(r.mManual, 2) + ' m (escrito)' : '— (sin escala)'}</dd><dt>Vértices</dt><dd>${r.pts.length}</dd></dl><p class="mut">Arrastra los cuadros azules para mover vértices.</p>${del}`; }
   if (s.t === 'multi') { const N = { equipo: 'equipo(s)', ruta: 'línea(s) o canalización(es)', cota: 'cota(s)', texto: 'texto(s)', fig: 'figura(s) de paneles', zona: 'zona(s)', forma: 'figura(s)' }, c = {};
     s.items.forEach(x => { c[x.t] = (c[x.t] || 0) + 1; });
@@ -1241,9 +1241,9 @@ function propsSel(s, { num, rango, seg }) {
       ${seg('riel.bModo', (b.rieles && b.rieles.modo !== 'perfil' && b.rieles.modo) || 'hereda', [['hereda', 'Del techo'], ['no', 'Sin'], ['perp', 'Perp.'], ['paral', 'Paral.']])}
       ${b.rieles && ['perp', 'paral'].includes(b.rieles.modo) ? num('riel.bD', b.rieles.d ? fmt(b.rieles.d / 10, 0) : '', { l: 'Distancia entre rieles', u: 'cm' }) : ''}
       <div class="sub">Perfiles</div>
-      ${(() => { const bp = b.perfiles || (b.rieles && b.rieles.modo === 'perfil' ? { on: true, largo: b.rieles.largo, sob: b.rieles.sob, d: b.rieles.d } : null), est = bp ? (bp.on ? 'si' : 'no') : 'hereda', bl = bp && bp.largo === 'techo' ? 'techo' : 'bloque';
-        return `${seg('perf.bEstado', est, [['hereda', `Del techo (${perfilesDe(r).on ? 'con' : 'sin'})`], ['no', 'Sin'], ['si', 'Con perfiles']])}
-        ${est === 'si' ? `${seg('perf.bLargo', bl, [['bloque', 'Sobresalen'], ['techo', 'Hasta el techo']])}
+      ${(() => { const bp = b.perfiles || (b.rieles && b.rieles.modo === 'perfil' ? { on: true, largo: b.rieles.largo, sob: b.rieles.sob, d: b.rieles.d } : null), est = bp ? (bp.on ? (bp.modo === 'paral' ? 'paral' : 'perp') : 'no') : 'hereda', bl = bp && bp.largo === 'techo' ? 'techo' : 'bloque', pt = perfilesDe(r);
+        return `${seg('perf.bEstado', est, [['hereda', `Del techo (${pt.on ? (pt.modo === 'paral' ? 'paral.' : 'perp.') : 'sin'})`], ['no', 'Sin'], ['perp', 'Perp.'], ['paral', 'Paral.']])}
+        ${bp && bp.on ? `${seg('perf.bLargo', bl, [['bloque', 'Sobresalen'], ['techo', 'Hasta el techo']])}
           ${bl === 'bloque' ? num('perf.bSob', bp.sob != null ? fmt(bp.sob / 10, 0) : '', { l: 'Cuánto sobresalen', u: 'cm' }, 'placeholder="15"') : ''}
           ${num('perf.bD', bp.d ? fmt(bp.d / 10, 0) : '', { l: 'Distancia entre perfiles', u: 'cm' })}` : ''}`; })()}
       <label class="chk"><input type="checkbox" data-campo="b.inclHereda" ${b.incl == null ? 'checked' : ''}> Inclinación de los paneles del techo (${inclPanelesDe(r)}°)</label>
@@ -1404,7 +1404,9 @@ function aplicar(campo, v, desdeChange, vivo) {
     if (k === 'tipo') f.tipo = v; else if (k === 'contar') { if (v) f.contar = true; else delete f.contar; } else if (k === 'panel') f.panel = v;
     else if (k === 'n') { if (n != null && n >= 0) f.n = Math.round(n); else delete f.n; } else f[k] = Math.max(1, Math.round(+v || 1)); }
   else if (pre === 'perf') { const tgt = k.startsWith('b') ? bloqueSel() : r; if (!tgt) return; migrarPerfiles(tgt); const kk = k.replace(/^b/, '').toLowerCase();
-    if (kk === 'estado') { if (v === 'hereda') delete tgt.perfiles; else tgt.perfiles = { ...(tgt.perfiles || {}), on: v === 'si' }; }
+    if (kk === 'estado' || kk === 'modo') {   // Sin / Perpendiculares / Paralelos (en un bloque, además «Del techo»)
+      if (v === 'hereda') delete tgt.perfiles;
+      else { const pf = (tgt.perfiles = { ...(tgt.perfiles || {}), on: v !== 'no' }); if (v === 'perp' || v === 'paral' || v === 'si') { if (v === 'paral') pf.modo = 'paral'; else delete pf.modo; } } }
     else { const pf = (tgt.perfiles ||= { on: true }); if (kk === 'on') pf.on = !!v; else if (kk === 'largo') { if (v === 'bloque') delete pf.largo; else pf.largo = v; } else if (kk === 'sob') { if (n != null && n >= 0) pf.sob = n * 10; else delete pf.sob; } else if (kk === 'd') { if (n > 0) pf.d = n * 10; else delete pf.d; } } }
   else if (pre === 'riel') { const tgt = k.startsWith('b') ? bloqueSel() : r; if (!tgt) return; migrarPerfiles(tgt); const kk = k.replace(/^b/, '').toLowerCase(); tgt.rieles ||= {}; if (kk === 'modo') { if (v === 'hereda') delete tgt.rieles; else tgt.rieles.modo = v; } else if (kk === 'largo') { if (v === 'bloque') delete tgt.rieles.largo; else tgt.rieles.largo = v; } else if (kk === 'sob') { if (n != null && n >= 0) tgt.rieles.sob = n * 10; else delete tgt.rieles.sob; } else { if (n > 0) tgt.rieles.d = n * 10; else delete tgt.rieles.d; } }
   else if (pre === 'tx') { const t = obj.tx(); if (!t) return; if (k === 'h') t.h = (n || .4) * 1000; else if (k === 'f') t.f = Math.max(.1, +v / 100); else if (k === 'ang') { if (+v) t.ang = +v; else delete t.ang; } else if (k === 'c') { if (v) t.c = v; else delete t.c; } else t.s = v; }
