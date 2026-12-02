@@ -407,16 +407,22 @@ function notas(p, D, x, y, w) {
 }
 
 /* ---------- Imagen de la planta (render en modo plot) ---------- */
-async function imagenPlanta(p, R, SI, vw, vh) {
-  await cargarImg(p.img);
+/* Ventana automática de la planta (px de la foto): ajustada a lo dibujado, con la proporción del recuadro */
+export function ventanaPlanta(p, vw, vh) {
   const pts = [];
   p.roofs.forEach(r => pts.push(...r.poly)); p.equipos.forEach(e => pts.push([e.x, e.y])); p.rutas.forEach(r => pts.push(...r.pts)); (p.figuras || []).forEach(f => pts.push(...f.pts)); if (p.norte) pts.push([p.norte.x, p.norte.y]);
   let x0 = 0, y0 = 0, x1 = p.w || 1000, y1 = p.h || 750;
   if (pts.length > 1) { x0 = Math.min(...pts.map(q => q[0])); x1 = Math.max(...pts.map(q => q[0])); y0 = Math.min(...pts.map(q => q[1])); y1 = Math.max(...pts.map(q => q[1])); const m = Math.max(x1 - x0, y1 - y0) * .12; x0 -= m; x1 += m; y0 -= m; y1 += m; }
   // misma proporción que el viewport de la lámina
   const asp = vw / vh; let bw = x1 - x0, bh = y1 - y0; if (bw / bh > asp) { const nh = bw / asp; y0 -= (nh - bh) / 2; bh = nh; } else { const nw = bh * asp; x0 -= (nw - bw) / 2; bw = nw; }
-  const im = vistaNitida(p, { x0, y0, bw }, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .62 });
-  const s = escala(p), mmPorMmHoja = s ? bw * s / vw : null;   // escala real del viewport
+  return { x0, y0, bw };
+}
+/* ventana = { x0, y0, bw } propia (encuadrada con el mouse en el informe); sin ella, la automática */
+async function imagenPlanta(p, R, SI, vw, vh, ventana) {
+  await cargarImg(p.img);
+  const V = ventana && ventana.bw > 0 ? ventana : ventanaPlanta(p, vw, vh);
+  const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .62 });
+  const s = escala(p), mmPorMmHoja = s ? V.bw * s / vw : null;   // escala real del viewport
   return { url: im.foto, capa: im.capa, escalaReal: mmPorMmHoja };
 }
 
@@ -440,7 +446,7 @@ export const cajasL01 = (c = {}) => ({
 export async function lamina01(p, R, SI, cajas) {
   const C = cajasL01(cajas), U = C.uni, P = C.planta;
   const D = datos(p, R, SI), vx = P.x, vy = P.y, vw = P.w, vh = P.h;
-  const img = await imagenPlanta(p, R, SI, vw, vh);
+  const img = await imagenPlanta(p, R, SI, vw, vh, P.ventana);
   let s = marco();
   // el unilineal se agranda o achica con su recuadro (1,45 es la escala en el recuadro de siempre)
   const ku = Math.max(.4, Math.min(4, 1.45 * Math.min(U.w / 380, U.h / 456))), uw = U.w, uh = U.h;

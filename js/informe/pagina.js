@@ -7,7 +7,7 @@ import { esc } from '../util.js';
 import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
-import { lamina01, lamina02, cajasL01, HOJA_A1, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
+import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { cargarDatosFicha } from '../ficha/datos.js';
 import { calcularFicha } from '../ficha/motor.js';
 import { medida, esFijo } from './modelo.js';
@@ -136,7 +136,8 @@ async function interior(b, ctx) {
       if (!editor || b.lamina === '02') return svg;
       // En el editor: los recuadros del unilineal y de la planta se arrastran y se agrandan desde su esquina
       const C = cajasL01(b.cajas), [k, ox, oy] = encajeA1(b);
-      const caja = (id, c, t) => `<div class="bq-sub" data-sub="${id}" title="${t}: arrástralo para moverlo; la esquina cambia su tamaño" style="left:${ox + c.x * k}mm;top:${oy + c.y * k}mm;width:${c.w * k}mm;height:${c.h * k}mm"><i class="bq-h"></i></div>`;
+      if (ctx.ventanas && p.img) ctx.ventanas[b.id + ':planta'] = { ...(C.planta.ventana || ventanaPlanta(p, C.planta.w, C.planta.h)) };
+      const caja = (id, c, t) => `<div class="bq-sub" data-sub="${id}" title="${t}: arrástralo para moverlo; la esquina cambia su tamaño${id === 'planta' ? '; doble clic para encuadrar la foto' : ''}" style="left:${ox + c.x * k}mm;top:${oy + c.y * k}mm;width:${c.w * k}mm;height:${c.h * k}mm"><i class="bq-h"></i></div>`;
       return svg + caja('uni', C.uni, 'Recuadro del unilineal') + caja('planta', C.planta, 'Recuadro de la planta');
     }
     case 'cajetin': {

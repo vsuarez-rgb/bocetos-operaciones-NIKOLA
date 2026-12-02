@@ -191,7 +191,8 @@ function propsBloque(b) {
       const C = cajasL01(b.cajas), n = (c, k, l) => `<label class="f"><span>${l}</span><input class="in" type="number" step="1" data-in="b.cajas.${c}.${k}" value="${Math.round(C[c][k] * 10) / 10}"></label>`;
       const grupo = (c, t) => `<div class="in-sub-t">${t}</div><div class="row">${n(c, 'x', 'X (mm)')}${n(c, 'y', 'Y (mm)')}</div><div class="row">${n(c, 'w', 'Ancho (mm)')}${n(c, 'h', 'Alto (mm)')}</div>`;
       h += grupo('uni', 'Recuadro del unilineal') + `<label class="f"><span>Título del recuadro (vacío = sin título)</span><input class="in" data-in="b.cajas.uni.titulo" value="${esc(C.uni.titulo)}"></label>`
-        + grupo('planta', 'Recuadro de la planta (foto)') + `<p class="mut">Medidas en la hoja A1 (841 × 594 mm). También se arrastran en la página y se agrandan desde su esquina.</p>${b.cajas ? '<button class="btn sm" data-act="in-cajas-reset">Volver los recuadros a su lugar</button>' : ''}`;
+        + grupo('planta', 'Recuadro de la planta (foto)')
+        + `<div class="row wrap"><button class="btn sm ${S.encSub && S.encuadre === b.id ? 'pri' : ''}" data-act="in-encuadrar-planta">${ic('ext', 14)} ${S.encSub && S.encuadre === b.id ? 'Terminar encuadre' : 'Encuadrar la planta'}</button>${C.planta.ventana ? '<button class="btn sm" data-act="in-planta-auto">Encuadre automático</button>' : ''}</div><p class="mut">O doble clic en la planta: arrastrar = mover la foto, rueda = zoom.</p>` + `<p class="mut">Medidas en la hoja A1 (841 × 594 mm). También se arrastran en la página y se agrandan desde su esquina.</p>${b.cajas ? '<button class="btn sm" data-act="in-cajas-reset">Volver los recuadros a su lugar</button>' : ''}`;
     }
     h += '<p class="mut">El cajetín, las firmas y las notas se completan abajo, en «Datos de las láminas A1».</p>';
   }
@@ -246,6 +247,8 @@ export function accionInforme(a, el) {
     case 'in-b-orden': { const i = pg.bloques.indexOf(b); pg.bloques.splice(i, 1); if (+el.dataset.k > 0) pg.bloques.push(b); else pg.bloques.unshift(b); repintar(); break; }
     case 'in-img-quitar': b.src = null; repintar(); break;
     case 'in-cajas-reset': delete b.cajas; repintar(); break;
+    case 'in-encuadrar-planta': if (S.encuadre === b.id && S.encSub) salirEncuadre(true); else entrarEncuadrePlanta(b); break;
+    case 'in-planta-auto': if (b.cajas?.planta) delete b.cajas.planta.ventana; salirEncuadre(false); repintar(); break;
     case 'in-encuadrar': if (S.encuadre === b.id) salirEncuadre(true); else entrarEncuadre(b); break;
     case 'in-tb': {
       const f = b.filas ||= [[]], n = Math.max(1, ...f.map(x => x.length));
@@ -419,27 +422,47 @@ function editarCelda(td, b) {
 }
 
 /* ---------- Vistas: encuadrar con el mouse (como una ventana gráfica de AutoCAD) ---------- */
+/* S.encSub = 'planta': se encuadra la foto de la planta dentro de la Lámina 01 (no el bloque entero) */
+const enSub = b => !!S.encSub && b && b.tipo === 'lamina';
+const vEnc = b => enSub(b) ? b.cajas?.planta?.ventana : b.ventana;
+function ponerVEnc(b, v) { if (enSub(b)) ((b.cajas ||= {}).planta ||= {}).ventana = v; else b.ventana = v; }
+function aspEnc(b) { if (enSub(b)) { const P = cajasL01(b.cajas).planta; return P.w / P.h; } return b.w / b.h; }
+const elEnc = bq => S.encSub ? bq.querySelector('.bq-sub[data-sub="planta"]') : bq;
+function entrarEncuadrePlanta(b) {
+  const V = S.ventanas[b.id + ':planta']; if (!V) { toast('El proyecto no tiene foto que encuadrar'); return; }
+  salirEncuadre(false);
+  S.encuadre = b.id; S.encSub = 'planta'; S.sel = b.id;
+  if (!vEnc(b)) ponerVEnc(b, { x0: V.x0, y0: V.y0, bw: V.bw });
+  marcarEncuadre(); panel();
+}
 function entrarEncuadre(b) {
   const V = S.ventanas[b.id]; if (!V) { toast('Esta vista no tiene foto que encuadrar'); return; }
-  S.encuadre = b.id; S.sel = b.id;
+  S.encuadre = b.id; S.encSub = null; S.sel = b.id;
   if (!b.ventana) b.ventana = { x0: V.x0, y0: V.y0, bw: V.bw };
   marcarEncuadre(); panel();
 }
 function salirEncuadre(redibujar = true) {
-  if (!S.encuadre) return; S.encuadre = null; marcarEncuadre();
+  if (!S.encuadre) return; S.encuadre = null; S.encSub = null; marcarEncuadre();
   if (redibujar) { cambio(); repintarPagina().then(panel); }
 }
 function marcarEncuadre() {
   if (!S.el) return;
-  S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('encuadrando', x.dataset.b === S.encuadre));
+  S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('encuadrando', !S.encSub && x.dataset.b === S.encuadre));
+  S.el.querySelectorAll('.inf-lienzo .bq-sub').forEach(x => x.classList.toggle('encuadrando', !!S.encSub && x.dataset.sub === S.encSub && x.closest('.bq')?.dataset.b === S.encuadre));
   const a = S.el.querySelector('.inf-ayuda');
-  if (a) { a.hidden = !S.encuadre; a.textContent = 'Encuadrando la vista: rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
+  if (a) { a.hidden = !S.encuadre; a.textContent = (S.encSub ? 'Encuadrando la planta' : 'Encuadrando la vista') + ': rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
 }
 let dibujando = false, pendiente = false;
 async function refrescarVista() {    // dibujo rápido (borrador) mientras se encuadra
   const b = bloqueAct(); if (!b || S.encuadre !== b.id) return;
   if (dibujando) { pendiente = true; return; }
   dibujando = true;
+  if (enSub(b)) {                       // la planta de la Lámina 01: borrador encima de su recuadro
+    const P = cajasL01(b.cajas).planta, r = await imagenHoja(S.p, null, P.w, P.h, { foto: 62, ventana: P.ventana, borrador: true });
+    const sub = S.el.querySelector(`.bq[data-b="${b.id}"] .bq-sub[data-sub="planta"]`);
+    if (r && sub) { let im = sub.querySelector('.bq-sub-img'); if (!im) { im = document.createElement('img'); im.className = 'bq-sub-img'; im.draggable = false; sub.prepend(im); } im.src = r.url; }
+    dibujando = false; if (pendiente) { pendiente = false; refrescarVista(); } return;
+  }
   const V = S.ventanas[b.id], r = await imagenHoja(S.p, V.hojaId, b.w, b.h, { foto: b.foto, ventana: b.ventana, borrador: true });
   const img = S.el.querySelector(`.bq[data-b="${b.id}"] img`), capa = S.el.querySelector(`.bq[data-b="${b.id}"] .bq-capa`); if (r && img) { img.src = r.url; if (capa) capa.style.visibility = 'hidden'; }
   dibujando = false; if (pendiente) { pendiente = false; refrescarVista(); }
@@ -455,9 +478,10 @@ document.addEventListener('wheel', ev => {
   if (!activo() || !S.encuadre) return;
   const bq = ev.target.closest?.(`.inf-lienzo .bq[data-b="${S.encuadre}"]`); if (!bq) return;
   ev.preventDefault();
-  const b = bloqueAct(), W = b.ventana, r = bq.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
-  const asp = b.w / b.h, bh = W.bw / asp, px = W.x0 + fx * W.bw, py = W.y0 + fy * bh, f = ev.deltaY < 0 ? 1 / 1.15 : 1.15, nbw = W.bw * f;
-  b.ventana = { x0: px - fx * nbw, y0: py - fy * nbw / asp, bw: nbw };
+  const b = bloqueAct(), W = vEnc(b), zona = elEnc(bq); if (!W || !zona) return;
+  const r = zona.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+  const asp = aspEnc(b), bh = W.bw / asp, px = W.x0 + fx * W.bw, py = W.y0 + fy * bh, f = ev.deltaY < 0 ? 1 / 1.15 : 1.15, nbw = W.bw * f;
+  ponerVEnc(b, { x0: px - fx * nbw, y0: py - fy * nbw / asp, bw: nbw });
   refrescarVista();
 }, { passive: false });
 
@@ -469,9 +493,10 @@ document.addEventListener('pointerdown', ev => {
   const pgEl = ev.target.closest('.inf-lienzo .pg');
   const bq = pgEl && ev.target.closest('.bq');
   if (S.encuadre) {
-    if (bq && bq.dataset.b === S.encuadre) {    // mover la foto dentro de la vista
+    const zona = bq && bq.dataset.b === S.encuadre ? elEnc(bq) : null;
+    if (zona && zona.contains(ev.target)) {     // mover la foto dentro de la vista (o de la planta)
       ev.preventDefault(); const b = bloqueAct();
-      D = { b, el: bq, modo: 'pan', sx: ev.clientX, sy: ev.clientY, v: { ...b.ventana }, r: bq.getBoundingClientRect(), movio: false };
+      D = { b, el: bq, modo: 'pan', sx: ev.clientX, sy: ev.clientY, v: { ...vEnc(b) }, asp: aspEnc(b), r: zona.getBoundingClientRect(), movio: false };
       return;
     }
     if (!ev.target.closest('#props')) salirEncuadre(true);
@@ -496,9 +521,9 @@ const entre = (v, a, b) => Math.max(a, Math.min(b, v));
 document.addEventListener('pointermove', ev => {
   if (!D) return;
   if (D.modo === 'pan') {
-    const W = D.v, asp = D.b.w / D.b.h, dx = (ev.clientX - D.sx) / D.r.width * W.bw, dy = (ev.clientY - D.sy) / D.r.height * (W.bw / asp);
+    const W = D.v, asp = D.asp, dx = (ev.clientX - D.sx) / D.r.width * W.bw, dy = (ev.clientY - D.sy) / D.r.height * (W.bw / asp);
     if (Math.abs(ev.clientX - D.sx) + Math.abs(ev.clientY - D.sy) > 2) D.movio = true;
-    D.b.ventana = { x0: W.x0 - dx, y0: W.y0 - dy, bw: W.bw }; refrescarVista(); return;
+    ponerVEnc(D.b, { x0: W.x0 - dx, y0: W.y0 - dy, bw: W.bw }); refrescarVista(); return;
   }
   const k = MM * (S.z || 1), dx = (ev.clientX - D.sx) / k, dy = (ev.clientY - D.sy) / k, paso = ev.shiftKey ? 5 : 1, r = v => Math.round(v / paso) * paso;
   if (Math.abs(dx) + Math.abs(dy) > .5) D.movio = true;
@@ -528,6 +553,7 @@ document.addEventListener('dblclick', ev => {
   S.sel = b.id; seleccionarVisual();
   if (b.tipo === 'tabla') { const td = ev.target.closest('[data-celda]'); if (td) { editarCelda(td, b); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
+  if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
   if (b.tipo === 'imagen') { panel(); document.querySelector('#props [data-in-img]')?.click(); }
   if (b.tipo === 'texto') { panel(); document.querySelector('#props textarea')?.focus(); }
 });
