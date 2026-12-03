@@ -12,7 +12,7 @@
 import { esc, fmt, ic, toast, parseNum } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
-import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni } from './lamina.js';
+import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni, fichaDelPanel } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { datosProyecto } from './fuente-datos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
@@ -288,7 +288,9 @@ export function panelUnilineal(p) {
   if (!S.p) S.p = p;
   const U = opcUni(p), L = p.lamina || {}, inv = inversorDe(p), R = calcular(p), SI = calcStrings(p, R), ca = calcCA(p);
   const sec = (t, c, abierto = true) => `<details class="pp" ${abierto ? 'open' : ''}><summary>${t}</summary><div class="pp-b">${c}</div></details>`;
-  const inp = (k, l, v, ph = '', u = '') => `<label class="f"><span>${l}</span>${u ? `<span class="fi">` : ''}<input class="in" data-uni="${k}" value="${esc(v ?? '')}" placeholder="${esc(ph)}">${u ? `<em>${u}</em></span>` : ''}</label>`;
+  /* Con ficha, el placeholder es lo que trae la ficha (data-ficha) y el input solo guarda si se escribe algo distinto */
+  const FP = fichaDelPanel(p, R, SI);
+  const inp = (k, l, v, ph = '', u = '') => { const fv = FP[k]; return `<label class="f"><span>${l}</span>${u ? `<span class="fi">` : ''}<input class="in" data-uni="${k}" value="${esc(v ?? '')}" placeholder="${esc(fv ?? ph)}"${fv != null ? ` data-ficha="${esc(fv)}" title="De la ficha: ${esc(fv)}"` : ''}>${u ? `<em>${u}</em></span>` : ''}</label>`; };
   const chk = (k, l, on) => `<label class="chk"><input type="checkbox" data-uni="${k}" ${on ? 'checked' : ''}> ${l}</label>`;
   const disyDef = `${inv.fase === 'Trifásico' ? '4' : '2'}x${ca.prot} A Curva C`, difDef = inv.dif || `${inv.fase === 'Trifásico' ? '4' : '2'}x63 A 300 mA Tipo A`;
   const mods = Object.entries(U.textos || {});
@@ -314,11 +316,15 @@ export function panelUnilineal(p) {
     ${inp('p.cantInv', 'Cantidad de inversores', p.cantInv || 1)}`);
   h += sec('Protecciones y tablero', `${inp('L.disyuntor', 'Disyuntor del tablero', L.disyuntor, disyDef)}<div class="row">${inp('L.marcaDisy', 'Marca de los interruptores', L.marcaDisy, 'Schneider…')}${inp('L.kA', 'Poder de corte', L.kA, '6', 'kA')}</div>
     ${inp('L.diferencial', 'Diferencial', L.diferencial, difDef)}${inp('L.marcaDif', 'Marca del diferencial', L.marcaDif, 'CHINT…')}${inp('L.dimTablero', 'Medidas del tablero general', L.dimTablero, '400 x 300 x 200 mm')}${inp('L.dimTFV', 'Medidas del tablero fotovoltaico', L.dimTFV, '400 x 300 x 200 mm')}
+    <div class="row">${inp('L.matTG', 'Material TG', L.matTG, 'Metálico')}${inp('L.ipTG', 'Grado IP TG', L.ipTG, 'IP65')}</div>
+    <div class="row">${inp('L.matTFV', 'Material TFV', L.matTFV, 'Metálico')}${inp('L.ipTFV', 'Grado IP TFV', L.ipTFV, 'IP65')}</div>
+    ${inp('L.barra', 'Barra repartidora (texto completo)', L.barra, 'Barra repartidora de cobre bipolar 7 puntos 125A (F+N)')}
     <p class="mut">Lo que quede vacío (aquí y en la ficha) sale «----» en el unilineal.</p>`);
   h += sec('Empalme', `${inp('L.empalme', 'Tipo de empalme', L.empalme, 'S-9-40')}<div class="row">${inp('L.tarifa', 'Tarifa', L.tarifa, 'BT1')}${inp('L.nCliente', 'N° de cliente', L.nCliente, '')}</div>
+    <div class="row">${inp('L.empPot', 'Potencia', L.empPot, '8', 'kW')}${inp('L.empV', 'Tensión', L.empV, '220', 'V')}${inp('L.empProt', 'Protección', L.empProt, '40', 'A')}</div>
     <div class="row">${inp('L.marcaEmp', 'Marca protección', L.marcaEmp, '')}${inp('L.kAEmp', 'Poder de corte', L.kAEmp, '10', 'kA')}</div>${inp('p.distrib', 'Distribuidora (bajo el medidor)', p.distrib, 'ENEL, CGE…')}`, false);
-  h += sec('Tierra de servicio y protección', `${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6 mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
-    ${inp('L.tierraMet', 'Método de medición', L.tierraMet, 'Método de pinza')}
+  h += sec('Tierra de servicio y protección', `${inp('L.tierraTipo', 'Tipo', L.tierraTipo, 'Barra Cooper')}${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6 mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
+    ${inp('L.tierraMet', 'Método de medición', L.tierraMet, 'Método de pinza ETCR 2000A+')}
     <div class="sub">Tierra de los strings (T.P.)</div><div class="row">${inp('L.tierraStrCond', 'Conductor', L.tierraStrCond, 'Evaflex 1x6 mm²')}${inp('L.tierraRstr', 'Resistencia', L.tierraRstr, '', 'Ω')}</div>`, false);
   h += sec('Conductores en CA', `${inp('L.largo_inv-tg', 'Largo Inversor – TGFV', L['largo_inv-tg'], `${fmt(ca.tramos[0].auto, 0)} según el dibujo`, 'm')}${inp('L.largo_tg-emp', 'Largo TG – Empalme', L['largo_tg-emp'], `${fmt(ca.tramos[1].auto, 0)} según el dibujo`, 'm')}
     <dl class="dl"><dt>Caída total</dt><dd>${fmt(ca.totalP, 2)} %</dd></dl>`, false);
@@ -393,8 +399,10 @@ document.addEventListener('change', ev => {
   const t = ev.target; if (!activo() || !t.matches?.('#props [data-uni]')) return;
   const k = t.dataset.uni, v = t.type === 'checkbox' ? t.checked : t.value, p = S.p, U = uni(), L = (p.lamina ||= {});
   const [pre, ...resto] = k.split('.'), campo = resto.join('.');
+  // igual a lo que trae la ficha (o vacío) = no se guarda: sigue mandando la ficha
+  if (typeof v === 'string' && t.dataset.ficha != null && v.trim() === t.dataset.ficha.trim()) { if (pre === 'L') delete L[campo]; else if (pre === 'x') delete U.extras?.[campo]; else if (pre === 'p') delete p[campo]; t.value = ''; listo(true); return; }
   if (pre === 'p') { if (campo === 'cantInv') p.cantInv = Math.max(1, Math.round(parseNum(v) || 1)); else p[campo] = v; }
-  else if (pre === 'L') { if (campo.startsWith('largo_')) { const n = parseNum(v); if (n != null && isFinite(n)) L[campo] = n; else delete L[campo]; } else L[campo] = v; }
+  else if (pre === 'L') { if (campo.startsWith('largo_')) { const n = parseNum(v); if (n != null && isFinite(n)) L[campo] = n; else delete L[campo]; } else if (String(v).trim()) L[campo] = v; else delete L[campo]; }
   else if (pre === 'u' && campo === 'base') { if (v) U.base = v; else delete U.base; }
   else if (pre === 'u' && campo === 'laminas') { if (v) U.laminas = v; else delete U.laminas; S.zoom = null; }
   else if (pre === 'u') { if (v) delete U[campo]; else U[campo] = false; }

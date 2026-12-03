@@ -105,6 +105,8 @@ export function datosProyecto(p, R = calcular(p), SI = calcStrings(p, R)) {
   }
   return {
     hayFicha: !!F, hayDibujo, f, fila, celda, dib, diferencias,
+    /* valor de una propiedad del DWG tal como la escribe la macro (p. ej. calibres AWG ya en mm²: «8,37») */
+    v: k => { const x = F?.valores[k]; return vacio(x) ? null : x; },
     kwp: hayDibujo || isNaN(fFicha.kwp) ? dib.kwp : fFicha.kwp,
     nMod: hayDibujo || isNaN(fFicha.nMod) ? dib.nMod : fFicha.nMod,
     nStr: hayDibujo ? dib.nStr : (fFicha.nStr || dib.nStr)
