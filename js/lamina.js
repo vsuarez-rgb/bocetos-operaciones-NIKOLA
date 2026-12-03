@@ -391,6 +391,8 @@ function simbologia(x, y, w, h) {
     [`<path d="M-4 0h8" stroke="#D9A800" stroke-width=".5"/>`, 'LÍNEA CORRIENTE ALTERNA'],
     [`<path d="M-4 0h8" stroke="#E02020" stroke-width=".5" stroke-dasharray="1.6 1"/>`, 'SUBTERRÁNEA EN CC'],
     [`<path d="M-4 0h8" stroke="#E02020" stroke-width=".5"/>`, 'SUBTERRÁNEA EN CA'],
+    [`<path d="M-4 0h8" stroke="#D96200" stroke-width=".5"/>`, 'RIEL DE MONTAJE'],
+    [`<path d="M-4 -.6h8M-4 .6h8" stroke="#D96200" stroke-width=".3"/>`, 'PERFIL DE ESTRUCTURA'],
     [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#009CA8" stroke-width=".3"/>`, 'MEDIDOR'],
     [breaker(0, 0), 'INTERRUPTOR AUTOMÁTICO'], [dif(0, -1.5), 'DIFERENCIAL']
   ];

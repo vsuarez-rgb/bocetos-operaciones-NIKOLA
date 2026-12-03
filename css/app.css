@@ -673,3 +673,12 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .edit-rap textarea { resize: vertical; }
 .edit-rap .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .edit-rap .mut { margin: 0; }
+
+/* Leyenda de colores y capa de la línea elegida */
+.sb-ley { min-width: 260px; }
+.sb-ley-i { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-size: 11px; }
+.sb-ley-i i { flex: 0 0 auto; width: 14px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,.35); }
+.sb-ley-i b { flex: 0 0 62px; font-weight: 600; }
+.sb-ley-i span { opacity: .8; }
+.capa-l { display: flex; align-items: center; gap: 6px; }
+.capa-l i { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,.35); }

@@ -4,7 +4,7 @@
    = mover la vista, F3 refent., F7 rejilla, F8 orto, Esc cancela, Enter termina.
    ========================================================================== */
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
-import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
+import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe } from './geom.js';
 import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
@@ -34,8 +34,9 @@ let E = null;          // estado del editor
 const ICONO_HOJA = { principal: 'drone', canalizacion: 'pline', equipos: 'inverter', cargador: 'plug', empalme: 'block', otra: 'crop' };
 const hojaActiva = () => E.hojaId ? (E.proyecto.hojas || []).find(h => h.id === E.hojaId) : null;
 const hojaCorta = () => !!E.hojaId || tipoPrincipal(E.proyecto) !== 'techo';      // sin techos ni paneles: foto, dibujo e informe
-const pasosVisibles = () => hojaCorta() ? PASOS.filter(([k]) => ['ficha', 'escala', 'paneles', 'equipos', 'etiquetas', 'unilineal', 'informe'].includes(k)) : PASOS;
-const nombrePaso = (k, n) => hojaCorta() && k === 'equipos' ? 'Dibujo' : hojaCorta() && k === 'escala' ? 'Foto y escala' : n;
+/* El menú es el mismo en todas las hojas; Techos y Strings solo en la hoja del dron (Paneles funciona distinto en cada una) */
+const pasosVisibles = () => hojaCorta() ? PASOS.filter(([k]) => !['techos', 'strings'].includes(k)) : PASOS;
+const nombrePaso = (k, n) => n;
 let alSalir = null;
 
 export function abrirEditor(p, volver) {
@@ -157,7 +158,13 @@ function render() {
    Barra superior (la "cinta" del paso): lo que se dibuja o inserta en ese paso, con sus opciones al lado.
    Barra lateral: solo herramientas que sirven en cualquier paso (seleccionar, encuadre, ajustar, medir, borrar).
    Panel derecho: resumen del paso y propiedades de lo elegido (paleta Propiedades). */
-const COLORES_LINEA = ['#FFFFFF', '#FFD21F', '#3D6BFF', '#FF3B3B', '#2FD06B', '#FF3DFF', '#00E5FF', '#FF8A00', '#9DB0BD'];
+/* «Otra línea» y figuras: solo colores libres (los definidos son de la canalización, la estructura y los paneles) */
+const COLORES_LINEA = COLORES_LIBRES;
+const NOMBRE_LIBRE = { '#FFFFFF': 'Blanco (negro al imprimir)', '#111111': 'Negro', '#B57BFF': 'Violeta', '#FF6B9A': 'Rosado', '#A0703C': 'Café', '#00E5FF': 'Cian' };
+/* Leyenda de colores: qué es cada color y cuáles están libres */
+const leyendaColores = () => `<details class="sb-dd"><summary class="sb-b" title="Qué significa cada color del dibujo">Colores ▾</summary><div class="sb-dd-p sb-ley">
+    <div class="sb-dd-t">Con significado fijo</div>${COLORES_DEFINIDOS.map(x => `<div class="sb-ley-i"><i style="background:${x.c}"></i><b>${x.n}</b><span>${esc(x.que)}</span></div>`).join('')}
+    <div class="sb-dd-t">Libres (otra línea, figuras)</div><div class="sb-ley-i">${COLORES_LIBRES.map(c => `<i style="background:${c}" title="${NOMBRE_LIBRE[c] || c}"></i>`).join('')}</div></div></details>`;
 const sbTool = (k, txt, tit) => `<button class="sb-b" data-act="tool" data-k="${k}" aria-pressed="${E.tool === k}" title="${tit}">${txt}</button>`;
 const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-sep"></span>';
 function barraPaso() {
@@ -193,7 +200,8 @@ function barraPaneles() {
     <button class="sb-b" data-act="rutaK" data-k="riel" aria-pressed="${act('riel')}" title="Riel a mano: clic en cada punto, Enter o doble clic termina"><i style="border-top:3px solid ${CANAL.riel.c}"></i>Riel</button>
     <button class="sb-b" data-act="rutaK" data-k="perfil" aria-pressed="${act('perfil')}" title="Perfil a mano: clic en cada punto, Enter o doble clic termina (se dibuja como rectángulo)"><i class="sb-perfil"></i>Perfil</button>
     ${sbTool('figpan', `${ic('grid', 14)} Paneles a mano`, 'Paneles dibujados a mano (hojas sin escala o en perspectiva)')}
-    ${E.tool === 'figpan' ? `<span class="sb-seg">${seg('_figForma', E.figForma, [['grid', 'Cuadrícula'], ['poly', 'Figura libre']])}</span>${E.figForma === 'grid' ? `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span>` : ''}` : ''}`;
+    ${E.tool === 'figpan' ? `<span class="sb-seg">${seg('_figForma', E.figForma, [['grid', 'Cuadrícula'], ['poly', 'Figura libre']])}</span>${E.figForma === 'grid' ? `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span>` : ''}` : ''}
+    ${sbSep}${leyendaColores()}`;
 }
 function barraStrings() {
   const p = E.p;
@@ -220,13 +228,14 @@ function barraLineas() {
     ${sbSep}
     <button class="sb-b" data-act="rutaK" data-k="otra" aria-pressed="${act('otra')}" title="Una línea cualquiera con el color que elijas"><i style="border-top:3px ${E.lineaDash ? 'dashed' : 'solid'} ${E.lineaColor}"></i>Otra línea</button>
     <details class="sb-dd"><summary class="sb-b" title="Color y tipo de la otra línea"><i class="sb-color" style="background:${E.lineaColor}"></i>▾</summary><div class="sb-dd-p sb-dd-chico">
-      <span class="colores sb-cols">${COLORES_LINEA.map(c => `<button data-act="linea-color" data-v="${c}" aria-pressed="${E.lineaColor === c}" style="--c:${c}" title="${c}"></button>`).join('')}</span>
+      <span class="colores sb-cols">${COLORES_LINEA.map(c => `<button data-act="linea-color" data-v="${c}" aria-pressed="${E.lineaColor === c}" style="--c:${c}" title="${NOMBRE_LIBRE[c] || c}"></button>`).join('')}</span>
       <button class="sb-dd-i" data-act="linea-dash" aria-pressed="${!!E.lineaDash}">- - - Segmentada</button></div></details>
+    ${leyendaColores()}
     ${sbSep}${sbT('Rellenar')}
     ${[['solido', 'Pintar el área con su color (tarro de pintura)', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l7-7 8 8-7 7z" fill="currentColor" fill-opacity=".35"/><path d="M11 4L8.5 1.5"/><path d="M20 15c0 1.5 1 2.5 1 3.5a1.5 1.5 0 0 1-3 0c0-1 1-2 2-3.5z" fill="currentColor"/></svg>'], ['diag', 'Achurado diagonal (sombreado, como el Hatch de AutoCAD)', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/></svg>'], ['cruz', 'Achurado cruzado', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/></svg>'], ['horiz', 'Achurado horizontal', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 5h13M1.5 8h13M1.5 11h13"/></svg>'], ['quitar', 'Quitar el relleno o el achurado', '✕']].map(([k, t, i]) => `<button class="sb-b sb-ico" data-act="relleno" data-k="${k}" aria-pressed="${E.tool === 'relleno' && E.rellenoK === k}" title="${t}">${i}</button>`).join('')}`;
 }
 /* Figura (barra izquierda): forma, color, trazo, grosor y relleno */
-const COLORES_FIG = [...COLORES_LINEA, '#111111'];
+const COLORES_FIG = COLORES_LIBRES;
 const ICONO_FORMA = {
   linea: '<path d="M3 13L15 3"/>', flecha: '<path d="M3 13L14 4M9 4h5v5"/>', rect: '<rect x="2.5" y="3.5" width="13" height="9"/>',
   circ: '<circle cx="9" cy="8" r="5.5"/>', poly: '<path d="M3 12L5 3l7 1.5 3.5 6-6 3.5z"/>'
@@ -973,17 +982,30 @@ function cambiarHoja(id) {
   render(); pista(); programarGuardado();
   cargarImg(E.p.img).then(() => { if (!E) return; ajustarVista(); dibujarTodo(); });
 }
+/* La hoja principal es la del dron (techo con paneles y strings). Si se borra, la siguiente hoja pasa a ser la principal;
+   si no queda hoja de dron, «Nueva hoja» permite crear otra, y la principal de ese momento pasa a ser una hoja más. */
+const vaciarPrincipal = P => { const v = nuevaHoja('otra'); CLAVES_HOJA.forEach(k => { if (k in v && k !== 'id') P[k] = clone(v[k]); else delete P[k]; }); };
+function principalAHoja(P) {
+  const h = nuevaHoja(tipoPrincipal(P) === 'techo' ? 'otra' : tipoPrincipal(P), nombrePrincipal(P));
+  CLAVES_HOJA.forEach(k => { if (P[k] !== undefined) h[k] = k === 'img' ? P[k] : clone(P[k]); });
+  return h;
+}
+function hojaAPrincipal(P, h) {
+  vaciarPrincipal(P); CLAVES_HOJA.forEach(k => { if (h[k] !== undefined) P[k] = k === 'img' ? h[k] : clone(h[k]); });
+  P.tipoHojaPrincipal = h.tipo; P.nombreHojaPrincipal = h.nombre; P.hojas = P.hojas.filter(x => x !== h);
+}
 function dialogoHoja(h) {
   const nueva = !h, principal = h === 'principal', P = E.proyecto;
+  const hayDron = tipoPrincipal(P) === 'techo', otras = (P.hojas || []).length > 0;
   const tipoAct = nueva ? 'canalizacion' : principal ? tipoPrincipal(P) : h.tipo;
   const nombre = nueva ? TIPOS_HOJA.canalizacion : principal ? nombrePrincipal(P) : h.nombre;
-  const TIPOS = principal ? TIPOS_PRINCIPAL : TIPOS_HOJA;
+  const TIPOS = principal || (nueva && !hayDron) ? TIPOS_PRINCIPAL : TIPOS_HOJA;
   const d = document.createElement('dialog'); d.className = 'dlg';
   d.innerHTML = `<form method="dialog"><h2>${nueva ? 'Nueva hoja de diseño' : 'Hoja de diseño'}</h2>
-    <p class="mut">${nueva ? 'Cada hoja tiene su propia foto, escala y dibujos: el recorrido de la canalización, la zona de equipos, el cargador… Después eliges en el informe cuáles mostrar.' : principal ? 'La hoja principal es la primera foto del proyecto: el techo con paneles (foto de dron) en un proyecto fotovoltaico, o por ejemplo el cargador en un proyecto EXT. No se puede borrar.' : ''}</p>
+    <p class="mut">${nueva ? 'Cada hoja tiene su propia foto, escala y dibujos: el recorrido de la canalización, la zona de equipos, el cargador… Después eliges en el informe cuáles mostrar.' : principal ? `La hoja principal es la primera foto del proyecto: el techo con paneles (foto de dron) en un proyecto fotovoltaico, o por ejemplo el cargador en un proyecto EXT. Solo ella lleva techos y strings.${otras ? ' Si la borras, la siguiente hoja pasa a ser la principal.' : ''}` : ''}${nueva && !hayDron ? ' No hay hoja de dron: puedes crear una (la hoja principal actual pasa a ser una hoja más).' : ''}</p>
     ${`<div class="f"><span>Tipo</span><div class="hoja-tipos">${Object.entries(TIPOS).map(([k, n]) => `<label><input type="radio" name="tipo" value="${k}" ${k === tipoAct ? 'checked' : ''}><span>${ic(ICONO_HOJA[k], 15)} ${n}</span></label>`).join('')}</div></div>`}
     <label class="f"><span>Nombre</span><input class="in" name="nombre" value="${esc(nombre)}" required maxlength="60"></label>
-    <div class="row end">${!nueva && !principal ? '<button class="btn del" value="borrar" formnovalidate>Borrar hoja</button><span class="tb-sp"></span>' : ''}<button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">${nueva ? 'Crear hoja' : 'Guardar'}</button></div></form>`;
+    <div class="row end">${!nueva && (!principal || otras) ? '<button class="btn del" value="borrar" formnovalidate>Borrar hoja</button><span class="tb-sp"></span>' : ''}<button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">${nueva ? 'Crear hoja' : 'Guardar'}</button></div></form>`;
   document.body.appendChild(d); d.showModal();
   const nom = d.querySelector('[name=nombre]'); let tocado = false; nom.addEventListener('input', () => { tocado = true; });
   d.querySelectorAll('[name=tipo]').forEach(r => r.addEventListener('change', () => { if ((nueva || principal) && !tocado) nom.value = r.value === 'techo' ? 'Techo (dron)' : TIPOS[r.value]; }));
@@ -991,11 +1013,16 @@ function dialogoHoja(h) {
     const v = d.returnValue, fd = new FormData(d.querySelector('form')), n = String(fd.get('nombre') || '').trim();
     if (v === 'ok' && n) {
       antes();
-      if (nueva) { const hh = nuevaHoja(fd.get('tipo') || 'otra', n); (P.hojas ||= []).push(hh); despues(false); cambiarHoja(hh.id); toast('Sube la foto de esta hoja y traza su escala'); }
+      if (nueva && fd.get('tipo') === 'techo') {     // nueva hoja de dron: pasa a ser la principal
+        if (P.img || P.equipos.length || P.rutas.length || P.textos.length) (P.hojas ||= []).unshift(principalAHoja(P));
+        vaciarPrincipal(P); P.tipoHojaPrincipal = 'techo'; P.nombreHojaPrincipal = n; despues(false); E.hojaId = '__nueva__'; cambiarHoja(null); toast('Sube la foto de dron y traza su escala');
+      }
+      else if (nueva) { const hh = nuevaHoja(fd.get('tipo') || 'otra', n); (P.hojas ||= []).push(hh); despues(false); cambiarHoja(hh.id); toast('Sube la foto de esta hoja y traza su escala'); }
       else if (principal) { P.nombreHojaPrincipal = n; P.tipoHojaPrincipal = fd.get('tipo') || 'techo'; if (!pasosVisibles().some(([k]) => k === E.step)) { E.step = 'escala'; E.tool = HERR_DEF.escala; } despues(); render(); }
       else { h.nombre = n; h.tipo = fd.get('tipo') || h.tipo; despues(); render(); }
     }
-    if (v === 'borrar' && confirm(`¿Borrar la hoja "${h.nombre}" con su foto y sus dibujos?`)) { antes(); P.hojas = P.hojas.filter(x => x.id !== h.id); E.hojaId = '__borrada__'; cambiarHoja(null); despues(); }
+    if (v === 'borrar' && principal && confirm(`¿Borrar la hoja "${nombrePrincipal(P)}" con su foto, techos, paneles y strings? La hoja «${P.hojas[0].nombre}» pasa a ser la principal.`)) { antes(); hojaAPrincipal(P, P.hojas[0]); E.hojaId = '__borrada__'; cambiarHoja(null); despues(); }
+    else if (v === 'borrar' && !principal && confirm(`¿Borrar la hoja "${h.nombre}" con su foto y sus dibujos?`)) { antes(); P.hojas = P.hojas.filter(x => x.id !== h.id); E.hojaId = '__borrada__'; cambiarHoja(null); despues(); }
     d.remove();
   });
 }
@@ -1181,7 +1208,9 @@ function propsSel(s, { num, rango, seg }) {
       <label class="f"><span>Rótulo</span><input class="in" data-campo="eq.rotulo" value="${esc(e.rotulo || '')}" placeholder="${esc(EQUIPOS[e.k].n)}"></label>${rango('eq.ang', Math.round(e.ang || 0), -180, 180, 'Giro')}${del}`; }
   if (s.t === 'ruta') { const r = p.rutas.find(x => x.id === s.id); if (!r) return '';
     const tramos = CANAL[r.k]?.dc ? p.strings.map((st, i) => [st.id, `String ${i + 1} (${nombreString(st)})`]) : ['tie', 'riel', 'otra', 'perfil'].includes(r.k) ? [] : [['inv-tg', 'Inversor – TGFV'], ['tg-emp', 'TG – Empalme']];
-    return `<label class="f"><span>Tipo</span><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></label>
+    const colR = CANAL[r.k]?.libre ? (r.color || '#FFFFFF') : CANAL[r.k]?.c;
+    return `<label class="f"><span>Capa de la línea</span><span class="capa-l"><i style="background:${colR}"></i><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></span></label>
+      <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (ver «Colores ▾» en la barra de arriba).</p>
       ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
       ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${COLORES_LINEA.map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}"></button>`).join('')}</div></div>
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}

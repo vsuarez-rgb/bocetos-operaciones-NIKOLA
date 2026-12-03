@@ -178,8 +178,8 @@ export function dibujar(g, p, V, o) {
   });
 
   // Rieles (naranjos): los calculados sobre los paneles
-  if (vis('rieles') && R && R.rieles) (R.rieles.perfiles || []).forEach(([a, b]) => lineaDoble(g, [T(a), T(b)], plot ? '#D11' : '#FF3B3B', u, mediaPerfil(p, k)));
-  if (vis('rieles') && R && R.rieles) R.rieles.lineas.forEach(([a, b]) => { const A = T(a), B = T(b); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineWidth = 1.3 * u; g.strokeStyle = plot ? '#E07B00' : '#FF9E3D'; g.stroke(); });
+  if (vis('rieles') && R && R.rieles) (R.rieles.perfiles || []).forEach(([a, b]) => lineaDoble(g, [T(a), T(b)], plot ? CANAL.perfil.cPlot : CANAL.perfil.c, u, mediaPerfil(p, k)));
+  if (vis('rieles') && R && R.rieles) R.rieles.lineas.forEach(([a, b]) => { const A = T(a), B = T(b); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineWidth = 1.3 * u; g.strokeStyle = plot ? CANAL.riel.cPlot : CANAL.riel.c; g.stroke(); });
 
   // Strings: contorno de color alrededor de sus paneles + rótulo "String N"
   if (vis('strings') && R && o.SI) o.SI.lista.forEach((x, i) => {
@@ -205,7 +205,7 @@ export function dibujar(g, p, V, o) {
     if (!vis(C.riel ? 'rieles' : 'canal')) return;
     if (sel) { path(g, pts); g.lineWidth = 6; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
     const colR = C.libre ? (rt.color || C.c) : C.c, dashR = C.libre ? (rt.dash ? [10, 6] : []) : C.dash;
-    if (C.doble) { lineaDoble(g, pts, plot ? '#D11' : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
+    if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
     path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = 1.8 * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
     if (sel) grips(g, pts);
     // etiqueta propia (se mueve, cambia de tamaño, se fija o se quita)

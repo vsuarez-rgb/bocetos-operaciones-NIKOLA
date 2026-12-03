@@ -84,6 +84,21 @@ export const modeloPorId = id => id ? (EQUIPOS_USUARIO.find(x => x.id === id) ||
 /* Modelos que se pueden elegir para cada símbolo (los que tienen medida): base EMAT + Mis equipos. */
 export const MODELOS_EQUIPO = k => { const kk = k === 'bpc' ? 'bandeja' : k; return [...OTROS_EMAT.filter(x => x.k === kk && x.ancho), ...EQUIPOS_USUARIO.filter(x => x.k === kk && x.ancho)]; };
 
+/* Colores con significado fijo en el dibujo (cada color es una sola cosa, para no confundirse):
+   azul = CC · amarillo = CA · rojo = subterránea (segmentada en CC) · gris = tierra · naranjo = estructura
+   (rieles y perfiles) · verde = paneles. Lo que no tiene significado (otra línea, figuras) usa COLORES_LIBRES. */
+const NARANJO = '#FF7A00', NARANJO_PLOT = '#D96200';
+export const COLORES_DEFINIDOS = [
+  { c: '#3D6BFF', n: 'Azul', que: 'Canalización CC' },
+  { c: '#FFD21F', n: 'Amarillo', que: 'Canalización CA' },
+  { c: '#FF3B3B', n: 'Rojo', que: 'Subterránea (segmentada = CC, continua = CA)' },
+  { c: '#9DB0BD', n: 'Gris', que: 'Línea de tierra' },
+  { c: NARANJO, n: 'Naranjo', que: 'Estructura: rieles y perfiles (doble línea)' },
+  { c: '#2FD06B', n: 'Verde', que: 'Paneles' }
+];
+/* Colores sin significado: para «Otra línea», figuras y notas. Ninguno se parece a los definidos. */
+export const COLORES_LIBRES = ['#FFFFFF', '#111111', '#B57BFF', '#FF6B9A', '#A0703C', '#00E5FF'];
+
 /* Tipos de canalización: colores de la simbología de los planos. */
 export const CANAL = {
   cc: { n: 'Línea corriente continua (CC)', corto: 'CC', c: '#3D6BFF', dash: [], cond: 'PV1-F 2x6 mm²', ducto: 'EMT 32 / Flex. Met. 32', dc: true },
@@ -92,12 +107,12 @@ export const CANAL = {
   sub: { n: 'Subterránea en CA', corto: 'Subterránea CA', c: '#FF3B3B', dash: [], cond: 'RVK 3x8,37 mm²', ducto: 'PVC 32' },
   tie: { n: 'Línea de tierra', corto: 'Tierra', c: '#9DB0BD', dash: [], cond: 'Cu desnudo 16 mm²', ducto: '—' },
   otra: { n: 'Otra línea (color a elección)', corto: 'Línea', c: '#FFFFFF', dash: [], cond: '—', ducto: '—', libre: true },
-  perfil: { n: 'Perfil de estructura', corto: 'Perfil', c: '#FF3B3B', dash: [], cond: '—', ducto: '—', riel: true, doble: true },
-  riel: { n: 'Riel (dibujo libre)', corto: 'Riel', c: '#FF9E3D', dash: [], cond: '—', ducto: '—', riel: true }
+  perfil: { n: 'Perfil de estructura', corto: 'Perfil', c: NARANJO, cPlot: NARANJO_PLOT, dash: [], cond: '—', ducto: '—', riel: true, doble: true },
+  riel: { n: 'Riel (dibujo libre)', corto: 'Riel', c: NARANJO, cPlot: NARANJO_PLOT, dash: [], cond: '—', ducto: '—', riel: true }
 };
 
 /* Colores de strings (como en AutoCAD: cian, magenta, verde, amarillo…). */
-export const COLORES_STRING = ['#00E5FF', '#FF3DFF', '#7CFF4D', '#FFE14D', '#FF8A00', '#8FA8FF', '#FF6B9A', '#4DFFC3'];
+export const COLORES_STRING = ['#00E5FF', '#FF3DFF', '#7CFF4D', '#8FA8FF', '#4DFFC3', '#2EA8FF', '#C6FF4D'];
 
 /* Capas. El orden es el de dibujo (de abajo hacia arriba). */
 export const CAPAS = [
@@ -105,7 +120,7 @@ export const CAPAS = [
   { id: 'techos', n: 'TECHOS', c: '#FFFFFF' },
   { id: 'zonas', n: 'ZONAS', c: '#FF5A5A' },
   { id: 'paneles', n: 'PANELES', c: '#2FD06B' },
-  { id: 'rieles', n: 'RIELES', c: '#FF9E3D' },
+  { id: 'rieles', n: 'RIELES', c: NARANJO },
   { id: 'strings', n: 'STRINGS', c: '#00E5FF' },
   { id: 'canal', n: 'CANALIZACION', c: '#3D6BFF' },
   { id: 'equipos', n: 'EQUIPOS', c: '#FF3DFF' },
