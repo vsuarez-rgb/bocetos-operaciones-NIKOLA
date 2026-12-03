@@ -8,41 +8,21 @@ import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
-import { cargarDatosFicha } from '../ficha/datos.js';
-import { calcularFicha } from '../ficha/motor.js';
+import { precargarFicha, valoresInforme, datosProyecto, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
 
 export const MM = 96 / 25.4;      // px por mm en pantalla (a escala 1)
 
 /* ---------- Datos para los {Campos} ---------- */
 export async function datosInforme(p) {
-  const out = {}, sep = p.ficha?.ajustes?.separadorDecimal || ',';
-  const fmt = v => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', sep) : (v == null ? null : String(v));
-  let dic = null;
-  try {
-    const d = await cargarDatosFicha(); dic = d.dic;
-    if (p.ficha) {
-      const r = calcularFicha(d.plantilla, p.ficha, { personas: d.personas }), campos = r.campos(d.dic), porFila = new Map(campos.map(c => [c.fila, c]));
-      for (const c of campos) out[c.id] = c.error ? null : fmt(c.valor);
-      /* Los nombres de las propiedades del DWG también sirven como {Campo}, con el mismo valor que escribe la macro
-         de AutoCAD: si el tramo es AWG, la macro usa la sección en mm² (columna D) en vez del calibre. */
-      for (const c of d.dic.campos) {
-        if (c.tipo !== 'campo' || !c.macro) continue;
-        for (const m of c.macro) {
-          if (m.condicion) {
-            const q = /^(NO \()?B(\d+) = "([^"]+)"\)?$/.exec(m.condicion); if (!q) continue;
-            const cumple = String(porFila.get(+q[2])?.valor ?? '') === q[3]; if (q[1] ? cumple : !cumple) continue;
-          }
-          const v = m.celda.startsWith('D') && c.celdaMm2 ? r.valor('Información proyecto', c.celdaMm2) : porFila.get(c.fila)?.valor;
-          out[m.propiedad] = v && typeof v === 'object' && v.codigo ? null : fmt(v);
-        }
-      }
-    }
-  } catch (e) { console.warn('Sin datos de la ficha para el informe:', e.message); }
-  const R = calcular(p), L = p.lamina || {};
+  /* Una sola regla para todo (js/fuente-datos.js): lo que se cuenta o mide en el dibujo (kWp, módulos, strings,
+     largos) pisa a la ficha; equipos y datos de terreno salen de la ficha. */
+  const d = await precargarFicha(), dic = d?.dic || null;
+  const R = calcular(p), SI = calcStrings(p, R), L = p.lamina || {}, out = valoresInforme(p, R, SI), DP = datosProyecto(p, R, SI);
+  const fmt = v => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : (v == null ? null : String(v));
   const extra = {
     codigo: p.codigo, cliente: p.cliente, direccion: p.direccion, comuna: p.comuna, region: p.region, distribuidora: p.distrib,
-    kWp: out['POTENCIA Peak'] ?? fmt(Math.round(R.kwp * 100) / 100), kW: out['POTENCIA Nominal'] ?? null, paneles: out['Módulos totales'] ?? String(R.n),
+    kWp: fmt(DP.kwp), kW: out['POTENCIA Nominal'] ?? null, paneles: String(DP.nMod),
     proyectista: L.proyectista || out['PROYECTISTA'] || '', ingeniero: L.jefe || L.ingeniero || out['PROYECTISTA'] || '', instalador: L.instalador || out['INSTALADOR(A) Nombre'] || '',
     fecha: new Date().toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' })
   };
@@ -59,8 +39,8 @@ export function rellenar(texto, datos, { editor = false, mayusculas = false } = 
     const m = /^\{([^{}\n]+)\}$/.exec(t);
     if (!m) { html += esc(mayusculas ? t.toUpperCase() : t); continue; }
     const k = m[1].trim(), v = datos.valores[k];
-    if (v === undefined && !datos.conocidos?.has(k)) html += editor ? `<span class="ph-falta" title="No existe el campo «${esc(k)}»">${esc(t)}</span>` : '—';
-    else if (v == null || v === '') html += editor ? `<span class="ph-vacio" title="El campo «${esc(k)}» está vacío en la ficha">${esc(t)}</span>` : '';
+    if (v === undefined && !datos.conocidos?.has(k)) html += editor ? `<span class="ph-falta" title="No existe el campo «${esc(k)}»">${esc(t)}</span>` : RAYA;
+    else if (vacio(v)) html += editor ? `<span class="ph-vacio" title="El campo «${esc(k)}» está vacío en la ficha (impreso sale «----»)">${esc(t)}</span>` : RAYA;   // vacío, 0 o #N/A: raya, como en AutoCAD
     else html += esc(mayusculas ? v.toUpperCase() : v);
   }
   return html.replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>').replace(/\[(rojo|azul|gris)\]\(([\s\S]+?)\)/g, '<span class="c-$1">$2</span>').replace(/\n/g, '<br>');

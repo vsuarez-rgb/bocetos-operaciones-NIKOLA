@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Una sola fuente de datos del proyecto (dibujo + ficha + lo escrito a mano)
+
+   Regla de qué dato manda (decidida con Operaciones):
+     · El DIBUJO manda en lo que se mide o cuenta en el dibujo: largos de cada
+       tramo, módulos por string, cantidad de strings, módulos totales, kWp y
+       MPPT usados.
+     · La FICHA (Campos Autocad) manda en equipos y datos eléctricos de terreno:
+       empalme, protecciones, diferencial, barra, tableros, puesta a tierra,
+       conductores y ductos por tramo.
+     · Lo que el usuario escribe a mano en el paso Unilineal (p.uni.textos,
+       p.lamina.*) gana sobre los dos.
+   Si ficha y dibujo tienen el mismo dato con valor distinto no se elige en
+   silencio: datosProyecto() devuelve la lista «diferencias» para avisar.
+
+   La ficha se calcula con la plantilla (data/), que se carga una vez con
+   precargarFicha(). Mientras no esté cargada, todo sale del dibujo.
+   ========================================================================== */
+import { cargarDatosFicha } from './ficha/datos.js';
+import { calcularFicha } from './ficha/motor.js';
+import { calcular, calcStrings, calcCA } from './geom.js';
+
+let DF = null;                     // datos de la ficha ya cargados (diccionario, plantilla, personas)
+const alCargar = new Set();
+let memo = new WeakMap();          // proyecto → { clave, res }
+
+/* Carga la plantilla y el diccionario; al terminar la primera vez avisa para volver a dibujar */
+export function precargarFicha() {
+  return cargarDatosFicha().then(d => {
+    const primera = DF !== d; DF = d; if (primera) { memo = new WeakMap(); alCargar.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+    return d;
+  }).catch(e => { console.warn('Sin datos de la ficha:', e.message); return null; });
+}
+export const alCargarFicha = f => { alCargar.add(f); return () => alCargar.delete(f); };
+export const fichaCargada = () => !!DF;
+
+/* Valores de la ficha de un proyecto (sincrónico si la plantilla ya está cargada):
+     valores · { campo o propiedad del DWG: texto } (para los {Campos} del informe)
+     crudo   · Map id → { valor, fila, origen, error } (para el unilineal) */
+export function valoresFicha(p, d = DF) {
+  if (!d || !p?.ficha) return null;
+  const clave = JSON.stringify(p.ficha), m = memo.get(p);
+  if (m && m.clave === clave && m.d === d) return m.res;
+  const sep = p.ficha.ajustes?.separadorDecimal || ',';
+  const fmt = v => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', sep) : (v == null ? null : String(v));
+  const r = calcularFicha(d.plantilla, p.ficha, { personas: d.personas }), campos = r.campos(d.dic), porFila = new Map(campos.map(c => [c.fila, c]));
+  const valores = {}, crudo = new Map();
+  for (const c of campos) { valores[c.id] = c.error ? null : fmt(c.valor); crudo.set(c.id, c); }
+  /* Los nombres de las propiedades del DWG también sirven como {Campo}, con el mismo valor que escribe la macro
+     de AutoCAD: si el tramo es AWG, la macro usa la sección en mm² (columna D) en vez del calibre. */
+  for (const c of d.dic.campos) {
+    if (c.tipo !== 'campo' || !c.macro) continue;
+    for (const mc of c.macro) {
+      if (mc.condicion) {
+        const q = /^(NO \()?B(\d+) = "([^"]+)"\)?$/.exec(mc.condicion); if (!q) continue;
+        const cumple = String(porFila.get(+q[2])?.valor ?? '') === q[3]; if (q[1] ? cumple : !cumple) continue;
+      }
+      const v = mc.celda.startsWith('D') && c.celdaMm2 ? r.valor('Información proyecto', c.celdaMm2) : porFila.get(c.fila)?.valor;
+      valores[mc.propiedad] = v && typeof v === 'object' && v.codigo ? null : fmt(v);
+    }
+  }
+  const res = { valores, crudo, dic: d.dic };
+  memo.set(p, { clave, d, res });
+  return res;
+}
+
+/* Un dato «vacío»: nada, texto en blanco, 0 / 0,00, una raya o un error de Excel (#N/A, #REF!…). Se imprime como RAYA. */
+export const RAYA = '----';
+export const vacio = v => v == null || v === 0 || (typeof v === 'number' && isNaN(v)) || (typeof v === 'object' && !!v.codigo)
+  || (typeof v === 'string' && (!v.trim() || /^(#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)|0+([.,]0+)?|[-—–]+)$/i.test(v.trim())));
+/* Número o texto de la ficha listo para el plano (coma decimal) */
+export const textoDato = v => typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : String(v).trim();
+/* Fila y celda de un campo de la ficha (para «Falta: … (ficha fila N)» y para ir al campo) */
+export function campoFicha(id) { const c = id && DF?.dic.campos.find(x => x.tipo === 'campo' && x.id === id); return c ? { ficha: id, fila: c.fila, celda: c.celdaInfo } : {}; }
+const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? Number(v.replace(',', '.')) : NaN;
+const f2 = v => String(Math.round(v * 100) / 100).replace('.', ',');
+
+/* Tramos del dibujo ↔ filas de la ficha (Distancia). En TGyFV el tramo «Inversor - TFV» de la ficha es el del inversor al TGyFV. */
+export const TRAMOS_FICHA = { 'inv-tg': 'Conductor Inversor - TFV Distancia', 'tg-emp': 'Conductor TG - Empalme Distancia' };
+
+/* Datos del proyecto con la prioridad de arriba.
+     f(id)       · valor de la ficha ya limpio (null si está vacío); fila(id) · su fila en la ficha
+     kwp, nMod, nStr · del dibujo (o de la ficha si todavía no hay paneles dibujados)
+     diferencias · [{ k, n, ficha, dibujo, u, fila }] mismo dato con valor distinto en ficha y dibujo */
+export function datosProyecto(p, R = calcular(p), SI = calcStrings(p, R)) {
+  const F = valoresFicha(p);
+  const f = id => { const c = F?.crudo.get(id); return c && !c.error && !vacio(c.valor) ? c.valor : null; };
+  const fila = id => F?.crudo.get(id)?.fila ?? null;
+  const celda = id => F?.dic.campos.find(c => c.id === id)?.celdaInfo || null;
+  const hayDibujo = R.n > 0;
+  const strs = SI.lista.filter(x => x.n);
+  const dib = { kwp: R.kwp, nMod: R.n, nStr: strs.length };
+  const fFicha = { kwp: num(f('POTENCIA Peak')), nMod: num(f('Módulos totales')), nStr: F ? [...F.crudo.values()].filter(c => /^MÓDULOS string /.test(c.id) && num(c.valor) > 0).length : 0 };
+  const diferencias = [];
+  if (F && hayDibujo) {
+    const dif = (k, n, a, b, u, id, dec = 2) => { if (!isNaN(a) && a > 0 && Math.abs(a - b) > (dec ? .005 : .5)) diferencias.push({ k, n, ficha: dec ? f2(a) : String(a), dibujo: dec ? f2(b) : String(b), u, fila: fila(id), celda: celda(id), id }); };
+    dif('kwp', 'potencia peak', fFicha.kwp, dib.kwp, 'kWp', 'POTENCIA Peak');
+    dif('nMod', 'módulos totales', fFicha.nMod, dib.nMod, 'módulos', 'Módulos totales', 0);
+    if (fFicha.nStr && strs.length) dif('nStr', 'cantidad de strings', fFicha.nStr, dib.nStr, 'strings', 'MÓDULOS string A.1.1', 0);
+    strs.forEach(x => {
+      dif('mod:' + x.nombre, `módulos del string ${x.nombre}`, num(f('MÓDULOS string ' + x.nombre)), x.n, 'módulos', 'MÓDULOS string ' + x.nombre, 0);
+      if (x.largo > 0) dif('largo:' + x.nombre, `largo del string ${x.nombre}`, num(f('LARGO string ' + x.nombre)), x.largo, 'm', 'LARGO string ' + x.nombre, 0);
+    });
+    calcCA(p).tramos.forEach(t => { const id = TRAMOS_FICHA[t.id]; if (id && t.largo > 0) dif('tramo:' + t.id, `distancia ${t.nombre}`, num(f(id)), Math.round(t.largo), 'm', id, 0); });
+  }
+  return {
+    hayFicha: !!F, hayDibujo, f, fila, celda, dib, diferencias,
+    kwp: hayDibujo || isNaN(fFicha.kwp) ? dib.kwp : fFicha.kwp,
+    nMod: hayDibujo || isNaN(fFicha.nMod) ? dib.nMod : fFicha.nMod,
+    nStr: hayDibujo ? dib.nStr : (fFicha.nStr || dib.nStr)
+  };
+}
+
+/* Valores de los {Campos} del informe con la misma regla: lo que se cuenta en el dibujo pisa a la ficha */
+export function valoresInforme(p, R = calcular(p), SI = calcStrings(p, R)) {
+  const F = valoresFicha(p), out = { ...(F?.valores || {}) };
+  // el campo y sus nombres de propiedad del DWG (los que escribe la macro) llevan el mismo valor
+  const poner = (id, v) => { out[id] = v; (F?.dic.campos.find(c => c.id === id)?.macro || []).forEach(m => { if (!m.condicion) out[m.propiedad] = v; }); };
+  if (R.n > 0) {
+    poner('POTENCIA Peak', f2(R.kwp)); poner('Módulos totales', String(R.n));
+    SI.lista.filter(x => x.n).forEach(x => {
+      poner('MÓDULOS string ' + x.nombre, String(x.n)); poner('POTENCIA string ' + x.nombre, f2(x.pw / 1000));
+      if (x.largo > 0) poner('LARGO string ' + x.nombre, String(Math.round(x.largo)));
+    });
+    calcCA(p).tramos.forEach(t => { const id = TRAMOS_FICHA[t.id]; if (id && t.largo > 0) poner(id, String(Math.round(t.largo))); });
+  }
+  return out;
+}

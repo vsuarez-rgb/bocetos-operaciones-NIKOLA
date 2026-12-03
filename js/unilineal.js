@@ -12,8 +12,9 @@
 import { esc, fmt, ic, toast, parseNum } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
-import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC } from './lamina.js';
+import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
+import { datosProyecto } from './fuente-datos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
@@ -293,7 +294,14 @@ export function panelUnilineal(p) {
   const mods = Object.entries(U.textos || {});
   const B = baseUni(p), sug = baseSugerida(p), grupos = [...new Set(BASES_UNI.map(b => b.g))];
   if (p.uni?.libre) return panelLibre(p, sec);
-  let h = sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  const DP = datosProyecto(p, R, SI);
+  /* De dónde sale cada dato (regla única, js/fuente-datos.js) y avisos cuando ficha y dibujo no cuadran */
+  let h = `<details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp del dibujo · equipos, protecciones, empalme y tierra de la ficha · lo que escribas aquí manda.</p></details>`;
+  h += DP.diferencias.map(d => `<div class="aviso warn uni-dif">${ic('alert', 15)}<span>La ficha dice ${esc(d.ficha)} ${esc(d.u)} y el dibujo ${esc(d.dibujo)} ${esc(d.u)} (${esc(d.n)}). Se usa el dibujo.</span>${d.celda ? `<button class="btn sm" data-act="ir-ficha" data-celda="${esc(d.celda)}">Ir a la ficha</button>` : ''}</div>`).join('');
+  /* Campos por completar: los que salen «----» en el unilineal; clic lleva al dato del panel (o a la ficha) */
+  const faltan = faltantesUni(p, R, SI);
+  if (faltan.length) h += `<details class="uni-falta"><summary>Campos por completar (${faltan.length})</summary><div class="uni-falta-l">${faltan.map(fa => `<div class="uni-falta-i"><button class="lnk" data-act="uni-foco" data-k="${esc(fa.panel || '')}" data-celda="${esc(fa.celda || '')}">${esc(fa.n)}</button>${fa.fila ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(fa.celda)}" title="Abrir la ficha en este campo">ficha fila ${fa.fila}</button>` : ''}</div>`).join('')}</div></details>`;
+  h += sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="btn sm" data-act="uni-bases">Ver todos los unilineales base</button>
     ${(o => o ? `<div class="aviso warn">${ic('alert', 15)}<span>Esta base no calza con el inversor del proyecto (${esc(inv.modelo)}).</span></div><button class="btn sm" data-act="uni-inv" data-id="${o.id}">Cambiar el inversor a ${esc(o.modelo)}</button>` : '')(invDeBase(B, p))}`);
   const dos = unilinealEnDos(p), pa = dos ? (S.parte || 'ac') : null;
@@ -305,8 +313,8 @@ export function panelUnilineal(p) {
   h += sec('Inversor', `<label class="f"><span>Modelo</span><select class="in" data-uni="p.inversor">${['Monofásico', 'Trifásico'].map(fa => `<optgroup label="${fa}s">${INVERSORES.filter(x => x.fase === fa).map(x => `<option value="${x.id}" ${inv.id === x.id ? 'selected' : ''}>${esc(x.modelo)} · ${x.kw} kW</option>`).join('')}</optgroup>`).join('')}</select></label>
     ${inp('p.cantInv', 'Cantidad de inversores', p.cantInv || 1)}`);
   h += sec('Protecciones y tablero', `${inp('L.disyuntor', 'Disyuntor del tablero', L.disyuntor, disyDef)}<div class="row">${inp('L.marcaDisy', 'Marca de los interruptores', L.marcaDisy, 'Schneider…')}${inp('L.kA', 'Poder de corte', L.kA, '6', 'kA')}</div>
-    ${inp('L.diferencial', 'Diferencial', L.diferencial, difDef)}${inp('L.marcaDif', 'Marca del diferencial', L.marcaDif, 'CHINT…')}${inp('L.dimTablero', 'Medidas del tablero general', L.dimTablero, '400 x 300 x 200 mm')}
-    <p class="mut">Lo que quede vacío sale como «pendiente» en el unilineal.</p>`);
+    ${inp('L.diferencial', 'Diferencial', L.diferencial, difDef)}${inp('L.marcaDif', 'Marca del diferencial', L.marcaDif, 'CHINT…')}${inp('L.dimTablero', 'Medidas del tablero general', L.dimTablero, '400 x 300 x 200 mm')}${inp('L.dimTFV', 'Medidas del tablero fotovoltaico', L.dimTFV, '400 x 300 x 200 mm')}
+    <p class="mut">Lo que quede vacío (aquí y en la ficha) sale «----» en el unilineal.</p>`);
   h += sec('Empalme', `${inp('L.empalme', 'Tipo de empalme', L.empalme, 'S-9-40')}<div class="row">${inp('L.tarifa', 'Tarifa', L.tarifa, 'BT1')}${inp('L.nCliente', 'N° de cliente', L.nCliente, '')}</div>
     <div class="row">${inp('L.marcaEmp', 'Marca protección', L.marcaEmp, '')}${inp('L.kAEmp', 'Poder de corte', L.kAEmp, '10', 'kA')}</div>${inp('p.distrib', 'Distribuidora (bajo el medidor)', p.distrib, 'ENEL, CGE…')}`, false);
   h += sec('Tierra de servicio y protección', `${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6 mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
@@ -369,6 +377,11 @@ export function accionUnilineal(a, b) {
   if (a === 'uni-parte') { S.parte = b.dataset.k; S.zoom = null; dibujarSVG(); S.cb.panel && S.cb.panel(); }
   if (a === 'uni-inv') { S.p.inversor = b.dataset.id; listo(); toast('Inversor cambiado; revisa los strings en el paso Strings'); }
   if (a === 'uni-z') { const k = +b.dataset.k, fit = S.zoom ? null : S.z; S.zoom = k === 0 ? null : Math.max(.3, Math.min(12, (S.zoom || fit || 1) * (k > 0 ? 1.25 : .8))); ajustar(); }
+  if (a === 'uni-foco') {   // ir al dato que falta: el input del panel; si no hay, la ficha
+    const x = b.dataset.k && document.querySelector(`#props [data-uni="${b.dataset.k}"]`);
+    if (x) { const d = x.closest('details'); if (d) d.open = true; x.scrollIntoView({ block: 'center', behavior: 'smooth' }); x.focus({ preventScroll: true }); x.classList.add('uni-foco'); setTimeout(() => x.classList.remove('uni-foco'), 1600); }
+    else if (b.dataset.celda) return false;   // lo resuelve el editor: abre la ficha en ese campo
+  }
   if (a === 'uni-reset') { delete uni().textos?.[b.dataset.k]; listo(); }
   if (a === 'uni-reset-all') { if (confirm('¿Volver todos los textos del unilineal al texto calculado?')) { uni().textos = {}; listo(); } }
   return true;

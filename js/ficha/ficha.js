@@ -75,7 +75,10 @@ export async function vistaFicha(el, p, cb = {}) {
   try { await calcular(); } catch (e) { console.error(e); el.innerHTML = `<div class="fi-cargando">No se pudo cargar la ficha: ${esc(e.message)}</div>`; return; }
   pintar();
   cb.panel && cb.panel();
+  if (S.irA) { const celda = S.irA; S.irA = null; accionFicha('fi-ir', { dataset: { celda } }); }
 }
+/* Abrir la ficha en un campo (lo usan los avisos del paso Unilineal): se guarda y se aplica al pintar la ficha */
+export function irCampoFicha(celda) { S.irA = celda || null; }
 
 function pintar() {
   const { filas, avisos, verificar } = S.ult, el = S.el, scroll = el.querySelector('.fi-scroll')?.scrollTop || 0;

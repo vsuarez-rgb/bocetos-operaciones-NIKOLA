@@ -14,9 +14,10 @@ import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente }
 import { paginaConfig, dialogoEquipo } from './config.js';
 import { nuevoTecho, guardar } from './store.js';
 import { vistaLamina, panelLamina, accionLamina } from './lamina.js';
-import { vistaFicha, panelFicha, accionFicha } from './ficha/ficha.js';
+import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme } from './informe/informe.js';
+import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 
 export const PASOS = [
   ['ficha', 'Ficha', 'folder'], ['escala', 'Escala', 'ruler'], ['techos', 'Techos', 'roof'], ['elementos', 'Elementos', 'block'], ['paneles', 'Paneles', 'grid'],
@@ -48,6 +49,8 @@ export function abrirEditor(p, volver) {
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
   cargarNormas().then(n => { if (E) { E.normas = n; if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
+  // la ficha (Campos Autocad) se carga una vez: al llegar, el unilineal, la barra y los avisos se vuelven a armar con sus datos
+  if (!fichaCargada()) precargarFicha().then(d => { if (E && d) { E.DP = null; render(); } });
   cargarEquiposUsuario().then(() => { if (E && E.step === 'equipos') { panel(); dibujarTodo(); } });
   leerAjuste('conjuntosEquipos').then(x => { if (E) { E.conjuntos = x || []; if (E.step === 'equipos') panel(); } });
   render();
@@ -92,7 +95,9 @@ async function guardarYa() {
   estadoGuardado();
 }
 function estadoGuardado() { const el = $('#guardEstado'); if (el) { el.textContent = E.guardado ? 'Guardado' : 'Guardando…'; el.classList.toggle('pend', !E.guardado); } }
-function recalcular() { const base = esPagina() ? E.proyecto : E.p; E.R = calcular(base); E.SI = calcStrings(base, E.R); E.RP = E.hojaId ? calcular(E.proyecto) : E.R; }   // RP: totales del proyecto (hoja principal)
+/* Totales del proyecto con la misma regla que el unilineal y el informe (js/fuente-datos.js); se recalculan con recalcular() */
+function totales() { if (!E.DP) { const RP = E.RP || E.R || calcular(E.proyecto); E.DP = datosProyecto(E.proyecto, RP, !E.hojaId && E.SI && RP === E.R ? E.SI : calcStrings(E.proyecto, RP)); } return E.DP; }
+function recalcular() { const base = esPagina() ? E.proyecto : E.p; E.R = calcular(base); E.SI = calcStrings(base, E.R); E.RP = E.hojaId ? calcular(E.proyecto) : E.R; E.DP = null; }   // RP: totales del proyecto (hoja principal)
 
 /* ---------- Estructura de la pantalla ---------- */
 function render() {
@@ -106,7 +111,7 @@ function render() {
     <div class="ed-title"><b>${esc(p.codigo || 'Sin código')}</b><span>${esc(p.cliente || 'Proyecto sin nombre')}</span></div>
     <select class="tb-sel" data-campo="estado" aria-label="Estado">${Object.entries(ESTADOS).map(([k, n]) => `<option value="${k}" ${p.estado === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <div class="tb-sp"></div>
-    <div class="ed-kpi"><span><b id="kN">${R.n}</b> paneles</span><span><b id="kK">${fmt(R.kwp, 2)}</b> kWp</span><span><b id="kS">${E.proyecto.strings.length}</b> strings</span></div>
+    <div class="ed-kpi"><span><b id="kN">${R.n}</b> paneles</span><span><b id="kK">${fmt(totales().kwp, 2)}</b> kWp</span><span><b id="kS">${totales().nStr}</b> strings</span></div>
     <button class="tb-btn" data-act="undo" title="Deshacer (Ctrl+Z)">${ic('undo')}</button>
     <button class="tb-btn" data-act="redo" title="Rehacer (Ctrl+Y)">${ic('redo')}</button>
     <span id="guardEstado" class="guard">Guardado</span>
@@ -356,7 +361,7 @@ function dibujarTodo() {
   if (E.rejilla && s) rejilla(g, W, H, s);
   cursor(g, W, H);
   if (['equipos', 'etiquetas'].includes(E.step) && E.normas) avisosNormas(g);
-  const n = $('#kN'); if (n) { const RP = E.RP || E.R; n.textContent = RP.n; $('#kK').textContent = fmt(RP.kwp, 2); $('#kS').textContent = E.proyecto.strings.length; }   // totales del proyecto, en cualquier hoja
+  const n = $('#kN'); if (n) { const RP = E.RP || E.R, T = totales(); n.textContent = RP.n; $('#kK').textContent = fmt(T.kwp, 2); $('#kS').textContent = T.nStr; }   // totales del proyecto, en cualquier hoja
 }
 function panelesDelActivo() { const st = E.p.strings.find(x => x.id === E.strAct); return new Set(st ? st.panels : []); }
 function rejilla(g, W, H, s) {
@@ -1311,6 +1316,8 @@ document.addEventListener('click', ev => {
   switch (a) {
     case 'salir': guardarYa().then(() => { cerrarEditor(); alSalir && alSalir(); }); break;
     case 'paso': irPaso(k); break;
+    case 'uni-foco':                                                                // dato que falta y no tiene input en el panel
+    case 'ir-ficha': irCampoFicha(b.dataset.celda); irPaso('ficha'); break;   // desde los avisos del Unilineal: abre la ficha en ese campo
     case 'siguiente': { const V = pasosVisibles(), i = V.findIndex(x => x[0] === E.step); if (V[i + 1]) irPaso(V[i + 1][0]); break; }
     case 'hoja': cambiarHoja(b.dataset.id || null); break;
     case 'hoja-nueva': dialogoHoja(); break;

@@ -683,3 +683,21 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .capa-l { display: flex; align-items: center; gap: 6px; }
 .capa-l i { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,.35); }
 .sub-ojo { display: flex; align-items: center; gap: 4px; }
+
+/* Paso Unilineal: de dónde salen los datos (nota plegable) y avisos ficha ≠ dibujo */
+.uni-fuente { font-size: 10.5px; color: var(--mut, #9aa6b1); margin: 0 0 6px; line-height: 1.35; }
+.uni-fuente summary { cursor: pointer; }
+.uni-fuente p { margin: 3px 0 0; }
+.uni-dif { flex-wrap: wrap; margin: 0 0 6px; }
+.uni-dif span { flex: 1 1 160px; }
+/* Campos por completar (los que salen «----» en el unilineal) */
+.uni-falta { font-size: 11px; margin: 0 0 6px; padding: 5px 8px; border-radius: 8px; background: rgba(250,183,4,.10); color: var(--warn, #F5CC5A); }
+.uni-falta summary { cursor: pointer; font-weight: 600; }
+.uni-falta-l { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-height: 220px; overflow: auto; }
+.uni-falta-i { display: flex; justify-content: space-between; gap: 6px; }
+.uni-falta .lnk { background: none; border: 0; padding: 1px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.uni-falta .lnk.mut { color: var(--mut); white-space: nowrap; text-decoration: none; }
+.in.uni-foco { outline: 2px solid #FAB704; outline-offset: 1px; }
+/* En pantalla, la raya de un dato que falta se resalta en ámbar (al imprimir sale solo la raya negra: CSS_PAGINA no trae esto) */
+svg text[data-falta] { paint-order: stroke; stroke: #FFE08A; stroke-width: .9px; stroke-linejoin: round; }
+@media print { svg text[data-falta] { stroke: none; } }
