@@ -129,14 +129,20 @@ export function dibujar(g, p, V, o) {
     const Z = ZONAS[z.k] || ZONAS.obs, pts = zonaPoly(z).map(T), sel = esSel(o, 'zona', z.id);
     // zona oculta (z.oculta): no sale en el dibujo ni en los planos, pero sigue bloqueando paneles; en Elementos se ve tenue para editarla
     if (z.oculta) { if (!plot && (o.step === 'elementos' || sel)) { path(g, pts, true); g.setLineDash([3 * UD, 4 * UD]); g.lineWidth = (sel ? 2 : 1) * u; g.strokeStyle = sel ? '#FAB704' : Z.c + '88'; g.stroke(); g.setLineDash([]); } return; }
-    g.save(); path(g, pts, true); g.fillStyle = Z.c + (plot ? '22' : '33'); g.fill(); g.clip();
+    /* Texto dentro de la zona (z.txt): en el color de la zona, letra delgada, y las letras abren un hueco en el relleno
+       y el achurado (como el Hatch de AutoCAD alrededor de un texto) para que se lea */
+    const zt = z.txt && String(z.txt).trim() ? textoZona(g, String(z.txt).trim(), z, T([z.x + z.w / 2, z.y + z.h / 2]), k, p) : null;
+    g.save(); path(g, pts, true);
+    if (zt) { zt.cajas.forEach(q => { g.moveTo(q[0][0], q[0][1]); q.slice(1).forEach(v => g.lineTo(v[0], v[1])); g.closePath(); }); g.clip('evenodd'); path(g, pts, true); zt.cajas.forEach(q => { g.moveTo(q[0][0], q[0][1]); q.slice(1).forEach(v => g.lineTo(v[0], v[1])); g.closePath(); }); g.fillStyle = Z.c + (plot ? '22' : '33'); g.fill('evenodd'); }
+    else { g.fillStyle = Z.c + (plot ? '22' : '33'); g.fill(); g.clip(); }
     const bb = pts.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [1e9, 1e9, -1e9, -1e9]);
     g.strokeStyle = Z.c + 'AA'; g.lineWidth = 1 * u; const H = bb[3] - bb[1];
     for (let d = -H; d < bb[2] - bb[0]; d += 7 * UD) { g.beginPath(); g.moveTo(bb[0] + d, bb[3]); g.lineTo(bb[0] + d + H, bb[1]); g.stroke(); }
     g.restore(); path(g, pts, true); g.setLineDash([5 * UD, 4 * UD]); g.lineWidth = (sel ? 2.4 : 1.4) * u; g.strokeStyle = sel ? '#FAB704' : Z.c; g.stroke(); g.setLineDash([]);
-    // Texto escrito dentro de la zona (z.txt): del tamaño que quepa; si no cabe, igual va adentro en letra chica
-    if (z.txt && String(z.txt).trim()) { const cP = T([z.x + z.w / 2, z.y + z.h / 2]);
-      if (!nombreDentro(g, z.txt, z, cP, k, tc(), p, plot)) { const fs = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * .45); g.save(); g.translate(cP[0], cP[1]); g.rotate((z.ang || 0) * Math.PI / 180); texto(g, String(z.txt), 0, 0, { size: fs, color: tc(), halo: hl('rgba(0,0,0,.55)'), align: 'center', base: 'middle' }); g.restore(); } }
+    // Texto escrito dentro de la zona (z.txt): en el hueco que dejó en el achurado, del color de la zona y delgado
+    if (zt) { g.save(); g.translate(zt.c[0], zt.c[1]); g.rotate((z.ang || 0) * Math.PI / 180);
+      zt.lineas.forEach((x, i) => texto(g, x, 0, (i - (zt.lineas.length - 1) / 2) * zt.size * 1.15, { size: zt.size, color: plot ? oscurecer(Z.c) : Z.c, align: 'center', base: 'middle', peso: 300 }));
+      g.restore(); }
     // Nombre del elemento: solo si se pidió en el paso Cotas, etiquetas y textos (z.etq.ver)
     if (z.etq && z.etq.ver && (plot || o.rotulos !== false)) { const cF = [z.x + z.w / 2, z.y + z.h / 2], cP = T(cF);
       if (!(p.nombreDentro && nombreDentro(g, z.etqTxt || Z.n, z, cP, k, Z.c, p, plot))) etiqueta(g, o, { p, of: 'zona', id: z.id, et: z.etq, txt: z.etqTxt || Z.n, anchorF: cF, attach: () => cP, def: [cP[0] + 10 * uE(z.etq), cP[1] - 12 * uE(z.etq)], k, V, u, plot, color: tc() }); }
@@ -153,17 +159,17 @@ export function dibujar(g, p, V, o) {
          del string en serif y una V que marca la pendiente (de las esquinas del lado alto al centro: apunta hacia donde baja) */
       const bad = pn.bad, verde = plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
       path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? 'rgba(40,140,90,.16)' : 'rgba(47,208,107,.16)'; g.fill();
-      // achurado
-      g.save(); path(g, pts, true); g.clip(); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .7) * u;
+      // achurado (sin achurar dentro del triángulo de la pendiente)
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
+      const rrP = p.roofs[pn.ri], bajaP = pn.baja || (rrP ? bajaDe(rrP) : 'abajo');
+      const [i1, i2] = { abajo: [0, 1], arriba: [3, 2], izq: [1, 2], der: [0, 3] }[bajaP] || [0, 1];   // patas en el lado alto: la punta apunta hacia donde baja
+      g.save(); path(g, pts, true); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.closePath(); g.clip('evenodd'); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .7) * u;
       const ax = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]), ay = norm([pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]]), dd = norm([ax[0] + ay[0], ax[1] + ay[1]]), pp = [-dd[1], dd[0]];
       const paso = Math.max((plot ? 2.5 : 4) * UD, L / 8);
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore();
       // flecha de la pendiente (V): de las esquinas del lado alto al centro, apuntando hacia donde baja el panel
-      { const rr = p.roofs[pn.ri], baja = pn.baja || (rr ? bajaDe(rr) : 'abajo');
-        const [i1, i2] = { abajo: [0, 1], arriba: [3, 2], izq: [1, 2], der: [0, 3] }[baja] || [0, 1];   // patas en el lado alto: la punta apunta hacia donde baja
-        g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .8) * u; g.stroke(); }
+      { g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .8) * u; g.stroke(); }
       path(g, pts, true); g.lineWidth = (sel ? 2.4 : plot ? 1.6 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
       // etiqueta del string dentro del panel ("1.1")
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3]));
@@ -409,6 +415,27 @@ function nombreDentro(g, txt, z, c, k, color, p, plot) {
   }
   return false;
 }
+/* Texto dentro de una zona: el tamaño más grande que quepa en hasta 3 líneas (si no, letra chica en una línea) y
+   las cajas de cada línea en px (giradas con la zona), para abrir el hueco en el achurado */
+function textoZona(g, txt, z, c, k, p) {
+  const fc = z.forma === 'circ' ? .7 : .9, W = z.w * k * fc, H = z.h * k * fc, pal = txt.split(/\s+/).filter(Boolean);
+  const base = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * ((z.etq && z.etq.tam) || 1));
+  let res = null;
+  for (let size = base; size >= Math.max(3, base * .45); size *= .9) {
+    g.font = fuente(size, { peso: 300 }); const lineas = []; let l = '';
+    pal.forEach(w => { const t = l ? l + ' ' + w : w; if (l && g.measureText(t).width > W) { lineas.push(l); l = w; } else l = t; }); if (l) lineas.push(l);
+    if (lineas.length > 3 || lineas.length * size * 1.15 > H || lineas.some(x => g.measureText(x).width > W)) continue;
+    res = { size, lineas }; break;
+  }
+  if (!res) res = { size: Math.max(3, base * .45), lineas: [txt] };
+  g.font = fuente(res.size, { peso: 300 });
+  const a = (z.ang || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), m = res.size * .25, n = res.lineas.length;
+  const cajas = res.lineas.map((x, i) => { const w = g.measureText(x).width / 2 + m, y = (i - (n - 1) / 2) * res.size * 1.15, h = res.size * .6 + m * .4;
+    return [[-w, y - h], [w, y - h], [w, y + h], [-w, y + h]].map(([X, Y]) => [c[0] + X * co - Y * si, c[1] + X * si + Y * co]); });
+  return { ...res, cajas, c };
+}
+/* Color más oscuro para imprimir sobre blanco (los colores de zona son claros) */
+const oscurecer = c => { const n = parseInt(c.slice(1, 7), 16), f = v => Math.round(v * .7).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
 /* Un panel (o una figura) con el relleno y achurado verde de los paneles */
 export function panelDibujo(g, pts, { plot, u = 1, sel } = {}) {
   if (pts.length < 3) return;

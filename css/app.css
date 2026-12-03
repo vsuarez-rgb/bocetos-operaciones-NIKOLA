@@ -701,3 +701,9 @@ input.in.uh-pick { width: 44px; height: 34px; }
 /* En pantalla, la raya de un dato que falta se resalta en ámbar (al imprimir sale solo la raya negra: CSS_PAGINA no trae esto) */
 svg text[data-falta] { paint-order: stroke; stroke: #FFE08A; stroke-width: .9px; stroke-linejoin: round; }
 @media print { svg text[data-falta] { stroke: none; } }
+/* Leyenda de colores: los agregados por el usuario y el formulario para agregar uno */
+.sb-ley-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 13px; line-height: 1; }
+.sb-ley-x:hover { opacity: 1; color: #FF8585; }
+.sb-ley-n { display: flex; gap: 4px; align-items: center; padding: 6px 4px 2px; border-top: 1px solid rgba(255,255,255,.12); margin-top: 4px; }
+.sb-ley-n input[type=color] { width: 26px; height: 22px; padding: 0; border: 0; background: none; }
+.sb-ley-n .in { flex: 1; min-width: 0; height: 22px; font-size: 11px; padding: 0 6px; }

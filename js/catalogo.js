@@ -85,19 +85,24 @@ export const modeloPorId = id => id ? (EQUIPOS_USUARIO.find(x => x.id === id) ||
 export const MODELOS_EQUIPO = k => { const kk = k === 'bpc' ? 'bandeja' : k; return [...OTROS_EMAT.filter(x => x.k === kk && x.ancho), ...EQUIPOS_USUARIO.filter(x => x.k === kk && x.ancho)]; };
 
 /* Colores con significado fijo en el dibujo (cada color es una sola cosa, para no confundirse):
-   azul = CC · amarillo = CA · rojo = subterránea (segmentada en CC) · gris = tierra · naranjo = estructura
-   (rieles y perfiles) · verde = paneles. Lo que no tiene significado (otra línea, figuras) usa COLORES_LIBRES. */
-const NARANJO = '#FF7A00', NARANJO_PLOT = '#D96200';
+   azul = CC · amarillo = CA · rojo = subterránea (segmentada en CC) y perfiles de estructura (doble línea) · gris = tierra
+   · naranjo = rieles · verde = paneles. Lo que no tiene significado (otra línea, figuras) usa COLORES_LIBRES.
+   El usuario puede agregar colores con su significado (COLORES_USUARIO, guardados en este navegador). */
+const NARANJO = '#FF9E3D', NARANJO_PLOT = '#E07B00', ROJO_PERFIL = '#FF3B3B', ROJO_PERFIL_PLOT = '#DD1111';
 export const COLORES_DEFINIDOS = [
   { c: '#3D6BFF', n: 'Azul', que: 'Canalización CC' },
   { c: '#FFD21F', n: 'Amarillo', que: 'Canalización CA' },
-  { c: '#FF3B3B', n: 'Rojo', que: 'Subterránea (segmentada = CC, continua = CA)' },
+  { c: '#FF3B3B', n: 'Rojo', que: 'Subterránea (segmentada = CC, continua = CA) y perfiles de estructura (doble línea)' },
   { c: '#9DB0BD', n: 'Gris', que: 'Línea de tierra' },
-  { c: NARANJO, n: 'Naranjo', que: 'Estructura: rieles y perfiles (doble línea)' },
+  { c: NARANJO, n: 'Naranjo', que: 'Rieles de montaje' },
   { c: '#2FD06B', n: 'Verde', que: 'Paneles' }
 ];
 /* Colores sin significado: para «Otra línea», figuras y notas. Ninguno se parece a los definidos. */
 export const COLORES_LIBRES = ['#FFFFFF', '#111111', '#B57BFF', '#FF6B9A', '#A0703C', '#00E5FF'];
+/* Colores que agrega el usuario con su significado ({ c, que }): sirven para «Otra línea» y figuras, y salen en la leyenda */
+export const COLORES_USUARIO = [];
+export async function cargarColoresUsuario() { const x = await leerAjuste('coloresUsuario'); COLORES_USUARIO.splice(0, COLORES_USUARIO.length, ...(Array.isArray(x) ? x : [])); return COLORES_USUARIO; }
+export async function guardarColoresUsuario(lista) { COLORES_USUARIO.splice(0, COLORES_USUARIO.length, ...lista); await guardarAjuste('coloresUsuario', JSON.parse(JSON.stringify(lista))); }
 
 /* Tipos de canalización: colores de la simbología de los planos. */
 export const CANAL = {
@@ -107,7 +112,7 @@ export const CANAL = {
   sub: { n: 'Subterránea en CA', corto: 'Subterránea CA', c: '#FF3B3B', dash: [], cond: 'RVK 3x8,37 mm²', ducto: 'PVC 32' },
   tie: { n: 'Línea de tierra', corto: 'Tierra', c: '#9DB0BD', dash: [], cond: 'Cu desnudo 16 mm²', ducto: '—' },
   otra: { n: 'Otra línea (color a elección)', corto: 'Línea', c: '#FFFFFF', dash: [], cond: '—', ducto: '—', libre: true },
-  perfil: { n: 'Perfil de estructura', corto: 'Perfil', c: NARANJO, cPlot: NARANJO_PLOT, dash: [], cond: '—', ducto: '—', riel: true, doble: true },
+  perfil: { n: 'Perfil de estructura', corto: 'Perfil', c: ROJO_PERFIL, cPlot: ROJO_PERFIL_PLOT, dash: [], cond: '—', ducto: '—', riel: true, doble: true },
   riel: { n: 'Riel (dibujo libre)', corto: 'Riel', c: NARANJO, cPlot: NARANJO_PLOT, dash: [], cond: '—', ducto: '—', riel: true }
 };
 
