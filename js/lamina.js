@@ -382,7 +382,7 @@ function cond(x, y, t, I, k = 'c', TU = (kk, ...a) => T(...a), lado = 1) {
 function simbologia(x, y, w, h) {
   let s = Rc(x, y, w, h) + T(x + w / 2, y + 4, 'SIMBOLOGÍA', 2.2, { a: 'middle', b: true }) + Ln(x + w / 2 - 10, y + 5, x + w / 2 + 10, y + 5);
   const it = [
-    [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#00A000" stroke-width=".3"/><path d="M-3 -3l3 3.5 3-3.5" fill="none" stroke="#1A8F3C" stroke-width=".3"/>`, 'MÓDULO FOTOVOLTAICO'],
+    [`<rect x="-2.4" y="-3" width="4.8" height="6" fill="none" stroke="#1E6B3A" stroke-width=".4"/><path d="M-2.4 3L0 0L2.4 3" fill="none" stroke="#1E6B3A" stroke-width=".2"/><circle r="1.1" fill="#fff" stroke="#111" stroke-width=".15"/>`, 'MÓDULO FOTOVOLTAICO'],
     [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#C800C8" stroke-width=".3"/><path d="M-3 3l6-6" stroke="#C0C" stroke-width=".3"/>`, 'INVERSOR'],
     [`<path d="M-4 0h8" stroke="#22B" stroke-width=".5"/>`, 'BARRA'],
     [tierraP(0, -2), 'TIERRA DE PROTECCIÓN'],

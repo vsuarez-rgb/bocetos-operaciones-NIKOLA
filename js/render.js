@@ -4,7 +4,7 @@
    (modo plot: fondo blanco, colores de impresión).
    ========================================================================== */
 import { ZONAS, EQUIPOS, CANAL, COLORES_STRING, CAPAS } from './catalogo.js';
-import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe } from './geom.js';
+import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt } from './util.js';
 
 const imgs = new Map();
@@ -40,6 +40,7 @@ let UD = 1;
 /* Tinta de los textos del dibujo, como en AutoCAD: blanca sobre la foto (pantalla, y planos con foto), negra sin foto
    o en blanco y negro. NEGRO = textos negros; PLOT = se dibuja para imprimir. Las fija dibujar(). */
 let NEGRO = false, PLOT = false;
+const VERDE_PLOT = '#1E6B3A', SERIF = "'Times New Roman',Times,serif";
 const tc = (n = '#111') => NEGRO ? n : '#fff';
 const hl = a => NEGRO ? null : PLOT ? 'rgba(0,0,0,.45)' : a;
 /* Ancho de los perfiles: 40 mm (representación; PENDIENTE de confirmar con la ficha del perfil) */
@@ -143,21 +144,27 @@ export function dibujar(g, p, V, o) {
     R.panels.forEach(pn => {
       const pts = pn.q.map(T), sel = o.selPanels && o.selPanels.has(pn.key);
       if (pn.off) { if (plot) return; path(g, pts, true); g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke(); g.setLineDash([]); return; }
-      const bad = pn.bad, verde = plot ? '#111' : '#2FD06B';
+      /* Módulo como en los planos de AutoCAD: borde verde oscuro grueso, achurado diagonal, círculo blanco con el número
+         del string en serif y una Λ que marca la pendiente (de lo alto, al centro, a las dos esquinas del lado bajo) */
+      const bad = pn.bad, verde = plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
       path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? 'rgba(40,140,90,.16)' : 'rgba(47,208,107,.16)'; g.fill();
       // achurado
-      g.save(); path(g, pts, true); g.clip(); g.strokeStyle = bad ? 'rgba(255,90,90,.7)' : (plot ? '#1B6B45' : 'rgba(47,208,107,.55)'); g.lineWidth = (plot ? .55 : .7) * u;
+      g.save(); path(g, pts, true); g.clip(); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .7) * u;
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
       const ax = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]), ay = norm([pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]]), dd = norm([ax[0] + ay[0], ax[1] + ay[1]]), pp = [-dd[1], dd[0]];
-      const paso = Math.max((plot ? 2.5 : 4) * UD, L / (plot ? 14 : 9));
+      const paso = Math.max((plot ? 2.5 : 4) * UD, L / 8);
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore();
-      path(g, pts, true); g.lineWidth = (sel ? 2.4 : plot ? 1 : 1.3) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
+      // Λ de la pendiente: lado bajo según el bloque o el techo (abajo = q2-q3, arriba = q0-q1, izq = q0-q3, der = q1-q2)
+      { const rr = p.roofs[pn.ri], bl = rr && pn.bi != null ? (rr.bloques || [])[pn.bi] : null, baja = (bl && bl.baja) || (rr ? bajaDe(rr) : 'abajo');
+        const [i1, i2] = { abajo: [3, 2], arriba: [0, 1], izq: [0, 3], der: [1, 2] }[baja] || [3, 2];
+        g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .8) * u; g.stroke(); }
+      path(g, pts, true); g.lineWidth = (sel ? 2.4 : plot ? 1.6 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
       // etiqueta del string dentro del panel ("1.1")
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3]));
       if (si && vis('strings') && lado > 14 * UD) {
-        const r = lado * .22 * (si.st.tamNum || 1), tn = si.st.numTxt || si.etq; g.beginPath();   /* r proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */ g.arc(c[0], c[1], r, 0, 7); g.fillStyle = NEGRO ? '#fff' : 'rgba(10,20,28,.85)'; g.fill(); g.lineWidth = .9 * u; g.strokeStyle = NEGRO ? '#222' : plot ? '#fff' : colorString(p, si.st); g.stroke();
-        texto(g, tn, c[0], c[1] + .5, { size: r * 1.05, color: tc(), align: 'center', base: 'middle' }); hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
+        const r = lado * .22 * (si.st.tamNum || 1), tn = si.st.numTxt || si.etq; g.beginPath();   /* r proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */ g.arc(c[0], c[1], r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = .7 * u; g.strokeStyle = '#111'; g.stroke();
+        texto(g, tn, c[0], c[1] + .5, { size: r * 1.05, color: '#111', align: 'center', base: 'middle', font: SERIF }); hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
       }
     });
     if (R.bloques && (plot || o.rotulos || o.step === 'paneles')) R.bloques.forEach(B => {
