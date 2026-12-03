@@ -12,7 +12,7 @@
 import { esc, fmt, ic, toast, parseNum } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
-import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni, fichaDelPanel } from './lamina.js';
+import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { datosProyecto } from './fuente-datos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
@@ -31,8 +31,16 @@ const libre = () => S.p.uni?.libre || null;
 const activo = () => !!S.el?.isConnected;
 const cambio = () => { S.cb.cambio && S.cb.cambio(); };
 
+/* Dibujos editables hechos con la versión que pegaba el tooltip de las rayas al texto («TARIFA ----Falta: Tarifa (ficha fila 123)»):
+   se les quita esa cola al abrir el paso, para que los textos no se monten */
+const COLA_FALTA = new RegExp(`Falta: (?:${Object.values(CAMPOS_UNI).map(c => c.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|Largo del (?:tramo|string) .+?)(?: \\(ficha fila \\d+\\))?$`);
+function limpiarColasFalta(p) {
+  let n = 0; (p.uni?.libre?.elems || []).forEach(e => { if (e.t === 'x' && typeof e.s === 'string' && COLA_FALTA.test(e.s)) { e.s = e.s.replace(COLA_FALTA, ''); n++; } });
+  return n;
+}
 export function vistaUnilineal(el, p, cb = {}) {
   if (S.p !== p) { S.hist = []; S.fut = []; S.sel = new Set(); S.temp = null; }
+  if (limpiarColasFalta(p)) cb.cambio && cb.cambio();
   S.el = el; S.p = p; S.cb = cb; S.menu = null;
   el.innerHTML = `<div class="uni">
     <div class="inf-bar"><span class="inf-bar-t">Unilineal · <span id="uniBase"></span></span><button class="inf-btn" data-act="uni-bases" style="margin-left:10px">Unilineales base…</button><span class="uni-ayuda" id="uniAyuda"></span><span class="tb-sp"></span>
