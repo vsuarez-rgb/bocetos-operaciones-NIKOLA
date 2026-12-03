@@ -46,8 +46,8 @@ const hl = a => NEGRO ? null : PLOT ? 'rgba(0,0,0,.45)' : a;
 /* Ancho de los perfiles: 40 mm (representación; PENDIENTE de confirmar con la ficha del perfil) */
 export const ANCHO_PERFIL = 40;
 export const mediaPerfil = (p, k) => { const s = escala(p); return s ? ANCHO_PERFIL / 2 / s * k : 2.2 * (p.w || 1000) / 1210 * k; };
-function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null } = {}) {
-  g.font = `${italic ? 'italic ' : ''}${bold ? '600 ' : '300 '}${size}px ${font || FUENTE_CAD}`;
+function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null } = {}) {
+  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? 600 : 300)} ${size}px ${font || FUENTE_CAD}`;
   g.textAlign = align; g.textBaseline = base;
   if (halo) { g.lineWidth = Math.max(1.5, size / 6); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
   g.fillStyle = color; g.fillText(txt, x, y);
@@ -168,8 +168,8 @@ export function dibujar(g, p, V, o) {
       // etiqueta del string dentro del panel ("1.1")
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3]));
       if (si && vis('strings') && lado > 14 * UD) {
-        const r = lado * .22 * (si.st.tamNum || 1), tn = si.st.numTxt || si.etq; g.beginPath();   /* r proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */ g.arc(c[0], c[1], r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = .7 * u; g.strokeStyle = '#111'; g.stroke();
-        texto(g, tn, c[0], c[1] + .5, { size: r * 1.05, color: '#111', align: 'center', base: 'middle', font: SERIF }); hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
+        const r = lado * .22 * (si.st.tamNum || 1) * (p.tamNumStr || 1), tn = si.st.numTxt || si.etq; g.beginPath();   /* r proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */ g.arc(c[0], c[1], r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = .7 * u; g.strokeStyle = '#111'; g.stroke();
+        texto(g, tn, c[0], c[1] + .5, { size: r * 1.05, color: '#111', align: 'center', base: 'middle', font: SERIF, peso: 500 }); hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
       }
     });
     if (R.bloques && (plot || o.rotulos || o.step === 'paneles')) R.bloques.forEach(B => {

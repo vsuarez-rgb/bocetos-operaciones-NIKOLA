@@ -200,6 +200,7 @@ function barraPaneles() {
     <button class="sb-b" data-act="rutaK" data-k="riel" aria-pressed="${act('riel')}" title="Riel a mano: clic en cada punto, Enter o doble clic termina"><i style="border-top:3px solid ${CANAL.riel.c}"></i>Riel</button>
     <button class="sb-b" data-act="rutaK" data-k="perfil" aria-pressed="${act('perfil')}" title="Perfil a mano: clic en cada punto, Enter o doble clic termina (se dibuja como rectángulo)"><i class="sb-perfil"></i>Perfil</button>
     ${sbTool('figpan', `${ic('grid', 14)} Paneles a mano`, 'Paneles dibujados a mano (hojas sin escala o en perspectiva)')}
+    ${sbTool('norte', `${ic('north', 14)} Norte`, E.p.norte ? 'Clic donde va el norte (clic en el norte del dibujo para girarlo o cambiar su tamaño)' : 'Clic donde va el norte: de él salen la pendiente y la sombra de los paneles inclinados')}
     ${E.tool === 'figpan' ? `<span class="sb-seg">${seg('_figForma', E.figForma, [['grid', 'Cuadrícula'], ['poly', 'Figura libre']])}</span>${E.figForma === 'grid' ? `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span>` : ''}` : ''}
     ${sbSep}${leyendaColores()}`;
 }
@@ -258,7 +259,6 @@ function barraEtiquetas() {
     ${sbTool('texto', `${ic('text', 14)} Texto`, 'Texto suelto')}
     ${sbTool('guia', `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="2.5" cy="11.5" r="1.6" fill="currentColor"/><path d="M2.5 11.5L8 4h9"/></svg> Texto con línea`, 'Clic en el elemento (una línea, un equipo…) y después donde va el texto')}
     ${sbTool('detalle', `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="3" cy="10" r="2"/><circle cx="12.5" cy="6.5" r="5"/><path d="M4.6 8.9L8 7.6"/></svg> Detalle`, 'Burbuja de detalle: clic en lo que quieres ampliar y después donde va el círculo')}
-    ${sbTool('norte', `${ic('north', 14)} Norte`, 'Norte')}
     ${sbSep}${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
     ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
 }
@@ -567,6 +567,7 @@ function down(ev) {
 }
 function downPaneles(raw, ev) {
   const p = E.p, act = techoAct(), B = bloqueEn(raw);
+  if (E.capas.has('textos') && norteEn(raw)) { E.sel = { t: 'norte' }; E.D = { kind: 'mover', a: raw, last: raw, first: true }; panel(); dibujarTodo(); return; }
   if (act && act.modo === 'manual') {
     if (B && E.sel && E.sel.t === 'bloque' && E.sel.ri === B.ri && E.sel.bi === B.bi) { E.D = { kind: 'moverBloque', a: raw, last: raw, first: true, B }; return; }
     if (B && p.roofs[B.ri].id === act.id) { E.sel = { t: 'bloque', ri: B.ri, bi: B.bi, rid: act.id }; E.D = { kind: 'moverBloque', a: raw, last: raw, first: true, B }; panel(); dibujarTodo(); return; }
@@ -1096,7 +1097,7 @@ function panel() {
             return `<button class="li" data-act="sel-bloque" data-ri="${ri}" data-bi="${bi}" aria-pressed="${E.sel && E.sel.t === 'bloque' && E.sel.ri === ri && E.sel.bi === bi}"><b>Bloque ${bi + 1}</b><span>${b.f}×${b.c} · ${n} paneles</span><em>${b.incl != null ? b.incl : inclPanelesDe(r)}°</em></button>`; }).join('') || '<p class="mut">Sin bloques todavía.</p>'}</div>
           ${R.panels.some(pn => pn.rid === r.id && pn.bad) ? `<div class="aviso warn">${ic('alert', 16)}<span>Hay paneles en rojo (fuera del techo, en el retiro, sobre una zona o en sombra). No se cuentan.</span></div>` : ''}` : `
           <label class="chk"><input type="checkbox" data-campo="roof.inclSobre" ${sobre ? 'checked' : ''}> Sobrepuestos al techo (${r.incl || 0}°)</label>
-          ${sobre ? '' : rango('roof.inclPan', r.inclPan, 0, 60, 'Inclinación de los paneles (estructura)') + alNorte('roof.alNorte', r.alNorte !== false, escala(p) ? geomTecho(p, r, escala(p)).baja : null)}
+          ${sobre ? '' : rango('roof.inclPan', r.inclPan, 0, 60, 'Inclinación de los paneles (estructura)') + flechasPan('roof.bajaSel', r.bajaPan || (r.alNorte !== false && p.norte ? 'norte' : ''), escala(p) ? geomTecho(p, r, escala(p)).baja : null)}
           ${T && T.sombra ? `<dl class="dl"><dt>Separación por sombra</dt><dd>${fmt(T.sombra / 10, 0)} cm entre filas</dd></dl>` : ''}
           ${seg('roof.orient', r.orient || 'v', [['v', 'Vertical'], ['h', 'Horizontal']])}
           ${rango('roof.ang', r.ang || 0, -90, 90, 'Giro de los paneles')}
@@ -1127,7 +1128,8 @@ function panel() {
           <label class="f mini"><span>Sección</span><span class="fi"><input class="in" data-campo="str.seccion" value="${x.seccion}" inputmode="decimal"><em>mm²</em></span></label></div>
           <dl class="dl"><dt>Voc / Voc a ${-5}°C</dt><dd>${fmt(x.voc, 1)} / ${fmt(x.vocFrio, 1)} V</dd><dt>Vmp</dt><dd>${fmt(x.vmp, 1)} V</dd><dt>Potencia</dt><dd>${fmt(x.pw, 0)} W</dd><dt>Caída de tensión</dt><dd>${fmt(x.dv, 2)} V · ${fmt(x.dvp, 2)} %</dd></dl>
           ${x.av.map(a => `<div class="aviso warn">${ic('alert', 14)}<span>${a}</span></div>`).join('')}
-          <div class="row"><button class="btn sm" data-act="str-vaciar">Quitar paneles</button><button class="btn sm del" data-act="str-del">${ic('trash', 14)} Borrar</button></div></div>` : ''}</div>`).join('') || '<p class="mut">Sin strings. Crea uno con «Nuevo» en la barra de arriba y haz clic en sus paneles, o usa «Armar automático».</p>'}</div>`);
+          <div class="row"><button class="btn sm" data-act="str-vaciar">Quitar paneles</button><button class="btn sm del" data-act="str-del">${ic('trash', 14)} Borrar</button></div></div>` : ''}</div>`).join('') || '<p class="mut">Sin strings. Crea uno con «Nuevo» en la barra de arriba y haz clic en sus paneles, o usa «Armar automático».</p>'}</div>
+      ${p.strings.length ? rango('hoja.tamNumStr', Math.round((p.tamNumStr || 1) * 100), 30, 300, 'Tamaño de los números en los paneles (todos)', ' %') + '<p class="mut">Sale igual en el dibujo, el informe y los planos. El de un solo string: doble clic en su número.</p>' : ''}`);
     h += propiedades();
   }
   if (E.step === 'etiquetas') {
@@ -1139,6 +1141,7 @@ function panel() {
     const nEq = x => x.rotulo || EQUIPOS[x.k]?.n || 'Equipo', nRt = x => x.etqTxt || CANAL[x.k]?.corto || 'Canalización', nSt = (x, i) => x.etqTxt || `String ${i + 1}`;
     E.proyecto.etqVisto = true;
     h += caja('Etiquetas', `${rango('hoja.tamEtq', Math.round((p.tamEtq || 1) * 100), 20, 800, 'Tamaño de todas las etiquetas', ' %')}
+      ${p.strings.length ? rango('hoja.tamNumStr', Math.round((p.tamNumStr || 1) * 100), 30, 300, 'Tamaño de los números de string en los paneles', ' %') : ''}
       ${p.strings.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.encerrar" ${p.encerrarStrings !== false ? 'checked' : ''}> Encerrar los strings (contorno de color)</label>` : ''}
       ${grupo('equipo', 'Equipos', p.equipos, nEq)}${grupo('ruta', 'Canalizaciones', p.rutas, nRt)}${grupo('string', 'Strings', p.strings, nSt)}
       ${p.zonas.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="zona-ojo-todas" title="${p.zonas.every(z => z.oculta) ? 'Mostrar todas' : 'Ocultar todas'}">${ic(p.zonas.every(z => z.oculta) ? 'eyeoff' : 'eye', 14)}</button>Zonas en el dibujo</div><div class="lista etq-lista">${p.zonas.map(z => `<div class="etq-f"><button class="etq-ojo" data-act="zona-ojo" data-id="${z.id}" title="${z.oculta ? 'Mostrar la zona' : 'Ocultar la zona (sigue sin dejar poner paneles)'}">${ic(z.oculta ? 'eyeoff' : 'eye', 14)}</button><span class="etq-n" style="cursor:default${z.oculta ? ';text-decoration:line-through;opacity:.6' : ''}">${esc(z.txt || z.etqTxt || (ZONAS[z.k] || ZONAS.obs).n)}</span></div>`).join('')}</div><p class="mut">Una zona oculta no sale en el dibujo ni en los planos, pero igual no deja poner paneles. En el paso Elementos se ve tenue para editarla.</p>` : ''}
@@ -1281,17 +1284,18 @@ function propsSel(s, { num, rango, seg }) {
       <label class="chk"><input type="checkbox" data-campo="b.inclHereda" ${b.incl == null ? 'checked' : ''}> Inclinación de los paneles del techo (${inclPanelesDe(r)}°)</label>
       ${b.incl != null ? rango('b.incl', b.incl, 0, 60, 'Inclinación de este bloque') : ''}
       ${(() => { const s = escala(p); if (!s) return ''; const gb = geomBloque(p, geomTecho(p, r, s), b), inc = b.incl != null ? b.incl : (r.inclPan ?? null); if (!(inc > 0)) return '';
-        return alNorte('b.alNorte', b.alNorte !== false, gb.baja) + (gb.sombra ? `<dl class="dl"><dt>Separación por sombra</dt><dd>${fmt(gb.sombra / 10, 0)} cm ${['abajo', 'arriba'].includes(gb.baja) ? 'entre filas' : 'entre columnas'}</dd></dl><p class="mut">Los paneles de otros bloques que caigan en su sombra quedan en rojo y no se cuentan.</p>` : ''); })()}
+        return flechasPan('b.bajaSel', b.baja || (b.alNorte !== false && p.norte ? 'norte' : ''), gb.baja) + (gb.sombra ? `<dl class="dl"><dt>Separación por sombra</dt><dd>${fmt(gb.sombra / 10, 0)} cm ${['abajo', 'arriba'].includes(gb.baja) ? 'entre filas' : 'entre columnas'}</dd></dl><p class="mut">Los paneles de otros bloques que caigan en su sombra quedan en rojo y no se cuentan.</p>` : ''); })()}
       ${num('b.sep', fmt((b.sep ?? GAP_FILA) / 10, 0), { l: 'Entre filas', u: 'cm' })}
       <div class="row"><button class="btn sm" data-act="blk-rep" data-k="der">Repetir →</button><button class="btn sm" data-act="blk-rep" data-k="abajo">Repetir ↓</button></div>${del}`; }
   return '';
 }
 
-/* Paneles en estructura orientados al norte: el lado bajo mira al norte y la sombra cae al sur (separa filas o columnas solo) */
-function alNorte(campo, on, baja) {
-  const flecha = { abajo: '↓', arriba: '↑', izq: '←', der: '→' }[baja] || '';
-  return `<label class="chk"><input type="checkbox" data-campo="${campo}" ${on ? 'checked' : ''}> Orientados al norte (la sombra cae al sur)</label>
-    ${!E.p.norte ? '<p class="mut">Pon el norte en el dibujo (paso Cotas, etiquetas y textos) para orientarlos y separarlos por su sombra.</p>' : baja ? `<p class="mut">Los paneles bajan hacia ${flecha}${on ? ' (hacia el norte)' : ''}.</p>` : ''}`;
+/* Hacia dónde se inclinan (bajan) los paneles en estructura: «Norte» = solos según el norte del dibujo (el lado bajo
+   mira al norte y la sombra cae al sur, separando filas o columnas), o una de las 4 flechas (en el sistema del bloque o techo) */
+function flechasPan(campo, val, baja) {
+  const { seg } = formu(), F = { abajo: '↓', arriba: '↑', izq: '←', der: '→' };
+  return `<div class="f"><span>Los paneles bajan hacia</span>${seg(campo, val || baja || 'abajo', [['norte', 'Norte'], ['arriba', '↑'], ['abajo', '↓'], ['izq', '←'], ['der', '→']])}</div>
+    ${val === 'norte' ? `<p class="mut">Según el norte: bajan hacia ${F[baja] || '—'} y la sombra cae al lado contrario.</p>` : !E.p.norte ? '<p class="mut">Con el norte en el dibujo (botón «Norte» de la barra de arriba) se orientan solos y se separan por su sombra.</p>' : ''}`;
 }
 /* ---------- Eventos del panel (delegados) ---------- */
 document.addEventListener('click', ev => {
@@ -1411,6 +1415,8 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'roof' && k === 'inclSobre') { if (!r) return; if (v) delete r.inclPan; else r.inclPan = Math.max(r.incl || 0, 15); }
   else if (pre === 'roof' && k === 'inclPan') { if (!r) return; r.inclPan = n ?? 0; }
   else if (pre === 'roof') { if (!r) return; if (k === 'setback') r.setback = (n ?? .4) * 1000; else if (k === 'sepFila') r.sepFila = (n ?? 2) * 10; else if (['ang', 'incl'].includes(k)) r[k] = n ?? 0; else { r[k] = v; if (k === 'modo' && v === 'manual' && !(r.bloques || []).length) r.bloques = []; } }
+  else if (pre === 'roof' && k === 'bajaSel') { if (!r) return; if (v === 'norte') { delete r.bajaPan; delete r.alNorte; } else { r.bajaPan = v; } }
+  else if (pre === 'b' && k === 'bajaSel') { const bl = bloqueSel(); if (!bl) return; if (v === 'norte') { delete bl.baja; delete bl.alNorte; } else { bl.baja = v; } }
   else if (pre === 'b' && k === 'inclHereda') { const bl = bloqueSel(); if (!bl) return; if (v) delete bl.incl; else bl.incl = inclPanelesDe(r); }
   else if (pre === 'b') { const bl = bloqueSel(); if (!bl) return; if (k === 'sep') bl.sep = (n ?? 2) * 10; else if (['f', 'c', 'ang', 'incl'].includes(k)) bl[k] = +v; else bl[k] = v; }
   else if (pre === 'zona') { const z = obj.zona(); if (!z) return; z[k] = k === 'ang' ? +v : v; }
@@ -1433,6 +1439,7 @@ function aplicar(campo, v, desdeChange, vivo) {
     if (k === 'txt') { const t = String(v).trim(); if (s.of === 'equipo') { if (t) ow.rotulo = t; else delete ow.rotulo; } else { if (t) ow.etqTxt = t; else delete ow.etqTxt; } }
     else if (k === 'tam') et.tam = Math.max(.2, +v / 100); else if (k === 'fijo') et.fijo = !!v; else if (k === 'escala') { if (v) delete et.escala; else et.escala = false; } }
   else if (pre === 'hoja' && ['tamEtq', 'tamCotas'].includes(k)) { p[k] = Math.max(.2, +v / 100); }
+  else if (pre === 'hoja' && k === 'tamNumStr') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete p.tamNumStr; else p.tamNumStr = Math.max(.3, t); }
   else if (pre === 'hoja' && k === 'vista') { p.vistaEquipos = v; }
   else if (pre === 'hoja' && k === 'pisoTxt') { const t = String(v).trim(); if (t) p.pisoTxt = t; else delete p.pisoTxt; }
   else if (pre === 'hoja' && k === 'pisoTam') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete p.pisoTam; else p.pisoTam = Math.max(.2, t); }

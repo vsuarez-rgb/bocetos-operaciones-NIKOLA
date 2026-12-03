@@ -83,7 +83,7 @@ export function bajaNorte(p, A) {
 }
 export function geomTecho(p, r, s) {
   const P = panelDe(p, r), a = (r.ang || 0) * Math.PI / 180, c = centroid(r.poly), rad = Math.PI / 180;
-  const inclPan = r.inclPan ?? null, bajaP = (inclPan != null && r.alNorte !== false && bajaNorte(p, a)) || bajaDe(r);
+  const inclPan = r.inclPan ?? null, bajaP = (inclPan != null && (r.bajaPan || (r.alNorte !== false && bajaNorte(p, a)))) || bajaDe(r);
   const vertT = ['abajo', 'arriba'].includes(bajaDe(r)), vert = ['abajo', 'arriba'].includes(bajaP), csT = Math.cos((r.incl || 0) * rad), csP = inclPan != null ? Math.cos(inclPan * rad) : csT;
   const fxT = vertT ? s : s / csT, fyT = vertT ? s / csT : s, fx = vert ? s : s / csP, fy = vert ? s / csP : s;
   const o = r.orient || 'v', wmm = o === 'v' ? P.w : P.h, hmm = o === 'v' ? P.h : P.w;
