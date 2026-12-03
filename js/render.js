@@ -127,6 +127,8 @@ export function dibujar(g, p, V, o) {
   // Zonas
   if (vis('zonas')) p.zonas.forEach(z => {
     const Z = ZONAS[z.k] || ZONAS.obs, pts = zonaPoly(z).map(T), sel = esSel(o, 'zona', z.id);
+    // zona oculta (z.oculta): no sale en el dibujo ni en los planos, pero sigue bloqueando paneles; en Elementos se ve tenue para editarla
+    if (z.oculta) { if (!plot && (o.step === 'elementos' || sel)) { path(g, pts, true); g.setLineDash([3 * UD, 4 * UD]); g.lineWidth = (sel ? 2 : 1) * u; g.strokeStyle = sel ? '#FAB704' : Z.c + '88'; g.stroke(); g.setLineDash([]); } return; }
     g.save(); path(g, pts, true); g.fillStyle = Z.c + (plot ? '22' : '33'); g.fill(); g.clip();
     const bb = pts.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [1e9, 1e9, -1e9, -1e9]);
     g.strokeStyle = Z.c + 'AA'; g.lineWidth = 1 * u; const H = bb[3] - bb[1];

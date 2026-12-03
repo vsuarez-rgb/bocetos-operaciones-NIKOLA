@@ -1141,7 +1141,8 @@ function panel() {
     h += caja('Etiquetas', `${rango('hoja.tamEtq', Math.round((p.tamEtq || 1) * 100), 20, 800, 'Tamaño de todas las etiquetas', ' %')}
       ${p.strings.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.encerrar" ${p.encerrarStrings !== false ? 'checked' : ''}> Encerrar los strings (contorno de color)</label>` : ''}
       ${grupo('equipo', 'Equipos', p.equipos, nEq)}${grupo('ruta', 'Canalizaciones', p.rutas, nRt)}${grupo('string', 'Strings', p.strings, nSt)}
-      ${grupo('zona', 'Elementos (su nombre, si quieres ponerlo)', p.zonas, x => x.etqTxt || (ZONAS[x.k] || ZONAS.obs).n)}
+      ${p.zonas.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="zona-ojo-todas" title="${p.zonas.every(z => z.oculta) ? 'Mostrar todas' : 'Ocultar todas'}">${ic(p.zonas.every(z => z.oculta) ? 'eyeoff' : 'eye', 14)}</button>Zonas en el dibujo</div><div class="lista etq-lista">${p.zonas.map(z => `<div class="etq-f"><button class="etq-ojo" data-act="zona-ojo" data-id="${z.id}" title="${z.oculta ? 'Mostrar la zona' : 'Ocultar la zona (sigue sin dejar poner paneles)'}">${ic(z.oculta ? 'eyeoff' : 'eye', 14)}</button><span class="etq-n" style="cursor:default${z.oculta ? ';text-decoration:line-through;opacity:.6' : ''}">${esc(z.txt || z.etqTxt || (ZONAS[z.k] || ZONAS.obs).n)}</span></div>`).join('')}</div><p class="mut">Una zona oculta no sale en el dibujo ni en los planos, pero igual no deja poner paneles. En el paso Elementos se ve tenue para editarla.</p>` : ''}
+      ${grupo('zona', 'Elementos (su nombre, si quieres ponerlo)', p.zonas.filter(z => !z.oculta), x => x.etqTxt || (ZONAS[x.k] || ZONAS.obs).n)}
       ${p.zonas.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.nombreDentro" ${p.nombreDentro ? 'checked' : ''}> Nombre dentro del área, en su color (si cabe; si no, va como etiqueta)</label>` : ''}
       ${grupo('incl', 'Inclinación de los paneles (techos automáticos)', p.roofs.filter(r => r.closed && r.modo !== 'manual' && inclPanelesDe(r)), x => x.etqTxt || `Techo ${p.roofs.indexOf(x) + 1} · ${inclPanelesDe(x)}º`)}
       ${grupo('inclb', 'Inclinación de cada bloque', p.roofs.flatMap(r => (r.bloques || []).filter(b => b.id && (b.incl != null ? b.incl : inclPanelesDe(r))).map(b => ({ id: b.id, etq: b.etq, etqTxt: b.etqTxt, incl: b.incl, _r: r }))), x => x.etqTxt || `Bloque · ${x.incl != null ? x.incl : inclPanelesDe(x._r)}º`)}
@@ -1188,7 +1189,7 @@ function propsSel(s, { num, rango, seg }) {
   const p = E.p, del = `<button class="btn sm del" data-act="borrar">${ic('trash', 14)} Borrar</button>`;
   if (s.t === 'zona') { const z = p.zonas.find(x => x.id === s.id); if (!z) return '';
     return `<label class="f"><span>Tipo</span><select class="in" data-campo="zona.k">${Object.entries(ZONAS).map(([k, Z]) => `<option value="${k}" ${z.k === k ? 'selected' : ''}>${Z.n}</option>`).join('')}</select></label>
-      ${seg('zona.forma', z.forma || 'rect', [['rect', 'Rectángulo'], ['circ', 'Círculo']])}${rango('zona.ang', Math.round(z.ang || 0), -90, 90, 'Giro')}
+      ${seg('zona.forma', z.forma || 'rect', [['rect', 'Rectángulo'], ['circ', 'Círculo']])}<label class="chk"><input type="checkbox" data-campo="zona.oculta" ${z.oculta ? 'checked' : ''}> Ocultarla en el dibujo y los planos (igual no deja poner paneles)</label>${rango('zona.ang', Math.round(z.ang || 0), -90, 90, 'Giro')}
       <dl class="dl"><dt>Tamaño</dt><dd>${escala(p) ? `${fmt(z.w * escala(p) / 1000, 2)} × ${fmt(z.h * escala(p) / 1000, 2)} m` : '—'}</dd></dl>
       <input class="in" data-campo="zona.det" placeholder="Detalle (opcional)" value="${esc(z.det || '')}">
       <label class="f"><span>Texto dentro de la zona</span><textarea class="in" rows="2" data-campo="zona.txt" placeholder="Se escribe adentro, del tamaño que quepa">${esc(z.txt || '')}</textarea></label>${del}`; }
@@ -1353,6 +1354,8 @@ document.addEventListener('click', ev => {
     case 'etq-ojo': { const ow = listaEtq(b.dataset.of).find(x => x.id === b.dataset.id); if (!ow) break; antes(); const et = (ow.etq ||= {});
       if (b.dataset.of === 'zona') { if (et.ver) { delete et.ver; if (E.sel && E.sel.id === ow.id) E.sel = null; } else et.ver = true; }
       else { et.oculta = !et.oculta; if (!et.oculta && E.sel && E.sel.id === ow.id) E.sel = null; } despues(); break; }
+    case 'zona-ojo': { const z = p.zonas.find(x => x.id === b.dataset.id); if (!z) break; antes(); if (z.oculta) delete z.oculta; else { z.oculta = true; if (E.sel && E.sel.id === z.id) E.sel = null; } despues(); break; }
+    case 'zona-ojo-todas': { if (!p.zonas.length) break; antes(); const mostrar = p.zonas.every(z => z.oculta); p.zonas.forEach(z => { if (mostrar) delete z.oculta; else z.oculta = true; }); despues(); break; }
     case 'etq-ojo-grupo': { const of = b.dataset.of, xs = of === 'inclb' ? p.roofs.flatMap(r => (r.bloques || []).filter(x => x.id)) : of === 'incl' ? p.roofs.filter(r => r.closed && r.modo !== 'manual') : listaEtq(of); if (!xs.length) break; antes();
       const oc = x => of === 'zona' ? !(x.etq && x.etq.ver) : !!(x.etq && x.etq.oculta), mostrar = xs.every(oc);
       xs.forEach(x => { const et = (x.etq ||= {}); if (of === 'zona') { if (mostrar) et.ver = true; else delete et.ver; } else if (mostrar) delete et.oculta; else et.oculta = true; });
