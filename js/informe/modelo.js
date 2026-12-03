@@ -47,7 +47,7 @@ const DEF_BLOQUE = {
 /* ---------- Piezas que se repiten en las plantillas ---------- */
 const T = (x, y, w, h, texto, o = {}) => ({ tipo: 'texto', x, y, w, h, texto, tam: 10, alinear: 'izq', ...o });
 const encabezadoPropuesta = () => [
-  { tipo: 'imagen', x: 148, y: 10, w: 48, h: 16, src: 'assets/nikola-logo-oscuro.svg', ajuste: 'contener' },
+  { tipo: 'imagen', x: 148, y: 8, w: 48, h: 20, src: 'assets/nikola-logo-oscuro.svg', ajuste: 'contener' },
   T(15, 30, 180, 9, 'Propuesta de Diseño', { tam: 16, negrita: true, alinear: 'centro' }),
   T(15, 40, 180, 11, '{codigo} - {cliente} [{kWp} kWp]\nIng. de Proyecto: {ingeniero}', { tam: 10.5, alinear: 'centro' })
 ];
@@ -130,7 +130,7 @@ export const PLANTILLAS_INCLUIDAS = [
     canalizacion(8, 6, 107, 40, 8.5),
     { tipo: 'imagen', x: 12, y: 54, w: 100, h: 104, src: null, ajuste: 'contener', borde: true, ayuda: 'Layout del tablero ({TG Dimensiones})' },
     paramPanel(8, 164, 52, 40), paramInversor(62, 164, 53, 40),
-    { tipo: 'unilineal', x: 120, y: 6, w: 171, h: 198, borde: true }
+    { tipo: 'unilineal', x: 120, y: 6, w: 171, h: 198, borde: true, llenar: true }
   ]),
   pagina('con-comisionado', 'Planos contratista', 'Comisionado en Fusion Solar', 'A4', 'horizontal', [
     T(20, 10, 257, 9, 'Comisionado de los Equipos', { tam: 14, negrita: true, alinear: 'centro' }),

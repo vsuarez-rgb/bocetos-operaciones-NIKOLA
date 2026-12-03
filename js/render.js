@@ -32,6 +32,8 @@ function orientCW(poly) { let s = 0; poly.forEach((p, i) => { const q = poly[(i 
 
 /* Letra del dibujo: fina y angosta, parecida a la de AutoCAD (romans) */
 export const FUENTE_CAD = "'Roboto Condensed', 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif";
+// el canvas no pide la fuente solo: se cargan los grosores que usa (200 en los planos, 300 en pantalla, 400)
+if (typeof document !== 'undefined' && document.fonts?.load) ['200', '300', '400'].forEach(w => document.fonts.load(`${w} 16px 'Roboto Condensed'`).catch(() => {}));
 const fuente = size => `300 ${size}px ${FUENTE_CAD}`;
 /* Unidad de dibujo (px de pantalla): proporcional a la foto, como el espacio modelo de AutoCAD. Textos, cotas,
    símbolos y marcas se miden con ella: crecen con el zoom y salen del mismo tamaño en el informe y las láminas.
@@ -42,14 +44,16 @@ let UD = 1;
 let NEGRO = false, PLOT = false;
 const VERDE_PLOT = '#1E6B3A', SERIF = "'Times New Roman',Times,serif";
 const tc = (n = '#111') => NEGRO ? n : '#fff';
-const hl = a => NEGRO ? null : PLOT ? 'rgba(0,0,0,.45)' : a;
+/* Borde de los textos: en los planos, fino y marcado como en AutoCAD (negro bajo el texto blanco, blanco bajo el negro) */
+const hl = a => NEGRO ? 'rgba(255,255,255,.9)' : PLOT ? 'rgba(0,0,0,.9)' : a;
 /* Ancho de los perfiles: 40 mm (representación; PENDIENTE de confirmar con la ficha del perfil) */
 export const ANCHO_PERFIL = 40;
 export const mediaPerfil = (p, k) => { const s = escala(p); return s ? ANCHO_PERFIL / 2 / s * k : 2.2 * (p.w || 1000) / 1210 * k; };
 function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null } = {}) {
-  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? 600 : 300)} ${size}px ${font || FUENTE_CAD}`;
+  // en los planos (PLOT) la letra es más fina (200) y el borde, delgado y nítido (~5 % del alto a cada lado)
+  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? 600 : PLOT ? 200 : 300)} ${size}px ${font || FUENTE_CAD}`;
   g.textAlign = align; g.textBaseline = base;
-  if (halo) { g.lineWidth = Math.max(1.5, size / 6); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
+  if (halo) { g.lineWidth = PLOT ? Math.max(1, size * .1) : Math.max(1.5, size / 7); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
   g.fillStyle = color; g.fillText(txt, x, y);
 }
 /* Caja de un texto ya dibujado (px de pantalla, aunque esté girado) para editarlo con doble clic en el editor.
