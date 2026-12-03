@@ -72,26 +72,38 @@ export function zonaPoly(e) {
      r.inclPan  · inclinación de los paneles (estructura); vacía = sobrepuestos al techo (misma inclinación)
    La foto cenital "aplasta" lo inclinado: un largo L en el sentido de la pendiente se ve L·cos(incl). */
 export const inclPanelesDe = r => r.inclPan != null ? r.inclPan : (r.incl || 0);
+/* Paneles en estructura (con inclinación propia), orientados al norte como en Chile: el lado bajo mira al norte y la
+   sombra cae al sur. A = giro del bloque o del techo (rad). Devuelve el lado (en el sistema girado) que mira al norte,
+   o null si el dibujo no tiene norte. El norte apunta a (sen n, −cos n) en la foto (ver dibujarNorte). */
+export function bajaNorte(p, A) {
+  if (!p.norte) return null;
+  const n = (p.norte.ang || 0) * Math.PI / 180, nx = Math.sin(n), ny = -Math.cos(n);
+  const lx = nx * Math.cos(A) + ny * Math.sin(A), ly = -nx * Math.sin(A) + ny * Math.cos(A);
+  return Math.abs(ly) >= Math.abs(lx) ? (ly < 0 ? 'arriba' : 'abajo') : (lx < 0 ? 'izq' : 'der');
+}
 export function geomTecho(p, r, s) {
   const P = panelDe(p, r), a = (r.ang || 0) * Math.PI / 180, c = centroid(r.poly), rad = Math.PI / 180;
-  const vert = ['abajo', 'arriba'].includes(bajaDe(r)), csT = Math.cos((r.incl || 0) * rad), inclPan = r.inclPan ?? null, csP = inclPan != null ? Math.cos(inclPan * rad) : csT;
-  const fxT = vert ? s : s / csT, fyT = vert ? s / csT : s, fx = vert ? s : s / csP, fy = vert ? s / csP : s;
+  const inclPan = r.inclPan ?? null, bajaP = (inclPan != null && r.alNorte !== false && bajaNorte(p, a)) || bajaDe(r);
+  const vertT = ['abajo', 'arriba'].includes(bajaDe(r)), vert = ['abajo', 'arriba'].includes(bajaP), csT = Math.cos((r.incl || 0) * rad), csP = inclPan != null ? Math.cos(inclPan * rad) : csT;
+  const fxT = vertT ? s : s / csT, fyT = vertT ? s / csT : s, fx = vert ? s : s / csP, fy = vert ? s / csP : s;
   const o = r.orient || 'v', wmm = o === 'v' ? P.w : P.h, hmm = o === 'v' ? P.h : P.w;
-  return { P, a, c, s, fx, fy, fxT, fyT, inclPan, vert, o, wmm, hmm, baja: bajaDe(r), pw: wmm / fx, ph: hmm / fy, gx: GAP_COL / fx };
+  return { P, a, c, s, fx, fy, fxT, fyT, inclPan, vert, o, wmm, hmm, baja: bajaP, pw: wmm / fx, ph: hmm / fy, gx: GAP_COL / fx };
 }
 /* Sombra entre filas inclinadas: d = b·sen(γ+β)/sen γ − b·cos β (redondeado al cm). */
 export function sombraMm(b, beta, gamma) { const B = beta * Math.PI / 180, G = gamma * Math.PI / 180; return Math.ceil((b * Math.sin(G + B) / Math.sin(G) - b * Math.cos(B)) / 10) * 10; }
 export function geomBloque(p, G, b) {
   const o = b.orient || G.o, otra = o !== G.o, wB = otra ? G.hmm : G.wmm, hB = otra ? G.wmm : G.hmm;
   // inclinación del bloque: la suya, o la de los paneles del techo; sin ninguna, sobrepuesto al techo
-  const inc = b.incl != null ? b.incl : G.inclPan, propia = inc != null, vert = ['abajo', 'arriba'].includes(b.baja || G.baja);
+  const inc = b.incl != null ? b.incl : G.inclPan, propia = inc != null, aB = b.ang != null ? b.ang * Math.PI / 180 : G.a;
+  // con inclinación propia, la pendiente y la sombra salen del norte (salvo que se apague: b.alNorte === false)
+  const baja = b.baja || (propia && inc > 0 && b.alNorte !== false && bajaNorte(p, aB)) || G.baja, vert = ['abajo', 'arriba'].includes(baja);
   let fx = G.fx, fy = G.fy;
   if (propia) { const cs = Math.cos(inc * Math.PI / 180); fx = vert ? G.s : G.s / cs; fy = vert ? G.s / cs : G.s; }
   const sombra = propia && inc > 0 && b.sombra !== false ? sombraMm(vert ? hB : wB, inc, p.solMin ?? SOL_MIN) : null;
   const pw = wB / fx, ph = hB / fy;
   const sep = (sombra != null && vert ? sombra : (b.sep ?? GAP_FILA)) / (propia ? G.s : fy);
   const gx = (sombra != null && !vert ? sombra : GAP_COL) / (propia ? G.s : fx);
-  return { sep, pw, ph, o, gx, sombra, wB, hB, a: b.ang != null ? b.ang * Math.PI / 180 : G.a, BW: b.c * pw + (b.c - 1) * gx, BH: b.f * ph + (b.f - 1) * sep };
+  return { sep, pw, ph, o, gx, sombra, wB, hB, baja, a: aB, BW: b.c * pw + (b.c - 1) * gx, BH: b.f * ph + (b.f - 1) * sep };
 }
 export const girarV = (d, a) => [d[0] * Math.cos(a) - d[1] * Math.sin(a), d[0] * Math.sin(a) + d[1] * Math.cos(a)];
 
@@ -125,13 +137,13 @@ export function calcular(p) {
           const x = x0 + j * (g.pw + g.gx), y = y0 + i * (g.ph + g.sep), key = `${r.id}:b${b.id || bi}:${i}:${j}`;
           const q = gira([[x, y], [x + g.pw, y], [x + g.pw, y + g.ph], [x, y + g.ph]]);
           const sac = off.has(key);
-          out.panels.push({ q, key, rid: r.id, ri, bi, i, j, off: sac, bad: !sac && !cabe(q), wmm: g.wB, hmm: g.hB });
+          out.panels.push({ q, key, rid: r.id, ri, bi, i, j, off: sac, bad: !sac && !cabe(q), wmm: g.wB, hmm: g.hB, baja: g.baja });
         }
         out.bloques.push({ ri, bi, q: gira([[x0, y0], [x0 + g.BW, y0], [x0 + g.BW, y0 + g.BH], [x0, y0 + g.BH]]) });
         if (g.sombra != null) {
           const sp = g.sombra / G.s, x1 = x0 + g.BW, y1 = y0 + g.BH;
           const z = { abajo: [[x0, y0 - sp], [x1, y0 - sp], [x1, y0], [x0, y0]], arriba: [[x0, y1], [x1, y1], [x1, y1 + sp], [x0, y1 + sp]],
-            izq: [[x1, y0], [x1 + sp, y0], [x1 + sp, y1], [x1, y1]], der: [[x0 - sp, y0], [x0, y0], [x0, y1], [x0 - sp, y1]] }[b.baja || G.baja];
+            izq: [[x1, y0], [x1 + sp, y0], [x1 + sp, y1], [x1, y1]], der: [[x0 - sp, y0], [x0, y0], [x0, y1], [x0 - sp, y1]] }[g.baja];
           out.sombras.push({ ri, bi, q: gira(z) });
         }
       });
@@ -142,8 +154,10 @@ export function calcular(p) {
     const xs = poly.map(q => q[0]), ys = poly.map(q => q[1]);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
     // paneles en estructura (más inclinados que el techo): separación de filas por sombra, si no se escribió una mayor
-    const sombraA = G.inclPan != null && G.inclPan > (r.incl || 0) && G.vert && r.sombraAuto !== false ? sombraMm(G.hmm, G.inclPan, p.solMin ?? SOL_MIN) : null;
-    const sep = (sombraA != null ? Math.max(sombraA, r.sepFila ?? 0) : (r.sepFila ?? GAP_FILA)) / G.fyT;
+    // la sombra separa en el sentido norte-sur: filas (pendiente ↑↓) o columnas (pendiente ←→)
+    const sombraA = G.inclPan != null && G.inclPan > (r.incl || 0) && r.sombraAuto !== false ? sombraMm(G.vert ? G.hmm : G.wmm, G.inclPan, p.solMin ?? SOL_MIN) : null;
+    const sep = (sombraA != null && G.vert ? Math.max(sombraA, r.sepFila ?? 0) : (r.sepFila ?? GAP_FILA)) / G.fyT;
+    const gxA = sombraA != null && !G.vert ? sombraA / G.fxT : gx;
     out.porTecho[ri].sombra = sombraA;
     const valid = (x, y) => {
       const X0 = x - sx, Y0 = y - sy, X1 = x + pw + sx, Y1 = y + ph + sy, cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2;
@@ -157,8 +171,8 @@ export function calcular(p) {
       while (x + pw <= maxX - sx + .01) {
         if (valid(x, y)) {
           const key = `${r.id}:a:${row}:${Math.round((x - minX) * s / 10)}`;
-          out.panels.push({ q: [[x, y], [x + pw, y], [x + pw, y + ph], [x, y + ph]].map(q => rotP(q, c, a)), key, rid: r.id, ri, row, xcm: Math.round((x - minX) * s / 10), off: off.has(key), wmm: G.wmm, hmm: G.hmm });
-          x += pw + gx;
+          out.panels.push({ q: [[x, y], [x + pw, y], [x + pw, y + ph], [x, y + ph]].map(q => rotP(q, c, a)), key, rid: r.id, ri, row, xcm: Math.round((x - minX) * s / 10), off: off.has(key), wmm: G.wmm, hmm: G.hmm, baja: G.baja });
+          x += pw + gxA;
         } else x += 3;
       }
       y += ph + sep; row++;

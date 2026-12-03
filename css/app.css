@@ -682,3 +682,4 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .sb-ley-i span { opacity: .8; }
 .capa-l { display: flex; align-items: center; gap: 6px; }
 .capa-l i { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,.35); }
+.sub-ojo { display: flex; align-items: center; gap: 4px; }

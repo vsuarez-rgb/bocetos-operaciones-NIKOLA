@@ -132,6 +132,9 @@ export function dibujar(g, p, V, o) {
     g.strokeStyle = Z.c + 'AA'; g.lineWidth = 1 * u; const H = bb[3] - bb[1];
     for (let d = -H; d < bb[2] - bb[0]; d += 7 * UD) { g.beginPath(); g.moveTo(bb[0] + d, bb[3]); g.lineTo(bb[0] + d + H, bb[1]); g.stroke(); }
     g.restore(); path(g, pts, true); g.setLineDash([5 * UD, 4 * UD]); g.lineWidth = (sel ? 2.4 : 1.4) * u; g.strokeStyle = sel ? '#FAB704' : Z.c; g.stroke(); g.setLineDash([]);
+    // Texto escrito dentro de la zona (z.txt): del tamaño que quepa; si no cabe, igual va adentro en letra chica
+    if (z.txt && String(z.txt).trim()) { const cP = T([z.x + z.w / 2, z.y + z.h / 2]);
+      if (!nombreDentro(g, z.txt, z, cP, k, tc(), p, plot)) { const fs = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * .45); g.save(); g.translate(cP[0], cP[1]); g.rotate((z.ang || 0) * Math.PI / 180); texto(g, String(z.txt), 0, 0, { size: fs, color: tc(), halo: hl('rgba(0,0,0,.55)'), align: 'center', base: 'middle' }); g.restore(); } }
     // Nombre del elemento: solo si se pidió en el paso Cotas, etiquetas y textos (z.etq.ver)
     if (z.etq && z.etq.ver && (plot || o.rotulos !== false)) { const cF = [z.x + z.w / 2, z.y + z.h / 2], cP = T(cF);
       if (!(p.nombreDentro && nombreDentro(g, z.etqTxt || Z.n, z, cP, k, Z.c, p, plot))) etiqueta(g, o, { p, of: 'zona', id: z.id, et: z.etq, txt: z.etqTxt || Z.n, anchorF: cF, attach: () => cP, def: [cP[0] + 10 * uE(z.etq), cP[1] - 12 * uE(z.etq)], k, V, u, plot, color: tc() }); }
@@ -156,7 +159,7 @@ export function dibujar(g, p, V, o) {
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore();
       // Λ de la pendiente: lado bajo según el bloque o el techo (abajo = q2-q3, arriba = q0-q1, izq = q0-q3, der = q1-q2)
-      { const rr = p.roofs[pn.ri], bl = rr && pn.bi != null ? (rr.bloques || [])[pn.bi] : null, baja = (bl && bl.baja) || (rr ? bajaDe(rr) : 'abajo');
+      { const rr = p.roofs[pn.ri], baja = pn.baja || (rr ? bajaDe(rr) : 'abajo');
         const [i1, i2] = { abajo: [3, 2], arriba: [0, 1], izq: [0, 3], der: [1, 2] }[baja] || [3, 2];
         g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .8) * u; g.stroke(); }
       path(g, pts, true); g.lineWidth = (sel ? 2.4 : plot ? 1.6 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();

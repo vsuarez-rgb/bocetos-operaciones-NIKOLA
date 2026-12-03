@@ -1096,7 +1096,7 @@ function panel() {
             return `<button class="li" data-act="sel-bloque" data-ri="${ri}" data-bi="${bi}" aria-pressed="${E.sel && E.sel.t === 'bloque' && E.sel.ri === ri && E.sel.bi === bi}"><b>Bloque ${bi + 1}</b><span>${b.f}×${b.c} · ${n} paneles</span><em>${b.incl != null ? b.incl : inclPanelesDe(r)}°</em></button>`; }).join('') || '<p class="mut">Sin bloques todavía.</p>'}</div>
           ${R.panels.some(pn => pn.rid === r.id && pn.bad) ? `<div class="aviso warn">${ic('alert', 16)}<span>Hay paneles en rojo (fuera del techo, en el retiro, sobre una zona o en sombra). No se cuentan.</span></div>` : ''}` : `
           <label class="chk"><input type="checkbox" data-campo="roof.inclSobre" ${sobre ? 'checked' : ''}> Sobrepuestos al techo (${r.incl || 0}°)</label>
-          ${sobre ? '' : rango('roof.inclPan', r.inclPan, 0, 60, 'Inclinación de los paneles (estructura)')}
+          ${sobre ? '' : rango('roof.inclPan', r.inclPan, 0, 60, 'Inclinación de los paneles (estructura)') + alNorte('roof.alNorte', r.alNorte !== false, escala(p) ? geomTecho(p, r, escala(p)).baja : null)}
           ${T && T.sombra ? `<dl class="dl"><dt>Separación por sombra</dt><dd>${fmt(T.sombra / 10, 0)} cm entre filas</dd></dl>` : ''}
           ${seg('roof.orient', r.orient || 'v', [['v', 'Vertical'], ['h', 'Horizontal']])}
           ${rango('roof.ang', r.ang || 0, -90, 90, 'Giro de los paneles')}
@@ -1133,7 +1133,8 @@ function panel() {
   if (E.step === 'etiquetas') {
     h += propiedades();
     // los elementos (zonas) no llevan nombre salvo que se pida: su etiqueta se enciende con etq.ver
-    const grupo = (of, titulo, xs, nombre) => xs.length ? `<div class="sub">${titulo}</div><div class="lista etq-lista">${xs.map((x, i) => { const oc = of === 'zona' ? !(x.etq && x.etq.ver) : x.etq && x.etq.oculta;
+    const ocultaEtq = (of, x) => of === 'zona' ? !(x.etq && x.etq.ver) : !!(x.etq && x.etq.oculta);
+    const grupo = (of, titulo, xs, nombre) => xs.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="etq-ojo-grupo" data-of="${of}" title="${xs.every(x => ocultaEtq(of, x)) ? 'Mostrar todas' : 'Quitar todas'}">${ic(xs.every(x => ocultaEtq(of, x)) ? 'eyeoff' : 'eye', 14)}</button>${titulo}</div><div class="lista etq-lista">${xs.map((x, i) => { const oc = of === 'zona' ? !(x.etq && x.etq.ver) : x.etq && x.etq.oculta;
       return `<div class="etq-f${E.sel && E.sel.t === 'etq' && E.sel.id === x.id ? ' on' : ''}"><button class="etq-ojo" data-act="etq-ojo" data-of="${of}" data-id="${x.id}" title="${oc ? 'Mostrar' : 'Quitar'}">${ic(oc ? 'eyeoff' : 'eye', 14)}</button><button class="etq-n" data-act="etq-sel" data-of="${of}" data-id="${x.id}" ${oc ? 'disabled' : ''}>${esc(nombre(x, i))}</button></div>`; }).join('')}</div>` : '';
     const nEq = x => x.rotulo || EQUIPOS[x.k]?.n || 'Equipo', nRt = x => x.etqTxt || CANAL[x.k]?.corto || 'Canalización', nSt = (x, i) => x.etqTxt || `String ${i + 1}`;
     E.proyecto.etqVisto = true;
@@ -1189,7 +1190,8 @@ function propsSel(s, { num, rango, seg }) {
     return `<label class="f"><span>Tipo</span><select class="in" data-campo="zona.k">${Object.entries(ZONAS).map(([k, Z]) => `<option value="${k}" ${z.k === k ? 'selected' : ''}>${Z.n}</option>`).join('')}</select></label>
       ${seg('zona.forma', z.forma || 'rect', [['rect', 'Rectángulo'], ['circ', 'Círculo']])}${rango('zona.ang', Math.round(z.ang || 0), -90, 90, 'Giro')}
       <dl class="dl"><dt>Tamaño</dt><dd>${escala(p) ? `${fmt(z.w * escala(p) / 1000, 2)} × ${fmt(z.h * escala(p) / 1000, 2)} m` : '—'}</dd></dl>
-      <input class="in" data-campo="zona.det" placeholder="Detalle (opcional)" value="${esc(z.det || '')}">${del}`; }
+      <input class="in" data-campo="zona.det" placeholder="Detalle (opcional)" value="${esc(z.det || '')}">
+      <label class="f"><span>Texto dentro de la zona</span><textarea class="in" rows="2" data-campo="zona.txt" placeholder="Se escribe adentro, del tamaño que quepa">${esc(z.txt || '')}</textarea></label>${del}`; }
   if (s.t === 'equipo') { const e = p.equipos.find(x => x.id === s.id); if (!e) return '';
     return `<label class="f"><span>Tipo</span><select class="in" data-campo="eq.k">${Object.entries(EQUIPOS).map(([k, Q]) => `<option value="${k}" ${e.k === k ? 'selected' : ''}>${Q.n}</option>`).join('')}</select></label>
       ${e.k === 'inv' ? `<dl class="dl"><dt>Modelo</dt><dd>${esc(inversorDe(p).modelo)}</dd></dl><p class="mut">El modelo se elige en el paso Strings.</p>` : MODELOS_EQUIPO(e.k).length ? `<label class="f"><span>Modelo</span><select class="in" data-campo="eq.modelo"><option value="">Genérico</option>${MODELOS_EQUIPO(e.k).map(x => `<option value="${esc(idModelo(x))}" ${e.modelo === idModelo(x) ? 'selected' : ''}>${esc(x.item)}${x.id && x.id.startsWith('mq') ? ' (Mis equipos)' : ''}</option>`).join('')}${e.modelo && !modeloPorId(e.modelo) && e.modeloDatos ? `<option value="${esc(e.modelo)}" selected>${esc(e.modeloDatos.item || e.modelo)} (guardado en el proyecto)</option>` : ''}</select></label>` : ''}
@@ -1277,11 +1279,19 @@ function propsSel(s, { num, rango, seg }) {
           ${num('perf.bD', bp.d ? fmt(bp.d / 10, 0) : '', { l: 'Distancia entre perfiles', u: 'cm' })}` : ''}`; })()}
       <label class="chk"><input type="checkbox" data-campo="b.inclHereda" ${b.incl == null ? 'checked' : ''}> Inclinación de los paneles del techo (${inclPanelesDe(r)}°)</label>
       ${b.incl != null ? rango('b.incl', b.incl, 0, 60, 'Inclinación de este bloque') : ''}
+      ${(() => { const s = escala(p); if (!s) return ''; const gb = geomBloque(p, geomTecho(p, r, s), b), inc = b.incl != null ? b.incl : (r.inclPan ?? null); if (!(inc > 0)) return '';
+        return alNorte('b.alNorte', b.alNorte !== false, gb.baja) + (gb.sombra ? `<dl class="dl"><dt>Separación por sombra</dt><dd>${fmt(gb.sombra / 10, 0)} cm ${['abajo', 'arriba'].includes(gb.baja) ? 'entre filas' : 'entre columnas'}</dd></dl><p class="mut">Los paneles de otros bloques que caigan en su sombra quedan en rojo y no se cuentan.</p>` : ''); })()}
       ${num('b.sep', fmt((b.sep ?? GAP_FILA) / 10, 0), { l: 'Entre filas', u: 'cm' })}
       <div class="row"><button class="btn sm" data-act="blk-rep" data-k="der">Repetir →</button><button class="btn sm" data-act="blk-rep" data-k="abajo">Repetir ↓</button></div>${del}`; }
   return '';
 }
 
+/* Paneles en estructura orientados al norte: el lado bajo mira al norte y la sombra cae al sur (separa filas o columnas solo) */
+function alNorte(campo, on, baja) {
+  const flecha = { abajo: '↓', arriba: '↑', izq: '←', der: '→' }[baja] || '';
+  return `<label class="chk"><input type="checkbox" data-campo="${campo}" ${on ? 'checked' : ''}> Orientados al norte (la sombra cae al sur)</label>
+    ${!E.p.norte ? '<p class="mut">Pon el norte en el dibujo (paso Cotas, etiquetas y textos) para orientarlos y separarlos por su sombra.</p>' : baja ? `<p class="mut">Los paneles bajan hacia ${flecha}${on ? ' (hacia el norte)' : ''}.</p>` : ''}`;
+}
 /* ---------- Eventos del panel (delegados) ---------- */
 document.addEventListener('click', ev => {
   if (!E) return; const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
@@ -1343,6 +1353,10 @@ document.addEventListener('click', ev => {
     case 'etq-ojo': { const ow = listaEtq(b.dataset.of).find(x => x.id === b.dataset.id); if (!ow) break; antes(); const et = (ow.etq ||= {});
       if (b.dataset.of === 'zona') { if (et.ver) { delete et.ver; if (E.sel && E.sel.id === ow.id) E.sel = null; } else et.ver = true; }
       else { et.oculta = !et.oculta; if (!et.oculta && E.sel && E.sel.id === ow.id) E.sel = null; } despues(); break; }
+    case 'etq-ojo-grupo': { const of = b.dataset.of, xs = of === 'inclb' ? p.roofs.flatMap(r => (r.bloques || []).filter(x => x.id)) : of === 'incl' ? p.roofs.filter(r => r.closed && r.modo !== 'manual') : listaEtq(of); if (!xs.length) break; antes();
+      const oc = x => of === 'zona' ? !(x.etq && x.etq.ver) : !!(x.etq && x.etq.oculta), mostrar = xs.every(oc);
+      xs.forEach(x => { const et = (x.etq ||= {}); if (of === 'zona') { if (mostrar) et.ver = true; else delete et.ver; } else if (mostrar) delete et.oculta; else et.oculta = true; });
+      if (!mostrar && E.sel && E.sel.t === 'etq' && E.sel.of === of) E.sel = null; despues(); break; }
     case 'etq-todas': { antes(); const k2 = b.dataset.k; [...p.equipos, ...p.rutas, ...p.strings, ...p.roofs, ...p.roofs.flatMap(r => r.bloques || [])].forEach(x => { const et = (x.etq ||= {}); if (k2 === 'ver') delete et.oculta; if (k2 === 'quitar') et.oculta = true; if (k2 === 'lugar') { delete et.dx; delete et.dy; } });
       p.zonas.forEach(z => { if (k2 === 'quitar' && z.etq) delete z.etq.ver; if (k2 === 'lugar' && z.etq) { delete z.etq.dx; delete z.etq.dy; } }); E.sel = null; despues(); break; }
     case 'hoja-renombrar': renombrarHoja(); break;
