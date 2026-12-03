@@ -321,7 +321,7 @@ export function dibujar(g, p, V, o) {
   });
 
   // Norte
-  if (p.norte && (vis('textos') || plot)) dibujarNorte(g, T([p.norte.x, p.norte.y]), p.norte.ang, 34 * UD * (p.norte.tam || 1), NEGRO, o.sel && o.sel.t === 'norte');
+  if (p.norte && (vis('textos') || plot)) dibujarNorte(g, T([p.norte.x, p.norte.y]), p.norte.ang, 34 * UD * (p.norte.tam || 1), p.norte.color === 'negro' ? true : p.norte.color === 'blanco' ? false : NEGRO, o.sel && o.sel.t === 'norte');
 
   if (o.temp) o.temp(g, T);
 }
@@ -465,21 +465,23 @@ export function textoCota(p, ct) {
 const esSel = (o, t, id) => !!o.sel && ((o.sel.t === t && o.sel.id === id) || (o.sel.t === 'multi' && o.sel.items.some(x => x.t === t && x.id === id)));
 export function grips(g, pts) { pts.forEach(q => { g.fillStyle = '#3D7BFF'; g.fillRect(q[0] - 4, q[1] - 4, 8, 8); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(q[0] - 4, q[1] - 4, 8, 8); }); }
 
-export function dibujarNorte(g, c, angDeg, L, plot, sel) {
-  const a = angDeg * Math.PI / 180, r = L * .32;
+/* Norte (rosa de 8 puntas): negro = tinta negra (sin foto o elegido «Negro»); si no, blanco (sobre la foto o elegido «Blanco»).
+   Los grosores van con su tamaño, así se ve igual en pantalla, en el informe y en las láminas. */
+export function dibujarNorte(g, c, angDeg, L, negro, sel) {
+  const a = angDeg * Math.PI / 180, r = L * .32, w = Math.max(1.1, L * .035), tinta = negro ? '#111' : '#fff';
   g.save(); g.translate(c[0], c[1]); g.rotate(a);
-  const col = plot ? '#C0272D' : '#FF4D4D';
-  g.strokeStyle = sel ? '#FAB704' : (plot ? '#222' : '#fff'); g.lineWidth = 1.1;
+  const col = negro ? '#C0272D' : '#FF4D4D';
+  g.strokeStyle = sel ? '#FAB704' : tinta; g.lineWidth = w;
   g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke();
   for (let i = 0; i < 8; i++) {
     const t = i * Math.PI / 4 - Math.PI / 2, R = i % 2 ? r * .9 : r * 1.5, t1 = t - Math.PI / 8, t2 = t + Math.PI / 8;
     g.beginPath(); g.moveTo(Math.cos(t) * R, Math.sin(t) * R); g.lineTo(Math.cos(t1) * r * .25, Math.sin(t1) * r * .25); g.lineTo(0, 0); g.closePath(); g.fillStyle = col; g.fill();
-    g.beginPath(); g.moveTo(Math.cos(t) * R, Math.sin(t) * R); g.lineTo(Math.cos(t2) * r * .25, Math.sin(t2) * r * .25); g.lineTo(0, 0); g.closePath(); g.fillStyle = plot ? '#1a1a1a' : '#2a1010'; g.fill(); g.strokeStyle = plot ? '#1a1a1a' : col; g.lineWidth = .8; g.stroke();
+    g.beginPath(); g.moveTo(Math.cos(t) * R, Math.sin(t) * R); g.lineTo(Math.cos(t2) * r * .25, Math.sin(t2) * r * .25); g.lineTo(0, 0); g.closePath(); g.fillStyle = tinta; g.fill(); g.strokeStyle = col; g.lineWidth = w * .7; g.stroke();
   }
-  g.strokeStyle = sel ? '#FAB704' : (plot ? '#222' : '#fff'); g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -r * 1.5); g.lineTo(0, -L); g.stroke();
+  g.strokeStyle = sel ? '#FAB704' : tinta; g.lineWidth = w * 1.1; g.beginPath(); g.moveTo(0, -r * 1.5); g.lineTo(0, -L); g.stroke();
   g.restore();
-  const tl = [c[0] + Math.sin(a) * (L + 9), c[1] - Math.cos(a) * (L + 9)];
-  texto(g, 'N', tl[0], tl[1], { size: L * .38, color: tc(), halo: hl('rgba(0,0,0,.7)'), align: 'center', base: 'middle', bold: true });
+  const tl = [c[0] + Math.sin(a) * L * 1.25, c[1] - Math.cos(a) * L * 1.25];
+  texto(g, 'N', tl[0], tl[1], { size: L * .38, color: tinta, halo: negro ? null : 'rgba(0,0,0,.55)', align: 'center', base: 'middle', bold: true });
   return { c, tip: [c[0] + Math.sin(a) * L, c[1] - Math.cos(a) * L], r, L };
 }
 

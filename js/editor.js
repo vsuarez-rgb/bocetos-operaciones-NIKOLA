@@ -1260,7 +1260,7 @@ function propsSel(s, { num, rango, seg }) {
     return `<p class="mut">Arrastra el círculo para moverlo; el punto azul marca lo que se amplía (arrástralo para cambiarlo).</p>${rango('det.R', Math.max(2, Math.round(radioBurbuja(d) / (p.w || 1000) * 100)), 2, 60, 'Tamaño de la burbuja', ' %')}${num('det.z', fmt(d.z || 3, (d.z || 3) % 1 ? 2 : 0), { l: 'Aumento exacto (no cambia el tamaño de la burbuja)', u: '×' })}
       <label class="chk"><input type="checkbox" data-campo="det.ver" ${d.ver !== false ? 'checked' : ''}> Escribir el aumento bajo la burbuja</label>
       <p class="mut">${escala(p) ? 'En el informe y los planos se escribe la escala real del detalle (por ejemplo ESC. 1:50), según la escala de cada vista.' : 'Se escribe como «DETALLE ×3».'}</p>${del}`; }
-  if (s.t === 'norte') return `${rango('norte.ang', Math.round(p.norte.ang), 0, 359, 'Giro del norte')}${rango('norte.tam', Math.round((p.norte.tam || 1) * 100), 20, 500, 'Tamaño del norte', ' %')}${del}`;
+  if (s.t === 'norte') return `<div class="f"><span>Color</span>${formu().seg('norte.color', p.norte.color || '', [['', 'Automático'], ['negro', 'Negro'], ['blanco', 'Blanco']])}</div><p class="mut">Automático = blanco sobre la foto y negro sin foto.</p>${rango('norte.ang', Math.round(p.norte.ang), 0, 359, 'Giro del norte')}${rango('norte.tam', Math.round((p.norte.tam || 1) * 100), 20, 500, 'Tamaño del norte', ' %')}${del}`;
   if (s.t === 'cota') { const c = p.cotas.find(x => x.id === s.id); if (!c) return ''; const sc = escala(p), med = sc ? fmt(dist(c.a, c.b) * sc / 1000, 2) : '';
     return `${sc ? `<dl class="dl"><dt>Largo medido</dt><dd>${fmt(dist(c.a, c.b) * sc / 1000, 3)} m</dd></dl>` : ''}
       <label class="f"><span>Medida que se muestra</span><input class="in" data-campo="cota.txt" value="${esc(c.txt || '')}" placeholder="${sc ? med + ' (medida automática)' : 'Ej: 2,35 (en metros) o un texto'}"></label>
@@ -1470,6 +1470,7 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'det') { const d = obj.det(); if (!d) return; if (d.R == null) { d.R = radioBurbuja(d); delete d.r; }   // burbuja antigua: pasa a radio propio
     if (k === 'R') d.R = Math.max(1, (p.w || 1000) * +v / 100); else if (k === 'z') { if (n >= 1) d.z = Math.min(50, n); } else if (k === 'ver') { if (v) delete d.ver; else d.ver = false; }
     else if (k === 'rot') { const t = String(v).trim(); if (t) d.rot = t; else delete d.rot; } else if (k === 'tamRot') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete d.tamRot; else d.tamRot = Math.max(.2, t); } }
+  else if (pre === 'norte' && k === 'color') { if (v) p.norte.color = v; else delete p.norte.color; }
   else if (pre === 'norte') { if (k === 'tam') { const t = Math.max(.2, +v / 100); if (Math.abs(t - 1) < .001) delete p.norte.tam; else p.norte.tam = t; } else p.norte.ang = +v; }
   else if (pre === 'str') { const st = obj.str(); if (!st) return; if (k === 'mppt') { st.mppt = +v; st.num = p.strings.filter(x => x !== st && x.mppt === +v).length + 1; } else if (k === 'largo') st.largo = n; else if (k === 'seccion') st.seccion = n || 6;
     else if (k === 'numTxt') { const t = String(v).trim(); if (t) st.numTxt = t; else delete st.numTxt; } else if (k === 'tamNum') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete st.tamNum; else st.tamNum = Math.max(.3, t); } }
