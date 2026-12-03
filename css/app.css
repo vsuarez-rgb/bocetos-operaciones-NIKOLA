@@ -388,6 +388,8 @@ select.fi-ctl { background: #1C2228; border-color: var(--ed-line); cursor: point
 .inf-bar-t { font-weight: 600; } .inf-add { color: var(--ed-mut); margin-left: 6px; }
 .inf-btn { background: var(--ed-bar2); border: 1px solid var(--ed-line); color: var(--ed-ink); border-radius: 6px; padding: 2px 7px; font: 11px var(--f-body); cursor: pointer; }
 .inf-btn:hover { border-color: var(--nk-amarillo); }
+.inf-btn:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
+.inf-btn.on { border-color: var(--nk-amarillo); background: rgba(250,183,4,.18); }
 .inf-zoom { display: inline-flex; margin-left: 8px; } .inf-zoom button { background: var(--ed-bar2); border: 1px solid var(--ed-line); color: var(--ed-ink); padding: 2px 7px; cursor: pointer; font: 11px var(--f-body); min-width: 26px; }
 .inf-zoom button:first-child { border-radius: 7px 0 0 7px; } .inf-zoom button:last-child { border-radius: 0 7px 7px 0; }
 .inf-scroll { flex: 1; overflow: auto; padding: 12px; display: flex; }

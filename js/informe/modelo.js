@@ -33,7 +33,7 @@ export const nuevoBloque = (tipo, x = 20, y = 20) => ({ id: uid('b'), tipo, x, y
 const DEF_BLOQUE = {
   texto: () => ({ w: 120, h: 12, texto: 'Texto', tam: 10, alinear: 'izq' }),
   imagen: () => ({ w: 80, h: 55, src: null, ajuste: 'contener' }),
-  vista: () => ({ w: 160, h: 100, hoja: 'principal', encuadre: 'dibujo', foto: 70, borde: true }),
+  vista: () => ({ w: 160, h: 100, hoja: 'principal', encuadre: 'dibujo', foto: 75, borde: true }),
   tabla: () => ({ w: 120, h: 40, titulo: 'TÍTULO', filas: [['Campo', '{PROYECTO Nombre}']], tam: 8, anchos: '35' }),
   unilineal: () => ({ w: 160, h: 190, borde: true }),
   lamina: () => ({ w: 297, h: 210, lamina: '01' }),
@@ -144,8 +144,8 @@ export const PLANTILLAS_INCLUIDAS = [
      El cajetín llena la hoja (marco, título y franja de abajo); lo demás se mueve libre dentro del marco. */
   pagina('lam-planta', 'Láminas A1', 'Planta general en terreno', 'A1', 'horizontal', [
     { tipo: 'cajetin', x: 0, y: 0, w: 841, h: 594 },
-    { tipo: 'vista', x: 16, y: 32, w: 520, h: 330, hoja: 'principal', encuadre: 'dibujo', foto: 80, borde: true },
-    { tipo: 'vista', x: 546, y: 32, w: 285, h: 330, hoja: 'tipo:canalizacion#1', encuadre: 'foto', foto: 100, borde: true },
+    { tipo: 'vista', x: 16, y: 32, w: 520, h: 330, hoja: 'principal', encuadre: 'dibujo', foto: 75, borde: true },
+    { tipo: 'vista', x: 546, y: 32, w: 285, h: 330, hoja: 'tipo:canalizacion#1', encuadre: 'foto', foto: 75, borde: true },
     { tipo: 'notas', x: 16, y: 370, w: 300, h: 100 },
     { tipo: 'simbologia', x: 660, y: 404, w: 160, h: 62 }
   ]),
@@ -180,9 +180,10 @@ export const PLANTILLAS_INCLUIDAS = [
     { tipo: 'notas', x: 16, y: 330, w: 400, h: 140 }
   ]),
 
-  /* ---------------- Modo plano: láminas A1 de siempre ---------------- */
-  pagina('a1-planta', 'Láminas A1 (modo plano)', 'Lámina 01 · Planta y unilineal', 'A1', 'horizontal', [{ tipo: 'lamina', x: 0, y: 0, w: 841, h: 594, lamina: '01' }]),
-  pagina('a1-cuadros', 'Láminas A1 (modo plano)', 'Lámina 02 · Cuadros de carga', 'A1', 'horizontal', [{ tipo: 'lamina', x: 0, y: 0, w: 841, h: 594, lamina: '02' }])
+  /* ---------------- Láminas A1 de siempre (planta y unilineal en una hoja + cuadros de carga) ----------------
+     Armadas con bloques sueltos, como las otras láminas: cada uno se mueve, se agranda y tiene sus propiedades. */
+  pagina('a1-planta', 'Láminas A1 (planta y unilineal)', 'Lámina 01 · Planta y unilineal', 'A1', 'horizontal', bloquesL01()),
+  pagina('a1-cuadros', 'Láminas A1 (planta y unilineal)', 'Lámina 02 · Cuadros de carga', 'A1', 'horizontal', bloquesL02())
 ];
 
 /* Informes completos (conjuntos de páginas) */
@@ -190,11 +191,42 @@ export const PAQUETES = [
   { id: 'propuesta', seccion: 'informe', nombre: 'Propuesta de diseño', detalle: 'A4 vertical · 3 páginas para el cliente', paginas: ['prop-general', 'prop-equipos', 'prop-montaje'] },
   { id: 'contratista', seccion: 'planos', nombre: 'Planos contratista', detalle: 'A4 horizontal · 5 páginas para la obra', paginas: ['con-resumen', 'con-planta', 'con-canalizacion', 'con-unilineal', 'con-comisionado'] },
   { id: 'laminas4', seccion: 'planos', nombre: 'Juego de láminas A1', detalle: 'Con cajetín, como los planos de Ops · planta, unilineal, cuadro CC y CA', paginas: ['lam-planta', 'lam-unilineal', 'lam-cc', 'lam-ca'] },
-  { id: 'laminas', seccion: 'planos', nombre: 'Láminas A1 (modo plano antiguo)', detalle: 'Planta y unilineal + cuadros de carga', paginas: ['a1-planta', 'a1-cuadros'] }
+  { id: 'laminas', seccion: 'planos', nombre: 'Láminas A1 · planta y unilineal', detalle: 'Planta y unilineal en una hoja + cuadros de carga', paginas: ['a1-planta', 'a1-cuadros'] }
 ];
 export const paginaEnBlanco = (tamano = 'A4', orientacion = 'vertical', seccion = 'informe') => ({ id: uid('pg'), nombre: 'Página en blanco', tamano, orientacion, seccion, bloques: [] });
 export const SECCIONES = { informe: 'Informe', planos: 'Láminas y planos' };
 export const seccionDe = pg => pg.seccion || ((pg.bloques || []).some(b => b.tipo === 'lamina') || ['A1', 'A2'].includes(pg.tamano) ? 'planos' : 'informe');
 /* Bloques fijos: no se mueven ni cambian de tamaño con el mouse. Regla general: todo bloque se puede mover
-   y cambiar de tamaño, salvo que se marque «Fijo» en su panel. */
-export const esFijo = b => !!b.fijo;
+   y cambiar de tamaño, salvo que se marque «Fijo» en su panel.
+   La plantilla de las láminas (el cajetín: marco, título y franja de abajo) queda bloqueada: ni se elige ni se mueve,
+   salvo con «Editar plantilla» (botón de la barra, solo en las páginas de planos). */
+let plantillaAbierta = false;
+export const abrirPlantilla = v => { plantillaAbierta = !!v; };
+export const plantillaEditable = () => plantillaAbierta;
+export const esPlantilla = b => b.tipo === 'cajetin';
+export const bloqueado = b => esPlantilla(b) && !plantillaAbierta;
+export const esFijo = b => !!b.fijo || bloqueado(b);
+
+/* Lámina 01 (planta y unilineal en una hoja) y Lámina 02 (cuadros de carga) como bloques sueltos.
+   c = recuadros de la lámina antigua ({ uni, planta } en mm de la hoja A1), para pasar una página antigua a bloques. */
+export function bloquesL01(c = {}) {
+  const u = { x: 14, y: 32, w: 376, h: 440, ...(c.uni || {}) }, pl = { x: 400, y: 32, w: 427, h: 330, ...(c.planta || {}) };
+  if (u.titulo === 'LÍMITES DEL PROYECTO') delete u.titulo;   // el unilineal ya trae su recuadro «LÍMITES DEL PROYECTO»
+  const bajo = r => { const y = Math.max(32, r.y); return { y, h: Math.max(20, r.h - (y - r.y)) }; };   // bajo el título del cajetín
+  return [
+    { tipo: 'cajetin', x: 0, y: 0, w: 841, h: 594 },
+    { tipo: 'unilineal', x: u.x, ...bajo(u), w: u.w, llenar: true, borde: true, bordeColor: '#666666', bordeGrosor: .2, ...(u.titulo ? { bordeTitulo: u.titulo, bordeTam: 1.8, margen: 3 } : {}) },
+    { tipo: 'vista', x: pl.x, ...bajo(pl), w: pl.w, hoja: 'principal', encuadre: 'dibujo', foto: 75, borde: true, ...(pl.ventana ? { ventana: { ...pl.ventana } } : {}) },
+    { tipo: 'simbologia', x: 400, y: 368, w: 160, h: 62 },
+    { tipo: 'notas', x: 572, y: 370, w: 255, h: 100 }
+  ];
+}
+export function bloquesL02() {
+  return [
+  { tipo: 'cajetin', x: 0, y: 0, w: 841, h: 594, escala: 'NO A ESCALA' },
+  { tipo: 'cuadro', x: 16, y: 34, w: 809, h: 120, cuadro: 'cc' },
+  { tipo: 'cuadro', x: 40, y: 162, w: 760, h: 92, cuadro: 'ca' },
+  { tipo: 'cuadro', x: 70, y: 262, w: 700, h: 104, cuadro: 'caida' },
+  { tipo: 'notas', x: 16, y: 372, w: 400, h: 100 }
+  ];
+}

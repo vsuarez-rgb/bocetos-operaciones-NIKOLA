@@ -421,7 +421,7 @@ export function ventanaPlanta(p, vw, vh) {
 async function imagenPlanta(p, R, SI, vw, vh, ventana) {
   await cargarImg(p.img);
   const V = ventana && ventana.bw > 0 ? ventana : ventanaPlanta(p, vw, vh);
-  const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .62 });
+  const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .75, textoBlanco: true });
   const s = escala(p), mmPorMmHoja = s ? V.bw * s / vw : null;   // escala real del viewport
   return { url: im.foto, capa: im.capa, escalaReal: mmPorMmHoja };
 }
@@ -430,8 +430,10 @@ async function imagenPlanta(p, R, SI, vw, vh, ventana) {
 /* Solo el diagrama unilineal, como SVG independiente (bloque "Unilineal" del informe) */
 /* parte: 'ac' | 'dc' para el unilineal en dos láminas (ver unilinealEnDos). La hoja DC es más chica
    (260 × 182, misma proporción) para que el inversor y los strings se vean más grandes. */
-export function unilinealSVG(p, R, SI, parte) {
-  const D = datos(p, R, SI), dc = parte === 'dc' && !p.uni?.libre, [w, h] = p.uni?.libre ? vbLibre(p.uni.libre) : dc ? VB_DC : VB_UNI;
+/* recuadro = [ancho, alto] en mm: el unilineal completo se arma con la forma de su recuadro y llena todo (como en la Lámina 01 de siempre) */
+export function unilinealSVG(p, R, SI, parte, recuadro) {
+  const ku = recuadro && !parte && !p.uni?.libre ? Math.max(.4, Math.min(4, 1.45 * Math.min(recuadro[0] / 380, recuadro[1] / 456))) : 0;
+  const D = datos(p, R, SI), dc = parte === 'dc' && !p.uni?.libre, [w, h] = p.uni?.libre ? vbLibre(p.uni.libre) : dc ? VB_DC : ku ? [recuadro[0] / ku, recuadro[1] / ku] : VB_UNI;
   const dib = p.uni?.libre ? unilineal(p, D, SI, 0, 0, w, h) : dc ? unilineal(p, D, SI, 0, 24, w, h - 24, 'dc') : unilineal(p, D, SI, 0, 4, w, h - 4, parte === 'ac' ? 'ac' : undefined);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"><rect width="${w}" height="${h}" fill="#fff"/>${dib}</svg>`;
 }
@@ -502,7 +504,7 @@ const svgPieza = (vb, s, ajuste = 'xMidYMid meet') => `<svg xmlns="http://www.w3
 /* Marco, título y cajetín de una lámina. o = { titulo, n, total, lista: [[n°, descripción]], int, escala, formato } */
 export function cajetinSVG(p, R, SI, o) {
   const D = datos(p, R, SI);
-  return svgPieza(`0 0 ${W} ${H}`, marco() + T(W / 2, M + 14, o.titulo, 8, { a: 'middle', attr: 'letter-spacing=".6"' }) + franja(p, D, o), 'none');
+  return svgPieza(`0 0 ${W} ${H}`, Rc(M, M, W - 2 * M, H - 2 * M, { sw: .5 }) + T(W / 2, M + 14, o.titulo, 8, { a: 'middle', attr: 'letter-spacing=".6"' }) + franja(p, D, o), 'none');
 }
 export const simbologiaSVG = (w, h) => svgPieza(`0 0 ${w} ${h}`, simbologia(.2, .2, w - .4, h - .4));
 export function notasSVG(p, R, SI, w, h) { const D = datos(p, R, SI); return svgPieza(`0 0 ${w} ${h}`, notas(p, D, 1, 4, w - 2), 'xMinYMin meet'); }

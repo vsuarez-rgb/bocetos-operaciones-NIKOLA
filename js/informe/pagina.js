@@ -10,7 +10,7 @@ import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { cargarDatosFicha } from '../ficha/datos.js';
 import { calcularFicha } from '../ficha/motor.js';
-import { medida, esFijo } from './modelo.js';
+import { medida, esFijo, bloqueado } from './modelo.js';
 
 export const MM = 96 / 25.4;      // px por mm en pantalla (a escala 1)
 
@@ -83,16 +83,16 @@ export function ventanaAuto(v, wmm, hmm, encuadre) {
   if (bw / bh > asp) { const nh = bw / asp; y0 -= (nh - bh) / 2; } else { const nw = bh * asp; x0 -= (nw - bw) / 2; bw = nw; }
   return { x0, y0, bw };
 }
-export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, borrador, bn } = {}) {
+export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, borrador, bn, textos } = {}) {
   const v = id ? vistaHoja(p, id) : p;
   if (!v.img) return null;
   const W = ventana && ventana.bw > 0 ? ventana : ventanaAuto(v, wmm, hmm, encuadre);
-  const clave = [id, Math.round(wmm), Math.round(hmm), foto, W.x0.toFixed(1), W.y0.toFixed(1), W.bw.toFixed(1), borrador ? 'b' : '', bn ? 'bn' : ''].join('|');
+  const clave = [id, Math.round(wmm), Math.round(hmm), foto, W.x0.toFixed(1), W.y0.toFixed(1), W.bw.toFixed(1), borrador ? 'b' : '', bn ? 'bn' : '', textos || ''].join('|');
   if (cacheVistas.has(clave)) return cacheVistas.get(clave);
   await cargarImg(v.img);
   const R = calcular(v), SI = calcStrings(v, R);
   const PX = borrador ? 700 : Math.max(800, Math.min(4200, Math.round(wmm * 16)));    // ~400 ppp
-  const im = vistaNitida(v, W, wmm, hmm, PX, { R, SI, fotoAlpha: (foto ?? 100) / 100, borrador, bn });
+  const im = vistaNitida(v, W, wmm, hmm, PX, { R, SI, fotoAlpha: (foto ?? 100) / 100, borrador, bn, textoBlanco: textos !== 'negro' });
   const res = { url: im.foto, capa: im.capa, ventana: { ...W }, escala: escala(v) };
   if (!borrador) cacheVistas.set(clave, res);
   return res;
@@ -113,7 +113,7 @@ async function interior(b, ctx) {
     case 'vista': {
       const h = resolverHoja(p, b.hoja);
       if (!h.existe) return editor ? `<div class="bq-vacio">Vista de hoja<b>Falta la hoja «${esc(h.falta)}»</b><span>Créala en el editor o elige otra hoja</span></div>` : '';
-      const [iw, ih] = adentro(b), r = await imagenHoja(p, h.id, iw, ih, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn });
+      const [iw, ih] = adentro(b), r = await imagenHoja(p, h.id, iw, ih, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn, textos: b.textos });
       if (!r) return editor ? `<div class="bq-vacio">Vista de hoja<b>La hoja no tiene foto</b><span>Súbela en el paso de la foto de esa hoja</span></div>` : '';
       if (ctx.ventanas) ctx.ventanas[b.id] = { ...r.ventana, escala: r.escala, hojaId: h.id };
       return `<div class="bq-vis"><img class="bq-img" src="${r.url}" alt="" draggable="false">${r.capa ? `<img class="bq-capa" src="${r.capa}" alt="" draggable="false">` : ''}</div>`;
@@ -129,7 +129,7 @@ async function interior(b, ctx) {
         ${b.titulo ? `<thead><tr><th colspan="${n}" class="tb-tit c-${b.tituloColor || 'negro'}"${editor ? ' data-celda="t"' : ''}>${rellenar(b.titulo, datos, { editor })}</th></tr></thead>` : ''}
         <tbody>${filas.map((f, i) => `<tr>${Array.from({ length: n }, (_, j) => celda(f[j] ?? '', b.cabecera && i === 0, i, j)).join('')}</tr>`).join('')}</tbody></table>`;
     }
-    case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined); }
+    case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null); }
     case 'lamina': {
       const R = calcular(p), SI = calcStrings(p, R);
       const svg = (await (b.lamina === '02' ? lamina02(p, R, SI) : lamina01(p, R, SI, b.cajas))).replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
@@ -171,7 +171,7 @@ export async function htmlPagina(pg, ctx) {
   const bloques = [];
   for (const b of pg.bloques || []) {
     let dentro; try { dentro = await interior(b, { ...ctx, pg }); } catch (e) { console.error(e); dentro = ctx.editor ? `<div class="bq-vacio">No se pudo dibujar<b>${esc(e.message)}</b></div>` : ''; }
-    bloques.push(`<div class="bq bq-${b.tipo}${b.borde ? ' con-borde' : ''}${ctx.sel === b.id ? ' sel' : ''}${ctx.editor && esFijo(b) ? ' fijo' : ''}" data-b="${b.id}" style="left:${b.x}mm;top:${b.y}mm;width:${b.w}mm;height:${b.h}mm${estiloMarco(b)}">${dentro}${tituloMarco(b)}${ctx.editor && !esFijo(b) ? '<i class="bq-h" title="Arrastra para cambiar el tamaño"></i>' : ''}</div>`);
+    bloques.push(`<div class="bq bq-${b.tipo}${b.borde ? ' con-borde' : ''}${ctx.sel === b.id ? ' sel' : ''}${ctx.editor && esFijo(b) ? ' fijo' : ''}${ctx.editor && bloqueado(b) ? ' bq-bloq' : ''}" data-b="${b.id}" style="left:${b.x}mm;top:${b.y}mm;width:${b.w}mm;height:${b.h}mm${estiloMarco(b)}">${dentro}${tituloMarco(b)}${ctx.editor && !esFijo(b) ? '<i class="bq-h" title="Arrastra para cambiar el tamaño"></i>' : ''}</div>`);
   }
   return `<div class="pg" data-pg="${pg.id}" style="width:${W}mm;height:${H}mm">${bloques.join('')}</div>`;
 }
@@ -181,6 +181,7 @@ export const CSS_PAGINA = `
 .pg { position: relative; background: #fff; color: #111; overflow: hidden; font-family: Arial, 'Helvetica Neue', sans-serif; }
 .pg .bq { position: absolute; box-sizing: border-box; }
 .pg .con-borde { border: .3mm solid #111; }
+.pg .bq-bloq { pointer-events: none; }
 .pg .bq-tit { position: absolute; left: 1.2mm; top: .8mm; font-style: italic; line-height: 1.1; white-space: nowrap; pointer-events: none; }
 .pg .bq-tx { width: 100%; height: 100%; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 .pg .bq-img { width: 100%; height: 100%; display: block; }
