@@ -63,16 +63,16 @@ export function ventanaAuto(v, wmm, hmm, encuadre) {
   if (bw / bh > asp) { const nh = bw / asp; y0 -= (nh - bh) / 2; } else { const nw = bh * asp; x0 -= (nw - bw) / 2; bw = nw; }
   return { x0, y0, bw };
 }
-export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, borrador, bn, textos } = {}) {
+export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, borrador, bn, textos, letra } = {}) {
   const v = id ? vistaHoja(p, id) : p;
   if (!v.img) return null;
   const W = ventana && ventana.bw > 0 ? ventana : ventanaAuto(v, wmm, hmm, encuadre);
-  const clave = [id, Math.round(wmm), Math.round(hmm), foto, W.x0.toFixed(1), W.y0.toFixed(1), W.bw.toFixed(1), borrador ? 'b' : '', bn ? 'bn' : '', textos || ''].join('|');
+  const clave = [id, Math.round(wmm), Math.round(hmm), foto, W.x0.toFixed(1), W.y0.toFixed(1), W.bw.toFixed(1), borrador ? 'b' : '', bn ? 'bn' : '', textos || '', letra || ''].join('|');
   if (cacheVistas.has(clave)) return cacheVistas.get(clave);
   await cargarImg(v.img);
   const R = calcular(v), SI = calcStrings(v, R);
   const PX = borrador ? 700 : Math.max(800, Math.min(4200, Math.round(wmm * 16)));    // ~400 ppp
-  const im = vistaNitida(v, W, wmm, hmm, PX, { R, SI, fotoAlpha: (foto ?? 100) / 100, borrador, bn, textoBlanco: textos !== 'negro' });
+  const im = vistaNitida(v, W, wmm, hmm, PX, { R, SI, fotoAlpha: (foto ?? 100) / 100, borrador, bn, textoBlanco: textos !== 'negro', letra });
   const res = { url: im.foto, capa: im.capa, ventana: { ...W }, escala: escala(v) };
   if (!borrador) cacheVistas.set(clave, res);
   return res;
@@ -93,7 +93,7 @@ async function interior(b, ctx) {
     case 'vista': {
       const h = resolverHoja(p, b.hoja);
       if (!h.existe) return editor ? `<div class="bq-vacio">Vista de hoja<b>Falta la hoja «${esc(h.falta)}»</b><span>Créala en el editor o elige otra hoja</span></div>` : '';
-      const [iw, ih] = adentro(b), r = await imagenHoja(p, h.id, iw, ih, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn, textos: b.textos });
+      const [iw, ih] = adentro(b), r = await imagenHoja(p, h.id, iw, ih, { encuadre: b.encuadre, foto: b.foto, ventana: b.ventana, bn: b.bn, textos: b.textos, letra: b.letra });
       if (!r) return editor ? `<div class="bq-vacio">Vista de hoja<b>La hoja no tiene foto</b><span>Súbela en el paso de la foto de esa hoja</span></div>` : '';
       if (ctx.ventanas) ctx.ventanas[b.id] = { ...r.ventana, escala: r.escala, hojaId: h.id };
       return `<div class="bq-vis"><img class="bq-img" src="${r.url}" alt="" draggable="false">${r.capa ? `<img class="bq-capa" src="${r.capa}" alt="" draggable="false">` : ''}</div>`;
@@ -112,7 +112,7 @@ async function interior(b, ctx) {
     case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null); }
     case 'lamina': {
       const R = calcular(p), SI = calcStrings(p, R);
-      const svg = (await (b.lamina === '02' ? lamina02(p, R, SI) : lamina01(p, R, SI, b.cajas))).replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
+      const svg = (await (b.lamina === '02' ? lamina02(p, R, SI) : lamina01(p, R, SI, b.cajas, { letra: b.letra, textos: b.textos }))).replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
       if (!editor || b.lamina === '02') return svg;
       // En el editor: los recuadros del unilineal y de la planta se arrastran y se agrandan desde su esquina
       const C = cajasL01(b.cajas), [k, ox, oy] = encajeA1(b);

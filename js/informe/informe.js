@@ -12,13 +12,14 @@ import { esc, ic, toast, uid } from '../util.js';
 import { leerAjuste, guardarAjuste } from '../ajustes.js';
 import { listaHojas, TIPOS_HOJA } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
+import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02 } from './modelo.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
 /* editPl: «Editar plantilla» encendido (el cajetín de las láminas se puede elegir y mover); al editar una plantilla guardada, siempre */
-const S = { p: null, el: null, cb: {}, pag: null, sel: null, zoom: null, datos: null, mias: [], editadas: {}, plantilla: null, gen: 0, ventanas: {}, encuadre: null, editPl: false };
+const S = { p: null, el: null, cb: {}, pag: null, sel: null, zoom: null, datos: null, mias: [], editadas: {}, plantilla: null, gen: 0, ventanas: {}, encuadre: null, editPl: false, let: { abierto: false, alc: 'todas', pags: [] } };
 const plantillaAbierta = () => { abrirPlantilla(S.editPl || !!S.plantilla); if (S.sel && bloqueAct() && bloqueado(bloqueAct())) S.sel = null; };
 const informe = () => (S.p.informe ||= { paginas: [] });
 const pagAct = () => S.plantilla ? S.plantilla.pg : informe().paginas.find(x => x.id === S.pag) || null;
@@ -67,6 +68,7 @@ async function pintar() {
       ${pg ? `<div class="inf-bar">
           <span class="inf-bar-t">${S.plantilla ? 'Plantilla: ' : ''}${esc(pg.nombre || 'Página')} · ${esc(pg.tamano)} ${pg.orientacion}</span><span class="tb-sp"></span>
           ${seccionDe(pg) === 'planos' && !S.plantilla ? `<button class="inf-btn${S.editPl ? ' on' : ''}" data-act="in-editar-pl" aria-pressed="${S.editPl}" title="${S.editPl ? 'Terminar: el marco y el cajetín vuelven a quedar bloqueados' : 'El marco, el título y el cajetín de la lámina están bloqueados; actívalo para elegirlos, moverlos o cambiarlos'}">${ic(S.editPl ? 'unlock' : 'lock', 13)} ${S.editPl ? 'Terminar plantilla' : 'Editar plantilla'}</button>` : ''}<span class="inf-add">Agregar:</span>${Object.entries(TIPOS_BLOQUE).map(([k, n]) => `<button class="inf-btn" data-act="in-add" data-k="${k}" title="Agregar ${n.toLowerCase()}">${n.replace(' de hoja de diseño', '').replace(' (modo plano)', '')}</button>`).join('')}
+          ${menuLetras(pg)}
           <span class="inf-zoom" title="Ctrl + rueda del mouse también hace zoom"><button data-act="in-zoom" data-k="-1" title="Alejar">−</button><button data-act="in-zoom" data-k="0" title="Ajustar la página a la pantalla" id="infZ">Ajustar</button><button data-act="in-zoom" data-k="1" title="Acercar">+</button></span>
         </div>
         <div class="inf-scroll"><div class="inf-hoja"><div class="pg-esc"><div class="inf-gen">Generando la página…</div></div></div></div>
@@ -180,7 +182,8 @@ function propsBloque(b) {
       ${V && V.escala ? `<label class="f"><span>Escala de la vista: 1 : (escribe el número)</span><input class="in" data-in-escala value="${esc1}" inputmode="numeric"></label>` : '<p class="mut">La hoja no tiene referencia de escala: la vista se encuadra libre.</p>'}
       <label class="f"><span>Foto (opacidad)</span><span class="fr"><input type="range" min="0" max="100" data-in="b.foto" value="${b.foto ?? 100}"><output>${b.foto ?? 100}%</output></span></label>
       ${chk('bn', 'Blanco y negro (todo el dibujo en negro, como un plot monocromo)')}
-      ${b.bn ? '' : sel('textos', 'Textos y cotas del dibujo', [['', 'Blancos sobre la foto (como AutoCAD)'], ['negro', 'Negros']])}`;
+      ${b.bn ? '' : sel('textos', 'Textos y cotas del dibujo', [['', 'Blancos sobre la foto (como AutoCAD)'], ['negro', 'Negros']])}
+      ${sel('letra', 'Letra del dibujo', Object.entries(LETRAS).map(([k, n]) => [k === 'cad' ? '' : k, n]))}`;
   }
   if (b.tipo === 'tabla') h += `<p class="mut">Doble clic en una celda de la página para escribir en ella (Enter guarda, Tab pasa a la siguiente, Esc cancela).</p>
     <div class="row wrap"><button class="btn sm" data-act="in-tb" data-k="fila+">+ Fila</button><button class="btn sm" data-act="in-tb" data-k="fila-">− Fila</button><button class="btn sm" data-act="in-tb" data-k="col+">+ Columna</button><button class="btn sm" data-act="in-tb" data-k="col-">− Columna</button></div>
@@ -193,6 +196,7 @@ function propsBloque(b) {
     h += `<button class="btn sm pri" data-act="in-separar">Separar en bloques editables</button><p class="mut">Como las otras láminas: el unilineal, la planta, la simbología y las notas quedan como bloques con sus propiedades, y el cajetín como plantilla.</p>`;
     h += sel('lamina', 'Lámina', [['01', 'Lámina 01 · Planta y unilineal'], ['02', 'Lámina 02 · Cuadros de carga']]);
     if (b.lamina !== '02') {
+      h += sel('textos', 'Textos y cotas de la planta', [['', 'Blancos sobre la foto (como AutoCAD)'], ['negro', 'Negros']]) + sel('letra', 'Letra de la planta', Object.entries(LETRAS).map(([k, n]) => [k === 'cad' ? '' : k, n]));
       const C = cajasL01(b.cajas), n = (c, k, l) => `<label class="f"><span>${l}</span><input class="in" type="number" step="1" data-in="b.cajas.${c}.${k}" value="${Math.round(C[c][k] * 10) / 10}"></label>`;
       const grupo = (c, t) => `<div class="in-sub-t">${t}</div><div class="row">${n(c, 'x', 'X (mm)')}${n(c, 'y', 'Y (mm)')}</div><div class="row">${n(c, 'w', 'Ancho (mm)')}${n(c, 'h', 'Alto (mm)')}</div>`;
       h += grupo('uni', 'Recuadro del unilineal') + `<label class="f"><span>Título del recuadro (vacío = sin título)</span><input class="in" data-in="b.cajas.uni.titulo" value="${esc(C.uni.titulo)}"></label>`
@@ -242,6 +246,10 @@ export function accionInforme(a, el) {
       toast('Plantilla actualizada'); panel(); break;
     }
     case 'in-pdf': imprimir(el.dataset.k); break;
+    case 'in-letras': S.let.abierto = !S.let.abierto; if (S.let.abierto) S.let.color = null; refrescarLetras(); break;
+    case 'in-let-color': S.let.color = el.dataset.k; refrescarLetras(); break;
+    case 'in-let-alc': S.let.alc = el.dataset.k; if (el.dataset.k === 'elegir' && !S.let.pags.length && pg) S.let.pags = [pg.id]; refrescarLetras(); break;
+    case 'in-let-aplicar': aplicarLetras(); break;
     case 'in-editar-pl': S.editPl = !S.editPl; plantillaAbierta(); pintar(); toast(S.editPl ? 'Plantilla abierta: el marco y el cajetín se pueden elegir y mover' : 'Plantilla bloqueada'); break;
     case 'in-separar': separarLamina(pg, b); break;
     case 'in-pg-dup': { const c = copiarPagina(pg, { nombre: `${pg.nombre} (copia)` }); I.paginas.splice(I.paginas.indexOf(pg) + 1, 0, c); S.pag = c.id; repintar(); break; }
@@ -339,6 +347,38 @@ async function guardarPlantilla(pg) {
   toast('Plantilla guardada en este navegador'); panel();
 }
 
+/* ---------- Menú «Letras» (barra de arriba): letra y color de los textos del dibujo en las vistas y láminas ----------
+   Escribe b.letra y b.textos en los bloques de vista y de Lámina 01 de las páginas elegidas (todas, las de planos,
+   solo esta o las que se marquen). Después cada vista se puede cambiar sola en su panel. */
+const conDibujo = b => b.tipo === 'vista' || (b.tipo === 'lamina' && b.lamina !== '02');
+const paginasConDibujo = () => informe().paginas.filter(x => x.bloques.some(conDibujo));
+function menuLetras(pg) {
+  if (S.plantilla || !paginasConDibujo().length) return '';
+  const L = S.let;
+  if (L.abierto && !L.color) { const b = pg.bloques.find(conDibujo) || paginasConDibujo()[0].bloques.find(conDibujo); L.color = b?.textos === 'negro' ? 'negro' : 'blanco'; L.letra = b?.letra || 'cad'; }
+  const bt = (act, k, txt, on) => `<button class="inf-btn${on ? ' on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${!!on}">${txt}</button>`;
+  const alc = [['todas', 'Todas las páginas'], ['planos', 'Solo los planos'], ['esta', 'Solo esta página'], ['elegir', 'Elegir páginas']];
+  const I = informe();
+  return `<span class="inf-let"><button class="inf-btn${L.abierto ? ' on' : ''}" data-act="in-letras" aria-expanded="${L.abierto}" title="Letra y color de los textos del dibujo en las vistas (etiquetas, cotas, notas)">Aa Letras ▾</button>
+    ${L.abierto ? `<div class="inf-let-pop" role="dialog" aria-label="Letras del dibujo">
+      <div class="inf-let-f"><span>Color</span>${bt('in-let-color', 'blanco', '<i class="inf-let-m bl">Aa</i> Blancas', L.color === 'blanco')}${bt('in-let-color', 'negro', '<i class="inf-let-m ng">Aa</i> Negras', L.color === 'negro')}</div>
+      <label class="inf-let-f"><span>Letra</span><select class="in" data-let-letra>${Object.entries(LETRAS).map(([k, n]) => `<option value="${k}" ${L.letra === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <div class="inf-let-f wrap"><span>Aplicar a</span>${alc.map(([k, n]) => bt('in-let-alc', k, n, L.alc === k)).join('')}</div>
+      ${L.alc === 'elegir' ? `<div class="inf-let-pags">${paginasConDibujo().map(x => `<label class="chk"><input type="checkbox" data-let-pag="${x.id}" ${L.pags.includes(x.id) ? 'checked' : ''}> ${I.paginas.indexOf(x) + 1}. ${esc(x.nombre || 'Página')}</label>`).join('')}</div>` : ''}
+      <div class="inf-let-f"><button class="btn sm pri" data-act="in-let-aplicar">Aplicar</button><button class="btn sm" data-act="in-letras">Cerrar</button></div>
+      <p class="mut">Blancas sobre la foto, como en AutoCAD; en blanco y negro salen negras igual. Cada vista se puede cambiar después en su panel.</p></div>` : ''}</span>`;
+}
+function refrescarLetras() { const el = S.el?.querySelector('.inf-let'); const pg = pagAct(); if (el && pg) el.outerHTML = menuLetras(pg); }
+function aplicarLetras() {
+  const L = S.let, pg = pagAct();
+  const pags = paginasConDibujo().filter(x => L.alc === 'todas' || (L.alc === 'planos' && seccionDe(x) === 'planos') || (L.alc === 'esta' && x === pg) || (L.alc === 'elegir' && L.pags.includes(x.id)));
+  if (!pags.length) { toast(L.alc === 'esta' ? 'Esta página no tiene vistas del dibujo' : 'No hay páginas elegidas'); return; }
+  let n = 0;
+  pags.forEach(x => x.bloques.filter(conDibujo).forEach(b => { if (L.color === 'negro') b.textos = 'negro'; else delete b.textos; if (L.letra === 'cad') delete b.letra; else b.letra = L.letra; n++; }));
+  L.abierto = false; olvidarVistas(); cambio(); pintar();
+  toast(`Letras ${L.color === 'negro' ? 'negras' : 'blancas'} en ${n} vista${n === 1 ? '' : 's'} de ${pags.length} página${pags.length === 1 ? '' : 's'}`);
+}
+
 /* ---------- Editar propiedades (panel) ---------- */
 function aplicar(t) {
   const pg = pagAct(), b = bloqueAct(), k = t.dataset.in; if (!pg) return;
@@ -388,6 +428,8 @@ document.addEventListener('change', ev => {
     if (area) { const ins = `{${t.value}}`, i = area.selectionStart ?? area.value.length; area.value = area.value.slice(0, i) + ins + area.value.slice(area.selectionEnd ?? i); aplicar(area); }
     t.value = '';
   }
+  if (t.matches?.('[data-let-letra]')) S.let.letra = t.value;
+  if (t.matches?.('[data-let-pag]')) { const id = t.dataset.letPag; S.let.pags = S.let.pags.filter(x => x !== id); if (t.checked) S.let.pags.push(id); }
   if (t.matches?.('[data-in-img]') && t.files[0]) { const f = t.files[0]; t.value = ''; subirImagen(f); }
   if (t.matches?.('#props [data-in-encuadre]')) {
     const b = bloqueAct(); if (!b) return;
@@ -480,7 +522,7 @@ async function refrescarVista() {    // dibujo rápido (borrador) mientras se en
     if (r && sub) { let im = sub.querySelector('.bq-sub-img'); if (!im) { im = document.createElement('img'); im.className = 'bq-sub-img'; im.draggable = false; sub.prepend(im); } im.src = r.url; }
     dibujando = false; if (pendiente) { pendiente = false; refrescarVista(); } return;
   }
-  const V = S.ventanas[b.id], r = await imagenHoja(S.p, V.hojaId, b.w, b.h, { foto: b.foto, ventana: b.ventana, bn: b.bn, textos: b.textos, borrador: true });
+  const V = S.ventanas[b.id], r = await imagenHoja(S.p, V.hojaId, b.w, b.h, { foto: b.foto, ventana: b.ventana, bn: b.bn, textos: b.textos, letra: b.letra, borrador: true });
   const img = S.el.querySelector(`.bq[data-b="${b.id}"] img`), capa = S.el.querySelector(`.bq[data-b="${b.id}"] .bq-capa`); if (r && img) { img.src = r.url; if (capa) capa.style.visibility = 'hidden'; }
   dibujando = false; if (pendiente) { pendiente = false; refrescarVista(); }
 }

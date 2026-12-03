@@ -563,10 +563,10 @@ export function ventanaPlanta(p, vw, vh) {
   return { x0, y0, bw };
 }
 /* ventana = { x0, y0, bw } propia (encuadrada con el mouse en el informe); sin ella, la automática */
-async function imagenPlanta(p, R, SI, vw, vh, ventana) {
+async function imagenPlanta(p, R, SI, vw, vh, ventana, { letra, textos } = {}) {
   await cargarImg(p.img);
   const V = ventana && ventana.bw > 0 ? ventana : ventanaPlanta(p, vw, vh);
-  const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .75, textoBlanco: true });
+  const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .75, textoBlanco: textos !== 'negro', letra });
   const s = escala(p), mmPorMmHoja = s ? V.bw * s / vw : null;   // escala real del viewport
   return { url: im.foto, capa: im.capa, escalaReal: mmPorMmHoja };
 }
@@ -598,10 +598,10 @@ export const cajasL01 = (c = {}) => ({
   uni: { x: M + 4, y: M + 4, w: 400 - M - 10, h: 456, titulo: 'LÍMITES DEL PROYECTO', ...(c.uni || {}) },
   planta: { x: 400, y: M + 2, w: W - M - 2 - 400, h: 340, ...(c.planta || {}) },
 });
-export async function lamina01(p, R, SI, cajas) {
+export async function lamina01(p, R, SI, cajas, letras = {}) {
   const C = cajasL01(cajas), U = C.uni, P = C.planta;
   const D = datos(p, R, SI), vx = P.x, vy = P.y, vw = P.w, vh = P.h;
-  const img = await imagenPlanta(p, R, SI, vw, vh, P.ventana);
+  const img = await imagenPlanta(p, R, SI, vw, vh, P.ventana, letras);
   let s = marco();
   // el unilineal se agranda o achica con su recuadro (1,45 es la escala en el recuadro de siempre)
   const ku = Math.max(.4, Math.min(4, 1.45 * Math.min(U.w / 380, U.h / 456))), uw = U.w, uh = U.h;

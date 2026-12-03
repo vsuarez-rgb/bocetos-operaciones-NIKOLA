@@ -30,11 +30,19 @@ function inflar(poly, d) {
 const norm = v => { const L = Math.hypot(v[0], v[1]) || 1; return [v[0] / L, v[1] / L]; };
 function orientCW(poly) { let s = 0; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; s += (q[0] - p[0]) * (q[1] + p[1]); }); return s > 0 ? poly.slice().reverse() : poly; }
 
-/* Letra del dibujo: fina y angosta, parecida a la de AutoCAD (romans) */
+/* Letra del dibujo. Por defecto, como los planos de AutoCAD de Ops: Arial normal en etiquetas, cotas y rótulos, y
+   las notas (textos libres) en letra monoespaciada; sin borde en los planos. 'fina' = la letra anterior (Roboto
+   Condensed fina con borde). La elige cada vista del informe (b.letra) o el menú «Letras» de los planos. */
 export const FUENTE_CAD = "'Roboto Condensed', 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif";
-// el canvas no pide la fuente solo: se cargan los grosores que usa (200 en los planos, 300 en pantalla, 400)
-if (typeof document !== 'undefined' && document.fonts?.load) ['200', '300', '400'].forEach(w => document.fonts.load(`${w} 16px 'Roboto Condensed'`).catch(() => {}));
-const fuente = size => `300 ${size}px ${FUENTE_CAD}`;
+export const FUENTE_ARIAL = "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif";
+export const FUENTE_MONO = "'Lucida Console', Cousine, 'DejaVu Sans Mono', 'Courier New', monospace";
+export const LETRAS = { cad: 'AutoCAD (Arial + notas mono)', arial: 'Toda en Arial', mono: 'Toda monoespaciada', fina: 'Fina con borde (anterior)' };
+// el canvas no pide la fuente solo: se cargan las que usa
+if (typeof document !== 'undefined' && document.fonts?.load) { ['200', '300', '400'].forEach(w => document.fonts.load(`${w} 16px 'Roboto Condensed'`).catch(() => {})); ['Cousine', 'Arimo'].forEach(x => document.fonts.load(`400 16px ${x}`).catch(() => {})); }
+let LETRA = 'cad';
+const famLetra = nota => LETRA === 'fina' ? FUENTE_CAD : LETRA === 'mono' || (LETRA === 'cad' && nota) ? FUENTE_MONO : FUENTE_ARIAL;
+const pesoLetra = () => LETRA === 'fina' ? (PLOT ? 200 : 300) : 400;
+const fuente = (size, nota) => `${pesoLetra()} ${size}px ${famLetra(nota)}`;
 /* Unidad de dibujo (px de pantalla): proporcional a la foto, como el espacio modelo de AutoCAD. Textos, cotas,
    símbolos y marcas se miden con ella: crecen con el zoom y salen del mismo tamaño en el informe y las láminas.
    Los grosores de línea siguen en u (como las plumas de AutoCAD: iguales en pantalla). */
@@ -49,11 +57,13 @@ const hl = a => NEGRO ? 'rgba(255,255,255,.9)' : PLOT ? 'rgba(0,0,0,.9)' : a;
 /* Ancho de los perfiles: 40 mm (representación; PENDIENTE de confirmar con la ficha del perfil) */
 export const ANCHO_PERFIL = 40;
 export const mediaPerfil = (p, k) => { const s = escala(p); return s ? ANCHO_PERFIL / 2 / s * k : 2.2 * (p.w || 1000) / 1210 * k; };
-function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null } = {}) {
-  // en los planos (PLOT) la letra es más fina (200) y el borde, delgado y nítido (~5 % del alto a cada lado)
-  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? 600 : PLOT ? 200 : 300)} ${size}px ${font || FUENTE_CAD}`;
+function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null, nota = false } = {}) {
+  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? (LETRA === 'fina' ? 600 : 700) : pesoLetra())} ${size}px ${font || famLetra(nota)}`;
   g.textAlign = align; g.textBaseline = base;
-  if (halo) { g.lineWidth = PLOT ? Math.max(1, size * .1) : Math.max(1.5, size / 7); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
+  // letra fina: borde delgado y nítido en los planos (~5 % del alto a cada lado)
+  if (halo && LETRA === 'fina') { g.lineWidth = PLOT ? Math.max(1, size * .1) : Math.max(1.5, size / 7); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
+  // letra de AutoCAD: sin borde en los planos (como sus planos); en la pantalla del editor, un borde tenue para leerla sobre la foto
+  else if (halo && !PLOT) { g.save(); g.globalAlpha = .45; g.lineWidth = Math.max(1, size / 9); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); g.restore(); }
   g.fillStyle = color; g.fillText(txt, x, y);
 }
 /* Caja de un texto ya dibujado (px de pantalla, aunque esté girado) para editarlo con doble clic en el editor.
@@ -92,7 +102,7 @@ const path = (g, pts, close) => { g.beginPath(); pts.forEach((q, i) => i ? g.lin
 export function dibujar(g, p, V, o) {
   const k = V.k, T = q => [q[0] * k - V.ox, q[1] * k - V.oy], u = o.u || 1, plot = !!o.plot, R = o.R, vis = id => !o.capas || o.capas.has(id);
   const s = escala(p);
-  UD = (p.w || 1000) / 1210 * k; PLOT = plot; NEGRO = plot && !o.textoBlanco;
+  UD = (p.w || 1000) / 1210 * k; PLOT = plot; NEGRO = plot && !o.textoBlanco; LETRA = LETRAS[o.letra] ? o.letra : 'cad';
   /* Unidad de las etiquetas: si cambian de tamaño con el zoom (lo normal), su lugar por defecto también es parte del
      dibujo (proporcional a la foto), así salen en el mismo lugar en el editor, el informe y las láminas */
   const uE = () => UD;
@@ -300,7 +310,7 @@ export function dibujar(g, p, V, o) {
   if (vis('textos')) p.textos.forEach(tx => {
     const q = T(tx.p), size = Math.max(1, altoTextoPx(p, tx) * k), sel = esSel(o, 'texto', tx.id);
     const col = colorTexto(tx.c), lineas = String(tx.s).split('\n'), ih = size * INTERLINEA;
-    g.font = fuente(size); const wt = Math.max(...lineas.map(l => g.measureText(l).width));
+    g.font = fuente(size, true); const wt = Math.max(...lineas.map(l => g.measureText(l).width));
     if (tx.guia) {                                         // línea de referencia: del elemento al texto, subrayando la primera línea
       const A = T(tx.guia), izq = A[0] > q[0] + wt / 2;
       const xb = izq ? q[0] + wt + 3 * UD : q[0] - 3 * UD, yb = q[1] + 3 * UD;
@@ -308,7 +318,7 @@ export function dibujar(g, p, V, o) {
       g.beginPath(); g.arc(A[0], A[1], 2.2 * UD, 0, Math.PI * 2); g.fillStyle = col; g.fill();
     }
     g.save(); g.translate(q[0], q[1]); if (!tx.guia && tx.ang) g.rotate(-tx.ang * Math.PI / 180);   // giro como en AutoCAD (antihorario)
-    lineas.forEach((l, i) => texto(g, l, 0, i * ih, { size, color: col, halo: NEGRO ? null : plot ? haloDe(col).replace(/[\d.]+\)$/, '.5)') : haloDe(col) }));
+    lineas.forEach((l, i) => texto(g, l, 0, i * ih, { size, color: col, nota: true, halo: NEGRO ? null : plot ? haloDe(col).replace(/[\d.]+\)$/, '.5)') : haloDe(col) }));
     if (sel) { g.strokeStyle = '#FAB704'; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(-3, -size, wt + 6, size + 5 + (lineas.length - 1) * ih); g.setLineDash([]); }
     g.restore(); if (sel) grips(g, [q]);
   });
@@ -463,9 +473,9 @@ function monocromo(c) {
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const blanco = d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235; const v = blanco ? 255 : 17; d[i] = d[i + 1] = d[i + 2] = v; }
   g.putImageData(im, 0, 0);
 }
-export function vistaNitida(p, W, wmm, hmm, PX, { R, SI, fotoAlpha = 1, borrador, bn, textoBlanco } = {}) {
+export function vistaNitida(p, W, wmm, hmm, PX, { R, SI, fotoAlpha = 1, borrador, bn, textoBlanco, letra } = {}) {
   const asp = wmm / hmm, k = PX / W.bw, V = { k, ox: W.x0 * k, oy: W.y0 * k }, H = Math.round(PX / asp);
-  const o = { plot: true, R, SI, u: PX / wmm * GROSOR, step: 'lamina', fotoAlpha, bn: !!bn, textoBlanco: !!textoBlanco && !bn && !!imgDe(p.img) && fotoAlpha >= .3, mmPx: wmm / PX };
+  const o = { plot: true, R, SI, u: PX / wmm * GROSOR, step: 'lamina', fotoAlpha, bn: !!bn, textoBlanco: !!textoBlanco && !bn && !!imgDe(p.img) && fotoAlpha >= .3, letra, mmPx: wmm / PX };
   const c = document.createElement('canvas'); c.width = PX; c.height = H;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PX, H);
   if (borrador) { dibujar(g, p, V, o); return { foto: c.toDataURL('image/jpeg', .75), capa: null }; }
