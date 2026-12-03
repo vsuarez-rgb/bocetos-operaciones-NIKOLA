@@ -150,7 +150,7 @@ export function dibujar(g, p, V, o) {
       const pts = pn.q.map(T), sel = o.selPanels && o.selPanels.has(pn.key);
       if (pn.off) { if (plot) return; path(g, pts, true); g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke(); g.setLineDash([]); return; }
       /* Módulo como en los planos de AutoCAD: borde verde oscuro grueso, achurado diagonal, círculo blanco con el número
-         del string en serif y una Λ que marca la pendiente (de lo alto, al centro, a las dos esquinas del lado bajo) */
+         del string en serif y una V que marca la pendiente (de las esquinas del lado alto al centro: apunta hacia donde baja) */
       const bad = pn.bad, verde = plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
       path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? 'rgba(40,140,90,.16)' : 'rgba(47,208,107,.16)'; g.fill();
       // achurado
@@ -160,9 +160,9 @@ export function dibujar(g, p, V, o) {
       const paso = Math.max((plot ? 2.5 : 4) * UD, L / 8);
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore();
-      // Λ de la pendiente: lado bajo según el bloque o el techo (abajo = q2-q3, arriba = q0-q1, izq = q0-q3, der = q1-q2)
+      // flecha de la pendiente (V): de las esquinas del lado alto al centro, apuntando hacia donde baja el panel
       { const rr = p.roofs[pn.ri], baja = pn.baja || (rr ? bajaDe(rr) : 'abajo');
-        const [i1, i2] = { abajo: [3, 2], arriba: [0, 1], izq: [0, 3], der: [1, 2] }[baja] || [3, 2];
+        const [i1, i2] = { abajo: [0, 1], arriba: [3, 2], izq: [1, 2], der: [0, 3] }[baja] || [0, 1];   // patas en el lado alto: la punta apunta hacia donde baja
         g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .6 : .8) * u; g.stroke(); }
       path(g, pts, true); g.lineWidth = (sel ? 2.4 : plot ? 1.6 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
       // etiqueta del string dentro del panel ("1.1")
