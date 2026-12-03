@@ -279,7 +279,7 @@ function herramientas() {
   const t = (k, icono, n, tit) => `<button class="tool" data-act="tool" data-k="${k}" aria-pressed="${E.tool === k}" title="${tit || n}">${ic(icono, 20)}<span>${n}</span></button>`;
   const a = (act, icono, n, tit) => `<button class="tool" data-act="${act}" title="${tit}">${ic(icono, 20)}<span>${n}</span></button>`;
   return t('sel', 'cursor', 'Seleccionar') + t('pan', 'hand', 'Encuadre', 'Encuadre (también la rueda del mouse o la barra espaciadora)') + a('zext', 'ext', 'Ajustar', 'Ver todo el dibujo (Z)') + `<hr>`
-    + t('medir', 'ruler', 'Medir', 'Medir distancia (DIST): clic en dos puntos') + t('figura', 'shape', 'Figura', 'Línea, flecha, rectángulo, círculo o figura libre, en cualquier paso') + a('borrar', 'trash', 'Borrar', 'Borrar lo elegido (Supr)');
+    + t('medir', 'ruler', 'Medir', 'Medir distancia (DIST): clic en dos puntos') + t('figura', 'shape', 'Figura', 'Línea, flecha, rectángulo, círculo o figura libre, en cualquier paso') + t('cortar', 'cut', 'Cortar', 'Cortar por tramos (CORTA): clic en un tramo de una línea quita solo ese tramo; Shift+clic la parte en dos en ese punto') + a('borrar', 'trash', 'Borrar', 'Borrar lo elegido (Supr)');
 }
 function pasoOk(k) {
   const p = E.p, R = E.R || calcular(p);
@@ -433,6 +433,32 @@ const zonaEn = q => [...E.p.zonas].reverse().find(z => pointInPoly(q, zonaPoly(z
 function equipoEn(q) { return [...E.p.equipos].reverse().find(e => { const Q = tamEquipoPx(E.p, e); const w = Math.max(Q.w, 14 / E.V.k), h = Math.max(Q.h, 14 / E.V.k); return Math.abs(q[0] - e.x) <= w / 2 + tol() && Math.abs(q[1] - e.y) <= h / 2 + tol(); }); }
 const rutaEn = q => [...E.p.rutas].reverse().find(r => r.pts.some((v, i) => i && distSeg(q, r.pts[i - 1], v) < tol()));
 const cotaEn = q => E.p.cotas.find(c => distSeg(q, c.a, c.b) < tol());
+/* Cortar por tramos (como CORTA / PARTE de AutoCAD), para no borrar la línea entera:
+   clic en un tramo de una canalización, riel, perfil u otra línea (o de una figura línea / flecha) quita solo ese tramo
+   y lo que queda a cada lado sigue como dos líneas con el mismo tipo, color y tramo eléctrico; con Shift (partir) la línea
+   se divide en dos en el punto del clic, sin quitar nada. La primera parte conserva el id (etiquetas, textos con guía). */
+function cortarEn(q, partir) {
+  const p = E.p, t = tol();
+  const tramoDe = pts => { let i0 = -1, d = t; pts.forEach((v, i) => { if (!i) return; const x = distSeg(q, pts[i - 1], v); if (x < d) { d = x; i0 = i; } }); return i0; };
+  let lista = null, el = null;
+  const r = [...p.rutas].reverse().find(x => tramoDe(x.pts) > 0);
+  if (r) { lista = p.rutas; el = r; }
+  else { const f = [...(p.figuras || [])].reverse().find(x => !esCerrada(x) && x.pts.length >= 2 && tramoDe(x.pts) > 0); if (f) { lista = p.figuras; el = f; } }
+  if (!el) { toast('Haz clic sobre un tramo de una línea (canalización, riel, perfil, otra línea o figura línea / flecha)'); return; }
+  const i = tramoDe(el.pts), a = el.pts[i - 1], b = el.pts[i];
+  let A, B;
+  if (partir) {   // punto del clic proyectado sobre el tramo
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, s = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L)) : 0, c = [a[0] + s * dx, a[1] + s * dy];
+    A = [...el.pts.slice(0, i), c]; B = [c, ...el.pts.slice(i)];
+  } else { A = el.pts.slice(0, i); B = el.pts.slice(i); }
+  antes();
+  const nuevos = [];
+  if (A.length >= 2 && dist(A[0], A[A.length - 1]) > 0) { const x = clone(el); x.pts = A; if (x.f === 'flecha' && B.length >= 2) x.f = 'linea'; nuevos.push(x); }   // la punta de la flecha queda en la parte final
+  if (B.length >= 2 && dist(B[0], B[B.length - 1]) > 0) { const x = clone(el); x.pts = B; x.id = uid(lista === p.rutas ? 'r' : 'f'); delete x.etq; delete x.etqTxt; nuevos.push(x); }
+  lista.splice(lista.indexOf(el), 1, ...nuevos);
+  E.sel = null; despues();
+  log(partir ? 'PARTE  la línea quedó en dos' : nuevos.length ? 'CORTA  se quitó un tramo' : 'CORTA  era el único tramo: se quitó la línea');
+}
 function textoEn(q) { return E.p.textos.find(t => { const h = Math.max(altoTextoPx(E.p, t), 7 / E.V.k), L = String(t.s).split('\n'), a = t.guia ? 0 : (t.ang || 0) * Math.PI / 180, m = 3 / E.V.k;
   const dx = q[0] - t.p[0], dy = q[1] - t.p[1], x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a);
   return x >= -m && x <= Math.max(...L.map(l => l.length)) * h * .55 && y >= -h && y <= (L.length - 1) * h * 1.45 + m; }); }
@@ -505,6 +531,7 @@ function down(ev) {
     else { const sc = escala(p), dpx = dist(E.temp.a, q); E.temp = null;
       const txt = sc ? `Distancia = ${fmt(dpx * sc / 1000, 3)} m` : 'Esta hoja no tiene escala: no se puede medir'; log(`DIST  ${txt}`); toast(txt); prompt('DIST  Precise el primer punto (Esc para terminar):'); }
     dibujarTodo(); return; }
+  if (E.tool === 'cortar') { cortarEn(raw, ev.shiftKey); dibujarTodo(); return; }
   if (E.tool === 'cota') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('COTA  Precise el segundo punto:'); } else { antes(); const c = { id: uid('c'), a: E.temp.a, b: q }; p.cotas.push(c); E.temp = null; E.sel = { t: 'cota', id: c.id }; despues();
       if (escala(p)) { log(`COTA  ${fmt(dist(c.a, c.b) * escala(p) / 1000, 2)} m`); prompt('COTA  Precise el primer punto (Esc para terminar):'); }
       else { E.esperando = 'cota'; prompt('COTA  Medida en metros (o un texto; Enter la deja con «?»):'); setTimeout(() => $('#cmdIn')?.focus(), 0); } } dibujarTodo(); return; }
@@ -884,6 +911,7 @@ function ejecutar(v) {
   if (['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB'].includes(k)) { if (['CC', 'CA', 'SUB'].includes(k)) E.rutaK = k.toLowerCase(); return herr('ruta', 'equipos'); }
   if (['EQUIPO', 'EQ', 'INV'].includes(k)) return herr('equipo', 'equipos');
   if (['BORRAR', 'B', 'E', 'SUPR'].includes(k)) return borrarSel();
+  if (['CORTA', 'CORTAR', 'TRIM', 'PARTE', 'BREAK'].includes(k)) { E.tool = 'cortar'; E.temp = null; render(); pista(); prompt('CORTA  Clic en el tramo que se quita (Shift+clic parte la línea):'); return; }
   if (['ZOOM', 'Z', 'ZE'].includes(k)) { ajustarVista(); dibujarTodo(); return; }
   if (['DESHACER', 'U', 'H'].includes(k)) return deshacer();
   if (['REHACER', 'RH'].includes(k)) return rehacer();
@@ -932,6 +960,7 @@ function pista() {
     zona: E.zonaForma === 'circ' ? 'Arrastra desde el centro para un círculo · clic en una zona para editarla' : 'Arrastra para marcar la zona · clic en una zona para editarla',
     str: 'Clic en un panel lo agrega o quita del string activo · arrastra una ventana para varios (Shift quita)',
     equipo: `Clic donde va ${EQUIPOS[E.eqK].n.toLowerCase()}`, ruta: 'Clic en cada punto del recorrido · Enter o doble clic termina',
+    cortar: 'Clic en un tramo de una línea: se quita solo ese tramo · Shift+clic la parte en dos en ese punto · Esc termina',
     cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde' : 'Clic en una esquina y después en la opuesta') : 'Clic en cada punto · Enter o doble clic termina · escribe metros para un largo exacto', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
     sel: E.step === 'etiquetas' ? 'Clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
   }[t] || '';
