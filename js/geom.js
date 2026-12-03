@@ -71,6 +71,10 @@ export function zonaPoly(e) {
      r.incl     · inclinación del techo (área real, retiro al borde)
      r.inclPan  · inclinación de los paneles (estructura); vacía = sobrepuestos al techo (misma inclinación)
    La foto cenital "aplasta" lo inclinado: un largo L en el sentido de la pendiente se ve L·cos(incl). */
+/* Retiro al borde (mm): el general del proyecto (p.retiro) para todos los techos, salvo los que tienen uno propio
+   (r.retiroPropio + r.setback). Proyectos antiguos sin general: el de cada techo, como antes. */
+export const retiroGeneral = p => p.retiro ?? (p.roofs.find(r => !r.retiroPropio && r.setback != null) || {}).setback ?? 400;
+export const retiroDe = (p, r) => r.retiroPropio ? (r.setback ?? 400) : (p.retiro ?? r.setback ?? 400);
 export const inclPanelesDe = r => r.inclPan != null ? r.inclPan : (r.incl || 0);
 /* Paneles en estructura (con inclinación propia), orientados al norte como en Chile: el lado bajo mira al norte y la
    sombra cae al sur. A = giro del bloque o del techo (rad). Devuelve el lado (en el sistema girado) que mira al norte,
@@ -123,7 +127,7 @@ export function calcular(p) {
   const bloquean = p.zonas.filter(z => (ZONAS[z.k] || ZONAS.obs).bloquea).map(zonaPoly);
   p.roofs.forEach((r, ri) => {
     if (!r.closed || r.poly.length < 3) return;
-    const G = geomTecho(p, r, s), { a, c, fx, fy, pw, ph, gx, P } = G, ret = r.setback ?? 400, sx = ret / G.fxT, sy = ret / G.fyT;
+    const G = geomTecho(p, r, s), { a, c, fx, fy, pw, ph, gx, P } = G, ret = retiroDe(p, r), sx = ret / G.fxT, sy = ret / G.fyT;
     out.porTecho[ri].wp = P.wp;
     out.porTecho[ri].area = polyArea(r.poly.map(q => rotP(q, c, -a))) * G.fxT * G.fyT / 1e6;
     const off = new Set(r.off || []);

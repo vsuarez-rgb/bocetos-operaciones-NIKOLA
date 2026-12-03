@@ -5,7 +5,7 @@
    ========================================================================== */
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
-import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe } from './geom.js';
+import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
 import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
@@ -1059,11 +1059,13 @@ function panel() {
   }
   if (E.step === 'techos') {
     h += caja('Techos', `<div class="lista">${p.roofs.map((r, i) => `<button class="li" data-act="sel-roof" data-id="${r.id}" aria-pressed="${E.sel && E.sel.id === r.id}"><b>Techo ${i + 1}</b><span>${r.closed ? `${fmt(R.porTecho[i].area, 1)} m² · incl. ${r.incl}°` : 'sin cerrar'}</span></button>`).join('') || '<p class="mut">Sin techos todavía: usa «Techo» en la barra de arriba. Puedes escribir el largo de cada lado en metros y activar ORTO (F8).</p>'}</div>
-      <dl class="dl"><dt>Área total</dt><dd>${R.area ? fmt(R.area, 1) + ' m²' : '—'}</dd></dl>`);
+      <dl class="dl"><dt>Área total</dt><dd>${R.area ? fmt(R.area, 1) + ' m²' : '—'}</dd></dl>
+      ${p.roofs.length ? num('hoja.retiro', fmt(retiroGeneral(p) / 1000, 2), { l: 'Retiro al borde (todos los techos)', u: 'm' }) : ''}`);
     const r = techoAct(), ri = r ? p.roofs.indexOf(r) : -1, T = ri >= 0 ? R.porTecho[ri] : null;
     if (r) h += caja(`Techo ${ri + 1}`, `${r.closed ? `${rango('roof.incl', r.incl || 0, 0, 60, 'Inclinación del techo')}
         <label class="f"><span>La pendiente baja hacia</span>${seg('roof.baja', r.baja || 'abajo', [['abajo', '↓'], ['arriba', '↑'], ['izq', '←'], ['der', '→']])}</label>
-        ${num('roof.setback', fmt((r.setback ?? 400) / 1000, 2), { l: 'Retiro al borde', u: 'm' })}` : ''}
+        <label class="chk"><input type="checkbox" data-campo="roof.retiroPropio" ${r.retiroPropio ? 'checked' : ''}> Retiro al borde distinto en este techo</label>
+        ${r.retiroPropio ? num('roof.setback', fmt((r.setback ?? 400) / 1000, 2), { l: 'Retiro al borde de este techo', u: 'm' }) : `<p class="mut">Usa el retiro general: ${fmt(retiroGeneral(p) / 1000, 2)} m.</p>`}` : ''}
         ${propsSel({ t: 'roof', id: r.id }, { num, rango, seg })}`, 'pp-prop');
     h += propiedades();
   }
@@ -1087,7 +1089,7 @@ function panel() {
     if (r) {
       const bajaTxt = { abajo: '↓', arriba: '↑', izq: '←', der: '→' }[r.baja || 'abajo'], sobre = r.inclPan == null;
       const rl = rielesDe(r), rm = rl.modo || 'no', pf = perfilesDe(r), pl = pf.largo === 'techo' ? 'techo' : 'bloque';
-      h += caja(`Techo ${ri + 1}`, `<p class="mut">${r.incl || 0}°, baja ${bajaTxt}, retiro ${fmt((r.setback ?? 400) / 1000, 2)} m (se cambia en Techos)</p>
+      h += caja(`Techo ${ri + 1}`, `<p class="mut">${r.incl || 0}°, baja ${bajaTxt}, retiro ${fmt(retiroDe(p, r) / 1000, 2)} m (se cambia en Techos)</p>
         <div class="sub">Paneles</div>
         ${seg('roof.modo', r.modo || 'auto', [['auto', 'Automático'], ['manual', 'Bloques']])}
         <label class="f"><span>Panel</span><select class="in" data-campo="roof.panel">${PANELES.map(x => `<option value="${x.id}" ${panelDe(p, r).id === x.id ? 'selected' : ''}>${x.n}</option>`).join('')}</select></label>
@@ -1414,6 +1416,7 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'drone') { if (n != null) p.drone.roofH = n; }
   else if (pre === 'roof' && k === 'inclSobre') { if (!r) return; if (v) delete r.inclPan; else r.inclPan = Math.max(r.incl || 0, 15); }
   else if (pre === 'roof' && k === 'inclPan') { if (!r) return; r.inclPan = n ?? 0; }
+  else if (pre === 'roof' && k === 'retiroPropio') { if (!r) return; if (v) { r.retiroPropio = true; if (r.setback == null) r.setback = retiroGeneral(p); } else delete r.retiroPropio; }
   else if (pre === 'roof') { if (!r) return; if (k === 'setback') r.setback = (n ?? .4) * 1000; else if (k === 'sepFila') r.sepFila = (n ?? 2) * 10; else if (['ang', 'incl'].includes(k)) r[k] = n ?? 0; else { r[k] = v; if (k === 'modo' && v === 'manual' && !(r.bloques || []).length) r.bloques = []; } }
   else if (pre === 'roof' && k === 'bajaSel') { if (!r) return; if (v === 'norte') { delete r.bajaPan; delete r.alNorte; } else { r.bajaPan = v; } }
   else if (pre === 'b' && k === 'bajaSel') { const bl = bloqueSel(); if (!bl) return; if (v === 'norte') { delete bl.baja; delete bl.alNorte; } else { bl.baja = v; } }
@@ -1439,6 +1442,7 @@ function aplicar(campo, v, desdeChange, vivo) {
     if (k === 'txt') { const t = String(v).trim(); if (s.of === 'equipo') { if (t) ow.rotulo = t; else delete ow.rotulo; } else { if (t) ow.etqTxt = t; else delete ow.etqTxt; } }
     else if (k === 'tam') et.tam = Math.max(.2, +v / 100); else if (k === 'fijo') et.fijo = !!v; else if (k === 'escala') { if (v) delete et.escala; else et.escala = false; } }
   else if (pre === 'hoja' && ['tamEtq', 'tamCotas'].includes(k)) { p[k] = Math.max(.2, +v / 100); }
+  else if (pre === 'hoja' && k === 'retiro') { if (n == null || n < 0) return; p.retiro = n * 1000; }
   else if (pre === 'hoja' && k === 'tamNumStr') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete p.tamNumStr; else p.tamNumStr = Math.max(.3, t); }
   else if (pre === 'hoja' && k === 'vista') { p.vistaEquipos = v; }
   else if (pre === 'hoja' && k === 'pisoTxt') { const t = String(v).trim(); if (t) p.pisoTxt = t; else delete p.pisoTxt; }
