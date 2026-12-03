@@ -119,13 +119,13 @@ function smartGuard() {
     L([[6, 14], [18, 14]], '#2222BB', .45), T(2, 9, 'Barra', 1, {}), T(2, 10.4, 'tierra de', 1), T(2, 11.8, 'protección', 1),
     L([[72, 14], [86, 14]], '#2222BB', .45), T(80, 9, 'Barra', 1), T(80, 10.4, 'tierra de', 1), T(80, 11.8, 'servicio', 1),
     L([[10, 30], [80, 30]], '#2222BB', .4)];
-  [[25, 'Nader'], [48, 'Nader']].forEach(([x, n]) => e.push(L([[x, 30], [x, 18]], '#DD1111'), ...interruptorRot(x, 14, n, '—x63A', '— kA', 'Curva —')));
-  e.push(L([[37, 30], [37, 40]], '#DD1111'), ...interruptorRot(37, 38, 'Nader', '—x63A', '— kA', 'Curva —'));
+  [[25, 'Nader'], [48, 'Nader']].forEach(([x, n]) => e.push(L([[x, 30], [x, 18]], '#DD1111'), ...interruptorRot(x, 14, n, '----x63A', '---- kA', 'Curva ----')));
+  e.push(L([[37, 30], [37, 40]], '#DD1111'), ...interruptorRot(37, 38, 'Nader', '----x63A', '---- kA', 'Curva ----'));
   return e;
 }
 function dcdc() {
   return [S('dcswitch', 6, 7), T(-1, 1, 'DC', 1.8, { a: 'end' }), T(-1, 3.4, 'SWITCH', 1.8, { a: 'end' }),
-    ...['Módulo DC / DC ——', 'Baterías ——', 'Tecnología ——', 'E total = —— kWh', 'P máx = —— kW', 'P peak = —— kW / s.', 'V op = —— V'].map((l, i) => T(14, 1 + i * 2.6, l, 1.8))];
+    ...['Módulo DC / DC ----', 'Baterías ----', 'Tecnología ----', 'E total = ---- kWh', 'P máx = ---- kW', 'P peak = ---- kW / s.', 'V op = ---- V'].map((l, i) => T(14, 1 + i * 2.6, l, 1.8))];
 }
 function tda() {
   const e = [R(0, 6, 128, 70, '#E6C200', .4), T(64, 0, 'TABLERO DE ALUMBRADO (TDA)', 2.4, { a: 'middle', b: true }), T(64, 3.2, '(existente)', 2, { a: 'middle' }),
@@ -141,8 +141,8 @@ function tda() {
   return e;
 }
 function stringFV() {
-  return [L([[0, 0], [0, 14]], '#DD1111', .3, '1.5 1'), T(2, 4, 'L=— m', 1.5), T(2, 6.2, 'PV1-F 2x6 mm²', 1.5), S('modulo', 0, 17.5), T(5, 17, 'Pmáx=— Wp', 1.5), T(5, 19.2, 'Pmód=— Wp', 1.5),
-    T(-5, 25, 'Str.A.1.1', 1.5, { a: 'end' }), T(-5, 27.2, '— módulos', 1.5, { a: 'end' }), L([[0, 21], [0, 28]], '#111111', .25, '1 .7'), S('tierraP', 0, 28), T(0, 34, 'T.P.', 1.4, { a: 'middle' })];
+  return [L([[0, 0], [0, 14]], '#DD1111', .3, '1.5 1'), T(2, 4, 'L=---- m', 1.5), T(2, 6.2, 'PV1-F 2x6 mm²', 1.5), S('modulo', 0, 17.5), T(5, 17, 'Pmáx=---- Wp', 1.5), T(5, 19.2, 'Pmód=---- Wp', 1.5),
+    T(-5, 25, 'Str.A.1.1', 1.5, { a: 'end' }), T(-5, 27.2, '---- módulos', 1.5, { a: 'end' }), L([[0, 21], [0, 28]], '#111111', .25, '1 .7'), S('tierraP', 0, 28), T(0, 34, 'T.P.', 1.4, { a: 'middle' })];
 }
 const desplazar = (es, dx, dy) => { es.forEach(e => mover(e, dx, dy)); return es; };
 export const BLOQUES_INCLUIDOS = [
