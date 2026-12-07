@@ -556,7 +556,7 @@ function down(ev) {
   if (ev.button !== 0) return;
   const q = cursorFoto(), raw = aFoto(...sp), p = E.p;
   // Herramientas de dibujo
-  if (E.tool === 'ref') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('Precise el segundo punto de la referencia:'); } else { antes(); p.ref = { a: E.temp.a, b: q, mm: p.ref && p.ref.mm || null }; E.temp = null; E.tool = 'sel'; E.sel = { t: 'ref' }; despues(); render(); pedirMedidaRef(); } return; }
+  if (E.tool === 'ref') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('Precise el segundo punto de la referencia:'); } else { antes(); p.ref = { a: E.temp.a, b: q, mm: p.ref && !p.ref.dron && p.ref.mm || null }; E.temp = null; E.tool = 'sel'; E.sel = { t: 'ref' }; despues(); render(); pedirMedidaRef(); } return; }
   // Medir distancia (DIST): dos clics, no deja nada dibujado
   if (E.tool === 'medir') {
     if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('DIST  Precise el segundo punto:'); }
@@ -922,7 +922,7 @@ function ejecutar(v) {
   const p = E.p, n = parseNum(v);
   log(`Comando: ${v}`);
   if (E.esperando === 'cota') { const c = E.sel && E.sel.t === 'cota' && p.cotas.find(x => x.id === E.sel.id); E.esperando = null; if (c) { antes(); c.txt = n != null ? String(v).replace('.', ',') : v; log(`COTA  ${textoCota(p, c)}`); despues(); } prompt('COTA  Precise el primer punto (Esc para terminar):'); $('#cv')?.focus(); return; }
-  if (E.esperando === 'ref') { if (n && n > 0) { antes(); p.ref.mm = n * 1000; E.esperando = null; log(`Referencia = ${fmt(n, 2)} m · 1 px = ${fmt(escala(p), 1)} mm`); prompt('Comando:'); despues(); render(); } else log('Escribe el largo en metros, por ejemplo 9,37'); return; }
+  if (E.esperando === 'ref') { if (n && n > 0) { antes(); p.ref.mm = n * 1000; delete p.ref.dron; E.esperando = null; log(`Referencia = ${fmt(n, 2)} m · 1 px = ${fmt(escala(p), 1)} mm`); prompt('Comando:'); despues(); render(); } else log('Escribe el largo en metros, por ejemplo 9,37'); return; }
   // distancia directa: siguiente punto en la dirección del cursor
   if (n != null && E.temp && E.mouse) {
     const s = escala(p); if (!s) return log('Primero define la escala');
@@ -1125,7 +1125,10 @@ function panel() {
       <div class="sub">${ic('drone')} Datos del dron ${p.drone && p.drone.ejemplo ? '<span class="tag">ejemplo</span>' : ''}</div>
       ${p.drone && p.drone.alt ? `<dl class="dl"><dt>Altura de vuelo</dt><dd>${fmt(p.drone.alt, 1)} m</dd><dt>Focal 35 mm</dt><dd>${p.drone.f35} mm</dd><dt>Escala según dron</dt><dd>${gsd ? `1 px = ${fmt(gsd, 1)} mm` : '—'}</dd></dl>
         ${num('drone.roofH', fmt(p.drone.roofH || 0, 1), { l: 'Altura del techo', u: 'm' })}
-        ${dif != null ? `<div class="aviso ${dif <= 8 ? 'ok' : 'warn'}">${ic(dif <= 8 ? 'check' : 'alert', 16)}<span>${dif <= 8 ? `Referencia y dron coinciden (diferencia ${fmt(dif, 0)} %).` : `Referencia y dron difieren ${fmt(dif, 0)} %. Revisa la medida o la altura del techo.`}</span></div>` : ''}`
+        <p class="mut">Altura del techo sobre el punto desde donde despegó el dron (la altura de vuelo se mide desde ahí). Si despegó desde el mismo techo, deja 0.</p>
+        ${p.ref && p.ref.dron ? `<div class="aviso ok">${ic('drone', 16)}<span>La escala sale del dron: cambia sola con la altura del techo.</span></div>`
+          : gsd ? `<button class="btn sm" data-act="usar-dron">${ic('drone', 14)} ${s ? 'Cambiar a la escala del dron' : 'Usar la escala del dron'}</button>` : ''}
+        ${dif != null && !(p.ref && p.ref.dron) ?`<div class="aviso ${dif <= 8 ? 'ok' : 'warn'}">${ic(dif <= 8 ? 'check' : 'alert', 16)}<span>${dif <= 8 ? `Referencia y dron coinciden (diferencia ${fmt(dif, 0)} %).` : `Referencia y dron difieren ${fmt(dif, 0)} %. Revisa la medida o la altura del techo.`}</span></div>` : ''}`
       : `<p class="mut">Sube la foto original del dron (sin pasar por WhatsApp) para leer la altura de vuelo y validar la escala.</p>`}`);
     h += propiedades();
   }
@@ -1414,7 +1417,7 @@ document.addEventListener('click', ev => {
     case 'zonaK': E.zonaK = k; E.tool = 'zona'; panel(); pista(); render(); break;
     case 'eqK': E.eqModo = b.dataset.m || E.eqModo; E.eqK = k; E.tool = 'equipo'; render(); pista(); break;
     case 'rutaK': E.rutaK = k; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
-    case 'usar-dron': { const g = droneGSD(p); if (!g) break; antes(); const L = 300; p.ref = { a: [p.w / 2 - L / 2, p.h - 40], b: [p.w / 2 + L / 2, p.h - 40], mm: g * L }; despues(); render(); break; }
+    case 'usar-dron': { const g = droneGSD(p); if (!g) break; antes(); const L = 300; p.ref = { a: [p.w / 2 - L / 2, p.h - 40], b: [p.w / 2 + L / 2, p.h - 40], mm: g * L, dron: true }; despues(); render(); break; }
     case 'alinear': { const r = techoAct(); if (r) { antes(); r.ang = edgeAngle(r.poly); despues(); } break; }
     case 'devolver': { const r = techoAct(); if (r) { antes(); r.off = []; despues(); } break; }
     case 'set': aplicar(b.dataset.campo, b.dataset.v); break;
@@ -1495,8 +1498,8 @@ function aplicar(campo, v, desdeChange, vivo) {
   if (vivo) { if (!enVivo) { antes(); enVivo = true; } } else { if (!enVivo) antes(); enVivo = false; }
   const obj = { zona: () => p.zonas.find(x => x.id === s.id), eq: () => p.equipos.find(x => x.id === s.id), ruta: () => p.rutas.find(x => x.id === s.id), tx: () => p.textos.find(x => x.id === s.id), det: () => (p.detalles || []).find(x => x.id === s.id), str: () => p.strings.find(x => x.id === E.strAct), roof: () => r, b: () => bloqueSel(), norte: () => p.norte };
   const [pre, k] = campo.includes('.') ? campo.split('.') : [null, campo];
-  if (pre === 'ref') { if (n > 0 && p.ref) p.ref.mm = n * 1000; }
-  else if (pre === 'drone') { if (n != null) p.drone.roofH = n; }
+  if (pre === 'ref') { if (n > 0 && p.ref) { p.ref.mm = n * 1000; delete p.ref.dron; } }
+  else if (pre === 'drone') { if (n != null) { p.drone.roofH = n; const g = droneGSD(p); if (g && p.ref && p.ref.dron) p.ref.mm = g * dist(p.ref.a, p.ref.b); } }   // escala del dron: sigue a la altura del techo
   else if (pre === 'roof' && k === 'inclSobre') { if (!r) return; if (v) delete r.inclPan; else r.inclPan = Math.max(r.incl || 0, 15); }
   else if (pre === 'roof' && k === 'inclPan') { if (!r) return; r.inclPan = n ?? 0; }
   else if (pre === 'roof' && k === 'retiroPropio') { if (!r) return; if (v) { r.retiroPropio = true; if (r.setback == null) r.setback = retiroGeneral(p); } else delete r.retiroPropio; }
