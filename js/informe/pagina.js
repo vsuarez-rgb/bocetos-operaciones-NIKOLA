@@ -7,6 +7,7 @@ import { esc } from '../util.js';
 import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
+import { tableroSVG } from '../tablero.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -123,6 +124,7 @@ async function interior(b, ctx) {
         ${b.titulo ? `<thead><tr><th colspan="${n}" class="tb-tit c-${b.tituloColor || 'negro'}"${editor ? ' data-celda="t"' : ''}>${rellenar(b.titulo, datos, { editor })}</th></tr></thead>` : ''}
         <tbody>${filas.map((f, i) => `<tr>${Array.from({ length: n }, (_, j) => celda(f[j] ?? '', b.cabecera && i === 0, i, j)).join('')}</tr>`).join('')}</tbody></table>`;
     }
+    case 'tablero': { const R = calcular(p); return tableroSVG(p, R, calcStrings(p, R), { cual: b.cual || '', editor }).svg; }
     case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null); }
     case 'lamina': {
       const R = calcular(p), SI = calcStrings(p, R);
@@ -181,7 +183,7 @@ export const CSS_PAGINA = `
 .pg .bq-img { width: 100%; height: 100%; display: block; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }
 .pg .bq-capa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.pg .bq-unilineal svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
+.pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
 .pg .bq-tb { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-family: 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif; font-style: italic; }
 .pg .bq-tb th, .pg .bq-tb td { border: .25mm solid #111; padding: .6mm 1.4mm; text-align: left; vertical-align: middle; font-weight: 400; overflow-wrap: anywhere; }
 .pg .bq-tb th { text-align: center; font-style: normal; font-family: Arial, sans-serif; }

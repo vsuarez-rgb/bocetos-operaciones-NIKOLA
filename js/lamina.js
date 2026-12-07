@@ -42,6 +42,16 @@ function datos(p, R, SI) {
   D.dato = k => datoUni(p, D, k); D.tramo = t => tramoUni(D, t);
   return D;
 }
+/* Protecciones y datos de los tableros con la misma regla que el unilineal (panel → ficha → cálculo), para el frente
+   del tablero (js/tablero.js). Devuelve { fase, polos, topo, pGral, pFV, dFV, pSave, dSave, dimTG, dimTFV, consumo, huawei } */
+export function datosTablero(p, R, SI) {
+  const D = datos(p, R, SI), I = D.inv, L = D.L, U = opcUni(p), B = baseUni(p), TP = D.ca.T || topologia(p);
+  const fase = B.fase || I.fase, polos = fase === 'Trifásico' ? '4' : '2';
+  const pGral = protFicha(D, 'PROT GRAL', polos) || disyDef(D), pFV = L.disyuntor || protFicha(D, 'PROT AUT FV', polos) || disyDef(D), dFV = L.diferencial || difFicha(D, 'PROT DIF FV', polos) || difDef(D);
+  const pSave = U.extras.evProt || protFicha(D, 'PROT AUT SAVE', polos) || `${polos}x32 A Curva C`, dSave = U.extras.evDif || difFicha(D, 'PROT DIF SAVE', polos) || `${polos}x40 A 30 mA Tipo A-SI`;
+  return { fase, polos, topo: { ...TP, soloEV: B.soloEV || TP.soloEV, offgrid: B.offgrid || TP.offgrid }, pGral: B.soloEV ? (L.disyuntor || pGral) : pGral, pFV, dFV, pSave, dSave,
+    dimTG: D.dato('dimTG'), dimTFV: D.dato('dimTFV'), consumo: U.consumo !== false, huawei: /huawei/i.test(I.marca || '') };
+}
 
 /* ---------- Datos que pueden faltar: un dato vacío se imprime «----» (como en AutoCAD) ----------
    Orden: lo escrito en el panel del Unilineal (p.lamina, p, extras) → la ficha (Campos Autocad) → RAYA.

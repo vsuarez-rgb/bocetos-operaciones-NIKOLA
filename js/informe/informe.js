@@ -14,7 +14,8 @@ import { listaHojas, TIPOS_HOJA } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
-import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos } from './modelo.js';
+import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero } from './modelo.js';
+import { tableroSVG } from '../tablero.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
@@ -44,6 +45,8 @@ export async function vistaInforme(el, p, cb = {}) {
   for (const pg of informe().paginas) pg.seccion ||= seccionDe(pg);
   // tablas de tramos de antes (3 filas fijas) → una fila que se repite por tramo; las plantillas guardadas, solo en memoria
   migrarTablasTramos(informe().paginas); migrarTablasTramos(S.mias); migrarTablasTramos(Object.values(S.editadas));
+  // la imagen vacía «Layout del tablero» → el frente del tablero dibujado (F7)
+  migrarImagenTablero(informe().paginas); migrarImagenTablero(S.mias); migrarImagenTablero(Object.values(S.editadas));
   if (!pagAct()) S.pag = informe().paginas[0]?.id || null;
   pintar();
 }
@@ -214,6 +217,14 @@ function propsBloque(b) {
   if (b.tipo === 'cuadro') h += sel('cuadro', 'Cuadro', [['cc', 'Generación CC (strings)'], ['ca', 'Generación CA (inversor)'], ['caida', 'Caída de tensión del alimentador']]);
   if (b.tipo === 'notas') h += '<p class="mut">Las notas se escriben abajo, en «Datos de las láminas › Notas». Las de cantidad de módulos y potencias se agregan solas.</p>';
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
+  if (b.tipo === 'tablero') {
+    const R = calcular(S.p), T = tableroSVG(S.p, R, calcStrings(S.p, R), { cual: b.cual || '' }), n = Object.keys(S.p.tablero?.textos || {}).length;
+    h += sel('cual', 'Qué tablero', [['', T.tableros.length > 1 ? 'Todos, uno al lado del otro' : T.tableros[0]?.titulo || 'Tablero'], ...(T.tableros.length > 1 ? T.tableros.map(t => [t.k, t.titulo]) : [])]);
+    h += T.faltas.map(fa => `<p class="aviso warn">Falta: ${esc(fa.n)}${fa.fila ? ` (ficha fila ${fa.fila})` : ''}. Se dibuja de 500 × 400 mm; doble clic en «----» para escribir la medida.</p>`).join('');
+    h += T.avisos.map(a => `<p class="aviso warn">${esc(a)}</p>`).join('');
+    h += `<p class="mut">Sale de la configuración del sistema y de las protecciones del unilineal; la caja, de las medidas de la ficha (alto × ancho × prof.). Doble clic en un texto para cambiarlo (vacío = vuelve al automático).</p>`
+      + (n ? `<button class="btn sm" data-act="in-tab-textos">${n > 1 ? `Volver los ${n} textos cambiados a los automáticos` : 'Volver el texto cambiado al automático'}</button>` : '');
+  }
   if (b.tipo === 'unilineal') h += sel('parte', 'Qué parte', [['', 'Todo el unilineal'], ['ac', 'Solo lado AC (empalme, tableros, inversor)'], ['dc', 'Solo lado DC (inversor, strings, batería)']]) + (b.parte ? '' : chk('llenar', 'Llenar el recuadro (el unilineal toma su forma)')) + '<p class="mut">Es el unilineal del proyecto, el mismo de la lámina A1. Se edita en la pestaña «Unilineal» (datos, partes y cualquier texto con un clic). En proyectos grandes el juego de láminas lo separa en AC y DC.</p>';
   h += `<div class="row">${num('x', 'X (mm)')}${num('y', 'Y (mm)')}</div><div class="row">${num('w', 'Ancho (mm)')}${num('h', 'Alto (mm)')}</div>
     ${b.tipo !== 'lamina' ? chk('borde', 'Con marco') + (b.borde ? `<div class="row"><label class="f"><span>Color del marco</span><input class="in" type="color" data-in="b.bordeColor" value="${esc(b.bordeColor || '#111111')}"></label>${num('bordeGrosor', 'Grosor (mm)', .05).replace('value=""', 'value="0.3"')}</div>
@@ -232,6 +243,7 @@ export function accionInforme(a, el) {
   const repintar = () => { cambio(); pintar(); };
   switch (a) {
     case 'in-pag': if (S.arrastro) break; salirEncuadre(false); if (S.plantilla) { clearTimeout(tPlantilla); guardarPlantillaEditada(); S.plantilla = null; } S.pag = el.dataset.id; S.sel = null; S.zoom = null; pintar(); break;
+    case 'in-tab-textos': if (S.p.tablero) delete S.p.tablero.textos; cambio(); repintarPagina().then(panel); break;
     case 'in-nueva': dialogoNueva(el.dataset.k || (pg ? seccionDe(pg) : 'informe')); break;
     case 'in-paquete': agregarPaquete(el.dataset.k); break;
     case 'in-add': { const [W, H] = medida(pg), nb = nuevoBloque(el.dataset.k, 20, 20); if (['lamina', 'cajetin'].includes(nb.tipo)) { nb.w = W; nb.h = H; nb.x = 0; nb.y = 0; } nb.x = Math.max(0, Math.round((W - nb.w) / 2)); nb.y = Math.max(0, Math.round((H - nb.h) / 2)); if (nb.tipo === 'cajetin') pg.bloques.unshift(nb); else pg.bloques.push(nb); S.sel = nb.id; repintar(); break; }
@@ -482,6 +494,26 @@ function editarCelda(td, b) {
   td.addEventListener('blur', () => terminar(true), { once: true });
 }
 
+/* ---------- Frente del tablero: un texto se cambia en una cajita encima (p.tablero.textos; vacío = el automático) ---------- */
+function editarTextoTablero(tx) {
+  const k = tx.dataset.t, r = tx.getBoundingClientRect(), inp = document.createElement('input');
+  const auto = S.p.tablero?.textos?.[k] == null;
+  inp.className = 'in tab-ed'; inp.value = tx.dataset.v || ''; inp.placeholder = k.endsWith('.medida') ? 'alto x ancho x prof. (ej. 500x400x200)' : 'vacío = automático';
+  inp.title = k.endsWith('.aviso') ? 'Separa las líneas con /' : 'Enter guarda · Esc cancela · vacío = vuelve al automático';
+  Object.assign(inp.style, { position: 'fixed', left: Math.max(4, r.left - 6) + 'px', top: Math.max(4, r.top + r.height / 2 - 15) + 'px', width: Math.max(170, r.width + 40) + 'px', zIndex: 60 });
+  document.body.appendChild(inp); inp.focus(); inp.select();
+  let listo = false;
+  const terminar = guardar => {
+    if (listo) return; listo = true; const v = inp.value.trim(); inp.remove();
+    if (!guardar || (auto && v === (tx.dataset.v || '').trim())) return;
+    S.p.tablero ||= {}; S.p.tablero.textos ||= {};
+    if (v) S.p.tablero.textos[k] = v; else delete S.p.tablero.textos[k];
+    cambio(); repintarPagina().then(panel);
+  };
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); terminar(true); } else if (ev.key === 'Escape') { ev.preventDefault(); terminar(false); } ev.stopPropagation(); });
+  inp.addEventListener('blur', () => terminar(true), { once: true });
+}
+
 /* ---------- Vistas: encuadrar con el mouse (como una ventana gráfica de AutoCAD) ---------- */
 /* S.encSub = 'planta': se encuadra la foto de la planta dentro de la Lámina 01 (no el bloque entero) */
 const enSub = b => !!S.encSub && b && b.tipo === 'lamina';
@@ -613,6 +645,7 @@ document.addEventListener('dblclick', ev => {
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   S.sel = b.id; seleccionarVisual();
   if (b.tipo === 'tabla') { const td = ev.target.closest('[data-celda]'); if (td) { editarCelda(td, b); panel(); return; } }
+  if (b.tipo === 'tablero') { const tx = ev.target.closest('[data-t]'); if (tx) { editarTextoTablero(tx); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
   if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
   if (b.tipo === 'imagen') { panel(); document.querySelector('#props [data-in-img]')?.click(); }

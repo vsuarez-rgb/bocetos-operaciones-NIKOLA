@@ -9,6 +9,7 @@
      vista     · una hoja de diseño (techo, canalización, equipos…) dibujada
      tabla     · filas y celdas, también con {Campo}
      unilineal · el diagrama unilineal del proyecto
+     tablero   · el frente del tablero (TG o TGyFV, TFV, TEV), de js/tablero.js
      lamina    · una lámina A1 completa (el "modo plano" de siempre)
      cajetin   · marco, título y cajetín de una lámina (n° de lámina y cuadro resumen salen solos)
      simbologia, notas · las de las láminas
@@ -22,7 +23,7 @@ import { uid } from '../util.js';
 
 export const TAMANOS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], Carta: [216, 279], Oficio: [216, 330] };
 export const medida = pg => { const [a, b] = TAMANOS[pg.tamano] || TAMANOS.A4; return pg.orientacion === 'horizontal' ? [b, a] : [a, b]; };
-export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
+export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', tablero: 'Frente del tablero', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
 
 /* Copia una plantilla (o página) con ids nuevos */
 export function copiarPagina(pg, extra = {}) {
@@ -36,6 +37,7 @@ const DEF_BLOQUE = {
   vista: () => ({ w: 160, h: 100, hoja: 'principal', encuadre: 'dibujo', foto: 75, borde: true }),
   tabla: () => ({ w: 120, h: 40, titulo: 'TÍTULO', filas: [['Campo', '{PROYECTO Nombre}']], tam: 8, anchos: '35' }),
   unilineal: () => ({ w: 160, h: 190, borde: true }),
+  tablero: () => ({ w: 100, h: 104, borde: true, cual: '' }),
   lamina: () => ({ w: 297, h: 210, lamina: '01' }),
   cajetin: () => ({ w: 841, h: 594 }),
   simbologia: () => ({ w: 160, h: 62 }),
@@ -71,6 +73,16 @@ export function migrarTablasTramos(paginas) {
     const v = b.tipo === 'tabla' && VIEJAS[b.titulo]; if (!v || !b.filas) continue;
     const i = b.filas.findIndex(f => JSON.stringify(f) === JSON.stringify(v[0]));
     if (i >= 0 && JSON.stringify(b.filas.slice(i, i + 3)) === JSON.stringify(v)) { b.filas.splice(i, 3, [...(b.titulo === 'DISTANCIAS' ? FILA_DIST : FILA_CANAL)]); n++; }
+  }
+  return n;
+}
+/* La imagen vacía «Layout del tablero» de antes (para subir un dibujo a mano) pasa a ser el frente del tablero dibujado.
+   Si ya tiene una imagen subida, se deja como está. */
+export function migrarImagenTablero(paginas) {
+  let n = 0;
+  for (const pg of paginas || []) for (const b of pg.bloques || []) {
+    if (b.tipo !== 'imagen' || b.src || !/^Layout del tablero/.test(b.ayuda || '')) continue;
+    b.tipo = 'tablero'; b.cual = ''; delete b.src; delete b.ajuste; delete b.ayuda; n++;
   }
   return n;
 }
@@ -143,7 +155,7 @@ export const PLANTILLAS_INCLUIDAS = [
   ]),
   pagina('con-unilineal', 'Planos contratista', 'Unilineal y tablero', 'A4', 'horizontal', [
     canalizacion(8, 6, 107, 40, 8.5),
-    { tipo: 'imagen', x: 12, y: 54, w: 100, h: 104, src: null, ajuste: 'contener', borde: true, ayuda: 'Layout del tablero ({TG Dimensiones})' },
+    { tipo: 'tablero', x: 12, y: 54, w: 100, h: 104, borde: true, cual: '' },
     paramPanel(8, 164, 52, 40), paramInversor(62, 164, 53, 40),
     { tipo: 'unilineal', x: 120, y: 6, w: 171, h: 198, borde: true, llenar: true }
   ]),
