@@ -8,7 +8,7 @@ import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
-import { precargarFicha, valoresInforme, datosProyecto, vacio, RAYA } from '../fuente-datos.js';
+import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
 
 export const MM = 96 / 25.4;      // px por mm en pantalla (a escala 1)
@@ -28,7 +28,7 @@ export async function datosInforme(p) {
   };
   for (const [k, v] of Object.entries(extra)) if (!(k in out)) out[k] = v == null ? null : String(v);
   const conocidos = new Set([...Object.keys(out), ...(dic?.campos || []).filter(c => c.tipo === 'campo').flatMap(c => [c.id, ...(c.propiedadDWG || [])])]);
-  return { valores: out, dic, extras: Object.keys(extra), conocidos };
+  return { valores: out, dic, extras: Object.keys(extra), conocidos, tramos: tramosInforme(p, R, SI) };
 }
 
 /* Texto con {Campos} y un formato mínimo: **negrita**, [rojo](texto), líneas que empiezan con "• " */
@@ -37,11 +37,11 @@ export function rellenar(texto, datos, { editor = false, mayusculas = false } = 
   const partes = String(texto ?? '').split(/(\{[^{}\n]+\})/);
   for (const t of partes) {
     const m = /^\{([^{}\n]+)\}$/.exec(t);
-    if (!m) { html += esc(mayusculas ? t.toUpperCase() : t); continue; }
+    if (!m) { html += esc(mayusculas ? t.toUpperCase().replace(/TGYFV/g, 'TGyFV') : t); continue; }
     const k = m[1].trim(), v = datos.valores[k];
     if (v === undefined && !datos.conocidos?.has(k)) html += editor ? `<span class="ph-falta" title="No existe el campo «${esc(k)}»">${esc(t)}</span>` : RAYA;
     else if (vacio(v)) html += editor ? `<span class="ph-vacio" title="El campo «${esc(k)}» está vacío en la ficha (impreso sale «----»)">${esc(t)}</span>` : RAYA;   // vacío, 0 o #N/A: raya, como en AutoCAD
-    else html += esc(mayusculas ? v.toUpperCase() : v);
+    else html += esc(mayusculas ? v.toUpperCase().replace(/TGYFV/g, 'TGyFV') : v);   // «TGyFV» se escribe así también en mayúsculas
   }
   return html.replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>').replace(/\[(rojo|azul|gris)\]\(([\s\S]+?)\)/g, '<span class="c-$1">$2</span>').replace(/\n/g, '<br>');
 }
@@ -78,6 +78,20 @@ export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, bor
   return res;
 }
 
+/* ---------- Filas de tramos ----------
+   Una fila con {TRAMO}, {TRAMO Calibre}, {TRAMO Ducto} o {TRAMO Distancia} se repite por cada tramo de la configuración
+   del sistema (datos.tramos, de js/fuente-datos.js). Cada copia recuerda su fila (_de) para editarla con doble clic. */
+const RE_TRAMO = /{TRAMO(?: (Calibre|Ducto|Distancia))?}/g;
+export function filasTabla(b, datos) {
+  const filas = b.filas || [], tr = datos?.tramos || [];
+  return filas.flatMap((f, i) => {
+    if (!f.some(c => RE_TRAMO.test(String(c ?? '')))) { RE_TRAMO.lastIndex = 0; return [f]; }
+    RE_TRAMO.lastIndex = 0;
+    const out = tr.map(t => { const g = f.map(c => String(c ?? '').replace(RE_TRAMO, (m, k) => { const v = k ? t[k.toLowerCase()] : t.n.toUpperCase().replace(/TGYFV/g, 'TGyFV'); return v == null || v === '' ? RAYA : String(v).replace(/[{}]/g, ''); })); g._de = i; return g; });
+    return out.length ? out : [Object.assign([...f], { _de: i })];
+  });
+}
+
 /* ---------- Bloques ---------- */
 async function interior(b, ctx) {
   const { p, datos, editor } = ctx;
@@ -99,12 +113,12 @@ async function interior(b, ctx) {
       return `<div class="bq-vis"><img class="bq-img" src="${r.url}" alt="" draggable="false">${r.capa ? `<img class="bq-capa" src="${r.capa}" alt="" draggable="false">` : ''}</div>`;
     }
     case 'tabla': {
-      const filas = b.filas || [], n = Math.max(1, ...filas.map(f => f.length));
+      const filas = filasTabla(b, datos), n = Math.max(1, ...filas.map(f => f.length));
       const anchos = String(b.anchos || '').split(',').map(x => parseFloat(x)).filter(x => x > 0);
       const resto = Math.max(0, 100 - anchos.reduce((t, x) => t + x, 0)), libres = n - anchos.length;
       const col = Array.from({ length: n }, (_, i) => anchos[i] ?? (libres > 0 ? resto / libres : 0));
       // En el editor cada celda lleva su posición (data-celda) para escribir en ella con doble clic
-      const celda = (t, cab, i, j) => `<${cab ? 'th' : 'td'}${editor ? ` data-celda="${i},${j}"` : ''}>${rellenar(t, datos, { editor, mayusculas: b.mayusculas && !cab })}</${cab ? 'th' : 'td'}>`;
+      const celda = (t, cab, i0, j) => { const i = filas[i0]?._de ?? i0; return `<${cab ? 'th' : 'td'}${editor ? ` data-celda="${i},${j}"${filas[i0]?._de != null ? ' title="Fila que se repite por cada tramo: lo que escribas aquí vale para todas"' : ''}` : ''}>${rellenar(t, datos, { editor, mayusculas: b.mayusculas && !cab })}</${cab ? 'th' : 'td'}>`; };
       return `<table class="bq-tb${b.cuerpo === 'normal' ? ' normal' : ''}" style="font-size:${b.tam || 8}pt"><colgroup>${col.map(w => `<col style="width:${w}%">`).join('')}</colgroup>
         ${b.titulo ? `<thead><tr><th colspan="${n}" class="tb-tit c-${b.tituloColor || 'negro'}"${editor ? ' data-celda="t"' : ''}>${rellenar(b.titulo, datos, { editor })}</th></tr></thead>` : ''}
         <tbody>${filas.map((f, i) => `<tr>${Array.from({ length: n }, (_, j) => celda(f[j] ?? '', b.cabecera && i === 0, i, j)).join('')}</tr>`).join('')}</tbody></table>`;

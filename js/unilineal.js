@@ -15,6 +15,7 @@ import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
 import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { datosProyecto } from './fuente-datos.js';
+import { topologia, basePar, migrarTramos, TRAMOS } from './tramos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
@@ -291,6 +292,34 @@ function ajustar() {
 }
 window.addEventListener('resize', () => { if (activo() && !S.zoom) ajustar(); });
 
+/* ---------- Configuración del sistema: 4 chips (js/tramos.js) ----------
+   TFV separado cambia la base por su par con / sin TFV (o, si no tiene, lo fuerza en p.uni.topo.tfv);
+   SmartGuard y Batería son los mismos «Agregar» de abajo; Cargador EV agrega el circuito (TEV aparte, abajo).
+   Lo que ya trae la base queda marcado y no se puede quitar desde aquí. */
+function chipsTopo(p, B) {
+  const T = topologia(p);
+  const chip = (k, n, on, fija) => `<button class="chip" data-act="uni-topo" data-k="${k}" aria-pressed="${!!on}" ${fija ? 'disabled title="Lo trae el unilineal base elegido"' : ''}>${n}</button>`;
+  if (T.soloEV) return '<p class="mut">El unilineal base es solo de cargador: no lleva tramos fotovoltaicos.</p>';
+  return `<div class="chips">${chip('tfv', 'TFV separado', T.tfv)}${chip('sg', 'SmartGuard', T.sg, B.sg)}${chip('bat', 'Batería', T.bat, B.bat)}${chip('ev', 'Cargador EV', T.ev, B.evTablero)}</div>
+    <p class="mut">${T.tfv ? 'TG y TFV separados' : 'Un solo tablero (TGyFV)'}${T.sg ? ' · SmartGuard' : ''}${T.bat ? ' · batería' : ''}${T.ev ? (T.tev ? ' · cargador con su tablero (TEV)' : ' · cargador en el TG') : ''}. Define los tramos de las tablas, de la Lámina 02 y de las canalizaciones.</p>`;
+}
+function cambiarTopo(p, k) {
+  const U = uni(), T = topologia(p), B = baseUni(p);
+  if (k === 'tfv') { const par = basePar(B);
+    if (par && !!par.tfv !== T.tfv) { U.base = par.id; if (U.topo) delete U.topo.tfv; }
+    else { U.topo = { ...(U.topo || {}), tfv: !T.tfv }; if (!!B.tfv === U.topo.tfv) delete U.topo.tfv; } }
+  else { U.extras ||= {}; if (U.extras[k]) { delete U.extras[k]; if (k === 'ev') delete U.extras.tev; } else U.extras[k] = true; }
+  if (U.topo && !Object.keys(U.topo).length) delete U.topo;
+}
+/* Arreglo de paso 1: los datos de la ficha que no coinciden con el dibujo toman el valor del dibujo (solo en p.ficha) */
+function fichaConDibujo(p) {
+  const F = p.ficha, R = calcular(p), DP = datosProyecto(p, R, calcStrings(p, R)); if (!F) return 0;
+  F.entradas ||= {}; F.sobrescritos ||= {};
+  DP.diferencias.filter(d => d.celda).forEach(d => { const v = Number(String(d.dibujo).replace(',', '.'));
+    if (d.celda in F.entradas) F.entradas[d.celda] = v; else F.sobrescritos[d.celda] = { valor: v, campo: d.id, editado: new Date().toISOString(), desde: 'dibujo' }; });
+  return DP.diferencias.filter(d => d.celda).length;
+}
+
 /* ---------- Panel ---------- */
 export function panelUnilineal(p) {
   if (!S.p) S.p = p;
@@ -307,10 +336,16 @@ export function panelUnilineal(p) {
   const DP = datosProyecto(p, R, SI);
   /* De dónde sale cada dato (regla única, js/fuente-datos.js) y avisos cuando ficha y dibujo no cuadran */
   let h = `<details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp del dibujo · equipos, protecciones, empalme y tierra de la ficha · lo que escribas aquí manda.</p></details>`;
-  h += DP.diferencias.map(d => `<div class="aviso warn uni-dif">${ic('alert', 15)}<span>La ficha dice ${esc(d.ficha)} ${esc(d.u)} y el dibujo ${esc(d.dibujo)} ${esc(d.u)} (${esc(d.n)}). Se usa el dibujo.</span>${d.celda ? `<button class="btn sm" data-act="ir-ficha" data-celda="${esc(d.celda)}">Ir a la ficha</button>` : ''}</div>`).join('');
+  /* Arreglo de paso 1: un solo aviso plegable con el detalle (antes salía uno por dato) */
+  const nD = DP.diferencias.length;
+  if (nD) h += `<details class="aviso warn uni-dif"><summary>${ic('alert', 15)}<span>La ficha y el dibujo no coinciden en ${nD} ${nD === 1 ? 'dato' : 'datos'} · se usa el dibujo</span></summary><div class="uni-dif-l">${DP.diferencias.map(d => `<div class="uni-dif-i"><span>${esc(d.n)}: ficha ${esc(d.ficha)} ${esc(d.u)}, dibujo ${esc(d.dibujo)} ${esc(d.u)}</span>${d.celda ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(d.celda)}">${d.fila ? 'fila ' + d.fila : 'Ir a la ficha'}</button>` : ''}</div>`).join('')}</div>${p.ficha ? `<button class="btn sm" data-act="uni-ficha-dibujo">Actualizar la ficha con el dibujo</button><p class="mut">Cambia solo estos ${nD} valores en la ficha del proyecto (no el Excel original).</p>` : ''}</details>`;
+  /* Avisos de caída de tensión de los tramos (js/tramos.js) */
+  h += ca.avisos.map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div>`).join('');
   /* Campos por completar: los que salen «----» en el unilineal; clic lleva al dato del panel (o a la ficha) */
   const faltan = faltantesUni(p, R, SI);
+  h += (faltan.avisos || []).map(t => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(t)}</span></div>`).join('');
   if (faltan.length) h += `<details class="uni-falta"><summary>Campos por completar (${faltan.length})</summary><div class="uni-falta-l">${faltan.map(fa => `<div class="uni-falta-i"><button class="lnk" data-act="uni-foco" data-k="${esc(fa.panel || '')}" data-celda="${esc(fa.celda || '')}">${esc(fa.n)}</button>${fa.fila ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(fa.celda)}" title="Abrir la ficha en este campo">ficha fila ${fa.fila}</button>` : ''}</div>`).join('')}</div></details>`;
+  h += sec('Configuración del sistema', chipsTopo(p, B), true);
   h += sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="btn sm" data-act="uni-bases">Ver todos los unilineales base</button>
     ${(o => o ? `<div class="aviso warn">${ic('alert', 15)}<span>Esta base no calza con el inversor del proyecto (${esc(inv.modelo)}).</span></div><button class="btn sm" data-act="uni-inv" data-id="${o.id}">Cambiar el inversor a ${esc(o.modelo)}</button>` : '')(invDeBase(B, p))}`);
@@ -331,11 +366,12 @@ export function panelUnilineal(p) {
   h += sec('Empalme', `${inp('L.empalme', 'Tipo de empalme', L.empalme, 'S-9-40')}<div class="row">${inp('L.tarifa', 'Tarifa', L.tarifa, 'BT1')}${inp('L.nCliente', 'N° de cliente', L.nCliente, '')}</div>
     <div class="row">${inp('L.empPot', 'Potencia', L.empPot, '8', 'kW')}${inp('L.empV', 'Tensión', L.empV, '220', 'V')}${inp('L.empProt', 'Protección', L.empProt, '40', 'A')}</div>
     <div class="row">${inp('L.marcaEmp', 'Marca protección', L.marcaEmp, '')}${inp('L.kAEmp', 'Poder de corte', L.kAEmp, '10', 'kA')}</div>${inp('p.distrib', 'Distribuidora (bajo el medidor)', p.distrib, 'ENEL, CGE…')}`, false);
-  h += sec('Tierra de servicio y protección', `${inp('L.tierraTipo', 'Tipo', L.tierraTipo, 'Barra Cooper')}${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6 mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
+  h += sec('Tierra de servicio y protección', `${inp('L.tierraTipo', 'Tipo', L.tierraTipo, 'Barra Cooper')}${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
     ${inp('L.tierraMet', 'Método de medición', L.tierraMet, 'Método de pinza ETCR 2000A+')}
     <div class="sub">Tierra de los strings (T.P.)</div><div class="row">${inp('L.tierraStrCond', 'Conductor', L.tierraStrCond, 'Evaflex 1x6 mm²')}${inp('L.tierraRstr', 'Resistencia', L.tierraRstr, '', 'Ω')}</div>`, false);
-  h += sec('Conductores en CA', `${inp('L.largo_inv-tg', 'Largo Inversor – TGFV', L['largo_inv-tg'], `${fmt(ca.tramos[0].auto, 0)} según el dibujo`, 'm')}${inp('L.largo_tg-emp', 'Largo TG – Empalme', L['largo_tg-emp'], `${fmt(ca.tramos[1].auto, 0)} según el dibujo`, 'm')}
-    <dl class="dl"><dt>Caída total</dt><dd>${fmt(ca.totalP, 2)} %</dd></dl>`, false);
+  h += sec('Tramos', `${ca.tramos.map(t => inp('L.largo_' + t.id, 'Largo ' + t.nombre, L['largo_' + t.id], `${fmt(t.auto, 0)} según el dibujo`, 'm')).join('')}
+    <dl class="dl"><dt>Caída inversor → empalme</dt><dd>${fmt(ca.totalP, 2)} %</dd>${ca.T.ev ? `<dt>Caída hasta el cargador</dt><dd>${fmt(ca.ramaP, 2)} %</dd>` : ''}</dl>
+    <p class="mut">Vacío = el largo de las canalizaciones dibujadas con ese tramo; sin ruta, el de la ficha.</p>`, false);
   h += sec('Strings', SI.lista.length ? `<div class="uni-str">${SI.lista.map(x => `<div class="uni-str-f"><b>${esc(x.nombre)}</b><span>${x.n} mód.</span>
       <label class="f mini"><span>MPPT</span><select class="in" data-uni="s.${x.st.id}.mppt">${Array.from({ length: inv.mppt }, (_, i) => `<option ${x.st.mppt === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       <label class="f mini"><span>Largo</span><span class="fi"><input class="in" data-uni="s.${x.st.id}.largo" value="${x.st.largo ?? ''}" placeholder="${fmt(x.largoAuto, 0)}" inputmode="decimal"><em>m</em></span></label>
@@ -344,7 +380,7 @@ export function panelUnilineal(p) {
     <div class="sub">Agregar</div>
     ${chk('x.bat', 'Batería', U.extras.bat)}${U.extras.bat || B.bat ? `<div class="row">${inp('x.batModelo', 'Modelo', U.extras.batModelo, 'LUNA2000')}${inp('x.batCap', 'Energía total', U.extras.batCap, '10 kWh')}</div><div class="row">${inp('x.batPmax', 'Potencia máx.', U.extras.batPmax, '5 kW')}${inp('x.batV', 'Tensión de operación', U.extras.batV, '350–560 V')}</div>` : ''}
     ${chk('x.sg', 'SmartGuard (respaldo)', U.extras.sg)}${U.extras.sg || B.sg ? inp('x.sgModelo', 'Modelo del SmartGuard', U.extras.sgModelo, '') : ''}
-    ${chk('x.ev', 'Circuito del cargador EV', U.extras.ev)}${U.extras.ev ? `<div class="row">${inp('x.evProt', 'Protección', U.extras.evProt, '2x32 A Curva C')}${inp('x.evDif', 'Diferencial', U.extras.evDif, '2x40 A 30 mA Tipo A-SI')}</div><div class="row">${inp('x.evMarca', 'Marca del cargador', U.extras.evMarca, '')}${inp('x.evKw', 'Potencia', U.extras.evKw, '7,4', 'kW')}</div>` : ''}`);
+    ${chk('x.ev', 'Circuito del cargador EV', U.extras.ev)}${U.extras.ev ? chk('x.tev', 'Con tablero de electromovilidad propio (TEV)', U.extras.tev) : ''}${U.extras.ev ? `<div class="row">${inp('x.evProt', 'Protección', U.extras.evProt, '2x32 A Curva C')}${inp('x.evDif', 'Diferencial', U.extras.evDif, '2x40 A 30 mA Tipo A-SI')}</div><div class="row">${inp('x.evMarca', 'Marca del cargador', U.extras.evMarca, '')}${inp('x.evKw', 'Potencia', U.extras.evKw, '7,4', 'kW')}</div>` : ''}`);
   h += sec(`Textos cambiados a mano${mods.length ? ` (${mods.length})` : ''}`, mods.length ? `<div class="uni-mods">${mods.map(([k, v]) => `<div class="row uni-mod"><span title="${esc(k)}">${esc(v.trim() ? v : '(oculto)')}</span><button class="btn sm" data-act="uni-reset" data-k="${esc(k)}" title="Volver al texto calculado">↺</button></div>`).join('')}</div>
     <button class="btn sm" data-act="uni-reset-all">Volver todos al texto calculado</button>` : '<p class="mut">Ninguno. Haz clic en un texto del diagrama para escribirlo (los cambiados se ven en azul aquí, no en el PDF). Déjalo vacío para volver al calculado; escribe un espacio para ocultarlo.</p>', mods.length > 0);
   return h;
@@ -397,11 +433,13 @@ export function accionUnilineal(a, b) {
     else if (b.dataset.celda) return false;   // lo resuelve el editor: abre la ficha en ese campo
   }
   if (a === 'uni-reset') { delete uni().textos?.[b.dataset.k]; listo(); }
+  if (a === 'uni-topo') { cambiarTopo(S.p, b.dataset.k); listo(); }
+  if (a === 'uni-ficha-dibujo') { const n = fichaConDibujo(S.p); listo(); toast(n ? `Ficha actualizada con el dibujo (${n} ${n === 1 ? 'dato' : 'datos'})` : 'No había datos para actualizar'); }
   if (a === 'uni-reset-all') { if (confirm('¿Volver todos los textos del unilineal al texto calculado?')) { uni().textos = {}; listo(); } }
   return true;
 }
 const TRAZO = new Set(['l', 'r', 'c', 'p']);   // partes con trazo (color, grosor y, las cerradas, relleno)
-function listo(panel = true) { cambio(); dibujarSVG(); if (panel) S.cb.panel && S.cb.panel(); }
+function listo(panel = true) { if (S.p) migrarTramos(S.p); cambio(); dibujarSVG(); if (panel) S.cb.panel && S.cb.panel(); }
 
 document.addEventListener('change', ev => {
   const t = ev.target; if (!activo() || !t.matches?.('#props [data-uni]')) return;
@@ -414,7 +452,7 @@ document.addEventListener('change', ev => {
   else if (pre === 'u' && campo === 'base') { if (v) U.base = v; else delete U.base; }
   else if (pre === 'u' && campo === 'laminas') { if (v) U.laminas = v; else delete U.laminas; S.zoom = null; }
   else if (pre === 'u') { if (v) delete U[campo]; else U[campo] = false; }
-  else if (pre === 'x') { U.extras ||= {}; if (typeof v === 'boolean') { if (v) U.extras[campo] = true; else delete U.extras[campo]; } else if (String(v).trim()) U.extras[campo] = String(v).trim(); else delete U.extras[campo]; }
+  else if (pre === 'x') { U.extras ||= {}; if (typeof v === 'boolean') { if (v) U.extras[campo] = true; else { delete U.extras[campo]; if (campo === 'ev') delete U.extras.tev; } } else if (String(v).trim()) U.extras[campo] = String(v).trim(); else delete U.extras[campo]; }
   else if (pre === 's') {
     const [id, c] = [resto[0], resto[1]], st = p.strings.find(x => x.id === id); if (!st) return;
     if (c === 'mppt') { st.mppt = +v; st.num = p.strings.filter(x => x !== st && x.mppt === +v).length + 1; }

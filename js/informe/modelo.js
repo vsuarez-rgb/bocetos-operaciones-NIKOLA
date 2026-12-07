@@ -53,11 +53,27 @@ const encabezadoPropuesta = () => [
 ];
 const titulo = (y, t) => T(15, y, 180, 6, t, { tam: 11, negrita: true });
 const parrafo = (y, h, t) => T(18, y, 177, h, t, { tam: 10.5, justificar: true });
+/* Filas de tramos: una fila con {TRAMO …} se repite por cada tramo de la configuración del sistema (js/tramos.js):
+   {TRAMO} nombre · {TRAMO Calibre} sección de fase [mm²] · {TRAMO Ducto} diámetro del ducto A [mm] · {TRAMO Distancia} largo [m] */
+const FILA_CANAL = ['{TRAMO}', '{TRAMO Calibre} [mm²]', '{TRAMO Ducto} [mm]'], FILA_DIST = ['{TRAMO}', '{TRAMO Distancia} metros'];
 const canalizacion = (x, y, w, h, tam = 7.5) => ({ tipo: 'tabla', x, y, w, h, titulo: 'RESUMEN CANALIZACIÓN', cabecera: true, tam, anchos: '36,32', filas: [
-  ['TRAMO', 'CALIBRE CONDUCTOR', 'DIÁMETRO CANALIZACIÓN'],
-  ['PANELES – INVERSOR', '{Conductor UG - Inversor Calibre} [mm²]', '{Ducto UG - Inversor Diámetro A (exterior)} [mm]'],
-  ['INVERSOR – TGFV', '{Conductor a TFV Calibre fase} [mm²]', '{Ducto Inversor - TFV Diámetro A (exterior)} [mm]'],
-  ['TGFV – EMPALME', '{Conductor a EMPALME Calibre fase} [mm²]', '{Ducto TG - Empalme Diámetro A (exterior)} [mm]']] });
+  ['TRAMO', 'CALIBRE CONDUCTOR', 'DIÁMETRO CANALIZACIÓN'], FILA_CANAL] });
+/* Las 3 filas fijas de antes (proyectos y plantillas guardados): si siguen tal cual, pasan a la fila de tramos */
+const VIEJAS = {
+  'RESUMEN CANALIZACIÓN': [['PANELES – INVERSOR', '{Conductor UG - Inversor Calibre} [mm²]', '{Ducto UG - Inversor Diámetro A (exterior)} [mm]'],
+    ['INVERSOR – TGFV', '{Conductor a TFV Calibre fase} [mm²]', '{Ducto Inversor - TFV Diámetro A (exterior)} [mm]'],
+    ['TGFV – EMPALME', '{Conductor a EMPALME Calibre fase} [mm²]', '{Ducto TG - Empalme Diámetro A (exterior)} [mm]']],
+  'DISTANCIAS': [['Planta FV – Inversor', '{Conductor UG - Inversor A Distancia} metros'], ['Inversor – TGFV', '{Conductor Inversor - TFV Distancia} metros'], ['TGFV – Empalme', '{Conductor TG - Empalme Distancia} metros']]
+};
+export function migrarTablasTramos(paginas) {
+  let n = 0;
+  for (const pg of paginas || []) for (const b of pg.bloques || []) {
+    const v = b.tipo === 'tabla' && VIEJAS[b.titulo]; if (!v || !b.filas) continue;
+    const i = b.filas.findIndex(f => JSON.stringify(f) === JSON.stringify(v[0]));
+    if (i >= 0 && JSON.stringify(b.filas.slice(i, i + 3)) === JSON.stringify(v)) { b.filas.splice(i, 3, [...(b.titulo === 'DISTANCIAS' ? FILA_DIST : FILA_CANAL)]); n++; }
+  }
+  return n;
+}
 const paramPanel = (x, y, w, h) => ({ tipo: 'tabla', x, y, w, h, titulo: 'PARÁMETROS PANEL FOTOVOLTAICO', tam: 5.5, anchos: '28', filas: [
   ['Pmáx.', '{MÓDULO Pmáx} [Wp]'], ['Imp', '{MÓDULO Imp} [A]'], ['Vmp', '{MÓDULO Vmp} [V]'], ['Isc', '{MÓDULO Isc} [A]'], ['Voc', '{MÓDULO Voc} [V]'], ['MARCA', '{MÓDULO Marca}'], ['MODELO', '{MÓDULO Modelo}']], mayusculas: true });
 const paramInversor = (x, y, w, h) => ({ tipo: 'tabla', x, y, w, h, titulo: 'PARÁMETROS INVERSOR', tam: 5.5, anchos: '50', filas: [
@@ -105,8 +121,7 @@ export const PLANTILLAS_INCLUIDAS = [
     { tipo: 'tabla', x: 70, y: 12, w: 160, h: 92, titulo: 'RESUMEN OBRA', tam: 10.5, anchos: '25', mayusculas: true, filas: [
       ['Nombre proyecto', '{PROYECTO Nombre}'], ['Dirección', '{DIRECCIÓN Calle} {DIRECCIÓN Número}, {COMUNA}'], ['Propietario', '{PROPIETARIA/O Nombre}'],
       ['Paneles', '{Módulos totales} x {MÓDULO Marca} {MÓDULO Modelo}'], ['Inversor', '{INVERSOR A Marca} {INVERSOR A Modelo}'], ['Ppeak', '{POTENCIA Peak}']] },
-    { tipo: 'tabla', x: 14, y: 112, w: 136, h: 52, titulo: 'DISTANCIAS', tam: 10, anchos: '45', mayusculas: true, filas: [
-      ['Planta FV – Inversor', '{Conductor UG - Inversor A Distancia} metros'], ['Inversor – TGFV', '{Conductor Inversor - TFV Distancia} metros'], ['TGFV – Empalme', '{Conductor TG - Empalme Distancia} metros']] },
+    { tipo: 'tabla', x: 14, y: 112, w: 136, h: 52, titulo: 'DISTANCIAS', tam: 10, anchos: '45', mayusculas: true, filas: [FILA_DIST] },
     canalizacion(155, 112, 128, 52, 8.5),
     fusionSolar(14, 176, 269, 22)
   ]),

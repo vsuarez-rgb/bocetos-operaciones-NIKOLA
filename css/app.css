@@ -690,6 +690,12 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .uni-fuente p { margin: 3px 0 0; }
 .uni-dif { flex-wrap: wrap; margin: 0 0 6px; }
 .uni-dif span { flex: 1 1 160px; }
+details.uni-dif { display: block; }
+details.uni-dif summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-weight: 600; }
+.uni-dif-l { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.uni-dif-i { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
+.uni-dif .lnk { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; white-space: nowrap; }
+.chip:disabled { opacity: .75; cursor: default; }
 /* Campos por completar (los que salen «----» en el unilineal) */
 .uni-falta { font-size: 11px; margin: 0 0 6px; padding: 5px 8px; border-radius: 8px; background: rgba(250,183,4,.10); color: var(--warn, #F5CC5A); }
 .uni-falta summary { cursor: pointer; font-weight: 600; }
@@ -717,3 +723,5 @@ svg text[data-falta] { paint-order: stroke; stroke: #FFE08A; stroke-width: .9px;
 .inf-let-m.bl { color: #fff; } .inf-let-m.ng { color: #111; }
 .inf-let-pags { display: grid; gap: 2px; max-height: 160px; overflow: auto; padding: 4px; border: 1px solid var(--ed-line); border-radius: 6px; }
 .inf-let-pop .mut { margin: 0; font-size: 10.5px; }
+/* Caída de tensión sobre el máximo: la celda en rojo solo en pantalla (CSS_PAGINA no trae esto) */
+svg text[data-excede] { fill: #E00000; font-weight: 700; }

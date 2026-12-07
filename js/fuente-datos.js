@@ -19,6 +19,7 @@
 import { cargarDatosFicha } from './ficha/datos.js';
 import { calcularFicha } from './ficha/motor.js';
 import { calcular, calcStrings, calcCA } from './geom.js';
+import { distanciaFicha, TRAMOS } from './tramos.js';
 
 let DF = null;                     // datos de la ficha ya cargados (diccionario, plantilla, personas)
 const alCargar = new Set();
@@ -75,8 +76,8 @@ export function campoFicha(id) { const c = id && DF?.dic.campos.find(x => x.tipo
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? Number(v.replace(',', '.')) : NaN;
 const f2 = v => String(Math.round(v * 100) / 100).replace('.', ',');
 
-/* Tramos del dibujo ↔ filas de la ficha (Distancia). En TGyFV el tramo «Inversor - TFV» de la ficha es el del inversor al TGyFV. */
-export const TRAMOS_FICHA = { 'inv-tg': 'Conductor Inversor - TFV Distancia', 'tg-emp': 'Conductor TG - Empalme Distancia' };
+/* Tramos del dibujo ↔ filas de la ficha (Distancia): ver distanciaFicha en js/tramos.js. En TGyFV el tramo «Inversor - TFV»
+   de la ficha es el del inversor al TGyFV; con SmartGuard, «TG - Empalme» es el del SmartGuard al empalme. */
 
 /* Datos del proyecto con la prioridad de arriba.
      f(id)       · valor de la ficha ya limpio (null si está vacío); fila(id) · su fila en la ficha
@@ -101,7 +102,7 @@ export function datosProyecto(p, R = calcular(p), SI = calcStrings(p, R)) {
       dif('mod:' + x.nombre, `módulos del string ${x.nombre}`, num(f('MÓDULOS string ' + x.nombre)), x.n, 'módulos', 'MÓDULOS string ' + x.nombre, 0);
       if (x.largo > 0) dif('largo:' + x.nombre, `largo del string ${x.nombre}`, num(f('LARGO string ' + x.nombre)), x.largo, 'm', 'LARGO string ' + x.nombre, 0);
     });
-    calcCA(p).tramos.forEach(t => { const id = TRAMOS_FICHA[t.id]; if (id && t.largo > 0) dif('tramo:' + t.id, `distancia ${t.nombre}`, num(f(id)), Math.round(t.largo), 'm', id, 0); });
+    calcCA(p).tramos.forEach(t => { const id = distanciaFicha(t.id); if (id && t.largo > 0) dif('tramo:' + t.id, `distancia ${t.nombre}`, num(f(id)), Math.round(t.largo), 'm', id, 0); });
   }
   return {
     hayFicha: !!F, hayDibujo, f, fila, celda, dib, diferencias,
@@ -111,6 +112,23 @@ export function datosProyecto(p, R = calcular(p), SI = calcStrings(p, R)) {
     nMod: hayDibujo || isNaN(fFicha.nMod) ? dib.nMod : fFicha.nMod,
     nStr: hayDibujo ? dib.nStr : (fFicha.nStr || dib.nStr)
   };
+}
+
+/* Tramos para las filas {TRAMO …} de las tablas del informe (RESUMEN CANALIZACIÓN, DISTANCIAS): primero Paneles – Inversor
+   (el string más largo), luego los de la configuración del sistema. Cada uno: { id, n, calibre, ducto, distancia } (null = «----»).
+   Calibre: el de la ficha (ya en mm² si es AWG) o el de defecto del tramo; ducto: diámetro A de la ficha o 32 (EMT, como en los planos). */
+export function tramosInforme(p, R = calcular(p), SI = calcStrings(p, R)) {
+  const F = valoresFicha(p), v = k => { const x = F?.valores[k]; return vacio(x) ? null : String(x); };
+  const ca = calcCA(p), d2 = x => x == null ? null : String(Math.round(x * 100) / 100).replace('.', ',');
+  const largoStr = Math.max(0, ...SI.lista.map(x => x.largo || 0));
+  const out = [{ id: 'str', n: 'Paneles – Inversor', calibre: v('Conductor UG - Inversor Calibre') ?? (SI.lista.length ? String(Math.max(...SI.lista.map(x => x.seccion || 6))).replace('.', ',') : '6'), ducto: v('Ducto UG - Inversor Diámetro A (exterior)') ?? '32',
+    distancia: largoStr > 0 ? String(Math.round(largoStr)) : v('Conductor UG - Inversor A Distancia') }];
+  for (const t of ca.tramos) {
+    const D = TRAMOS[t.id], fr = D.ficha || D.cond, dist = distanciaFicha(t.id);
+    out.push({ id: t.id, n: t.nombre, calibre: (D.dwg && v(`${D.dwg} Calibre fase`)) || d2(D.S), ducto: (fr && v(`Ducto ${fr} Diámetro A (exterior)`)) ?? '32',
+      distancia: t.largo > 0 ? String(Math.round(t.largo)) : dist ? v(dist) : null });
+  }
+  return out;
 }
 
 /* Valores de los {Campos} del informe con la misma regla: lo que se cuenta en el dibujo pisa a la ficha */
@@ -124,7 +142,7 @@ export function valoresInforme(p, R = calcular(p), SI = calcStrings(p, R)) {
       poner('MÓDULOS string ' + x.nombre, String(x.n)); poner('POTENCIA string ' + x.nombre, f2(x.pw / 1000));
       if (x.largo > 0) poner('LARGO string ' + x.nombre, String(Math.round(x.largo)));
     });
-    calcCA(p).tramos.forEach(t => { const id = TRAMOS_FICHA[t.id]; if (id && t.largo > 0) poner(id, String(Math.round(t.largo))); });
+    calcCA(p).tramos.forEach(t => { const id = distanciaFicha(t.id); if (id && t.largo > 0) poner(id, String(Math.round(t.largo))); });
   }
   return out;
 }

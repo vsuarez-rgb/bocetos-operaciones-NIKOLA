@@ -18,6 +18,7 @@ import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
+import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
 
 export const PASOS = [
   ['ficha', 'Ficha', 'folder'], ['escala', 'Escala', 'ruler'], ['techos', 'Techos', 'roof'], ['elementos', 'Elementos', 'block'], ['paneles', 'Paneles', 'grid'],
@@ -42,6 +43,7 @@ let alSalir = null;
 
 export function abrirEditor(p, volver) {
   alSalir = volver;
+  migrarTramos(p);   // proyectos de antes: 'inv-tg' / 'tg-emp' pasan al tramo de su configuración (js/tramos.js)
   const hojaId = p._hoja && (p.hojas || []).some(h => h.id === p._hoja) ? p._hoja : null;
   E = { proyecto: p, hojaId, p: vistaHoja(p, hojaId), step: (p._paso === 'lamina' ? 'informe' : p._paso) || (p.ref ? (p.roofs.some(r => r.closed) ? 'paneles' : 'techos') : 'escala'), tool: null, sel: null, V: null, temp: null, D: null,
     orto: false, refent: true, rejilla: false, capas: new Set(CAPAS.map(c => c.id)), bloqueadas: new Set(), hist: [], fut: [], cmdLog: [],
@@ -430,6 +432,15 @@ const techoAct = () => { const s = E.sel; const id = s && (s.t === 'roof' ? s.id
 const techoEn = q => [...E.p.roofs].reverse().find(r => r.closed && pointInPoly(q, r.poly));
 const panelEn = q => E.R.panels.find(pn => pointInPoly(q, pn.q));
 const zonaEn = q => [...E.p.zonas].reverse().find(z => pointInPoly(q, zonaPoly(z)));
+/* Tramo de una ruta según los equipos que tocan sus dos extremos (inversor y TFV → «Inversor – TFV»); '' si no se deduce.
+   En CC solo se deduce el de la batería (los strings se eligen a mano). */
+function tramoDeRuta(p, pts, dc) {
+  if (!pts || pts.length < 2) return '';
+  const T = topologia(E.proyecto), t = E.V ? tol() : 0;
+  const rol = q => { const e = [...(p.equipos || [])].reverse().find(e => { const Q = tamEquipoPx(p, e), m = Math.max(Q.w, Q.h) * .2 + t; return Math.abs(q[0] - e.x) <= Q.w / 2 + m && Math.abs(q[1] - e.y) <= Q.h / 2 + m; }); return e ? rolEquipo(e.k, T) : null; };
+  const id = tramoEntre(rol(pts[0]), rol(pts[pts.length - 1]), T);
+  return dc ? (id === 'bat-inv' ? id : '') : (id === 'bat-inv' ? '' : id);
+}
 function equipoEn(q) { return [...E.p.equipos].reverse().find(e => { const Q = tamEquipoPx(E.p, e); const w = Math.max(Q.w, 14 / E.V.k), h = Math.max(Q.h, 14 / E.V.k); return Math.abs(q[0] - e.x) <= w / 2 + tol() && Math.abs(q[1] - e.y) <= h / 2 + tol(); }); }
 const rutaEn = q => [...E.p.rutas].reverse().find(r => r.pts.some((v, i) => i && distSeg(q, r.pts[i - 1], v) < tol()));
 const cotaEn = q => E.p.cotas.find(c => distSeg(q, c.a, c.b) < tol());
@@ -804,7 +815,7 @@ function terminar() {
   if (E.tool === 'figpan' && t) { if (t.pts.length >= 3) cerrarFigura(); else { E.temp = null; dibujarTodo(); } return; }
   if (E.tool === 'roof' && t) { if (t.pts.length >= 3) cerrarTecho(); else { E.temp = null; dibujarTodo(); } return; }
   if (E.tool === 'ruta' && t) {
-    if (t.pts.length >= 2) { antes(); const st = E.p.strings[0]; const r = { id: uid('r'), k: E.rutaK, pts: t.pts, ...(CANAL[E.rutaK].libre ? { color: E.lineaColor, ...(E.lineaDash ? { dash: true } : {}), etq: { oculta: true } } : {}), ...(E.rutaK === 'perfil' ? { etq: { oculta: true } } : {}), tramo: CANAL[E.rutaK]?.dc ? (E.strAct || (st && st.id) || '') : ['tie', 'riel', 'otra', 'perfil'].includes(E.rutaK) ? '' : 'inv-tg' }; E.p.rutas.push(r); E.sel = { t: 'ruta', id: r.id }; log(`CANALIZACIÓN ${CANAL[r.k].corto}  ${fmt(largoM(E.p, r.pts), 1)} m`); E.temp = null; despues(); }
+    if (t.pts.length >= 2) { antes(); const st = E.p.strings[0]; const r = { id: uid('r'), k: E.rutaK, pts: t.pts, ...(CANAL[E.rutaK].libre ? { color: E.lineaColor, ...(E.lineaDash ? { dash: true } : {}), etq: { oculta: true } } : {}), ...(E.rutaK === 'perfil' ? { etq: { oculta: true } } : {}), tramo: ['tie', 'riel', 'otra', 'perfil'].includes(E.rutaK) ? '' : tramoDeRuta(E.p, t.pts, CANAL[E.rutaK]?.dc) || (CANAL[E.rutaK]?.dc ? (E.strAct || (st && st.id) || '') : '') }; E.p.rutas.push(r); E.sel = { t: 'ruta', id: r.id }; log(`CANALIZACIÓN ${CANAL[r.k].corto}  ${fmt(largoM(E.p, r.pts), 1)} m`); E.temp = null; despues(); }
     else { E.temp = null; dibujarTodo(); }
     prompt('Comando:'); return;
   }
@@ -1210,7 +1221,7 @@ function panel() {
       <label class="chk"><input type="checkbox" data-campo="hoja.verMedidas" ${p.verMedidas ? 'checked' : ''}> Mostrar las medidas de los equipos con medida real (mm)</label>
       ${s ? '' : `${rango('hoja.tamSimb', Math.round((p.tamSimb || 1) * 100), 20, 400, 'Tamaño de los equipos y textos', ' %')}<p class="mut">Esta hoja no tiene escala: los equipos salen con un tamaño aproximado.</p>`}`);
     const canales = p.rutas.filter(r => !['riel', 'otra', 'perfil'].includes(r.k));
-    h += caja('Canalización', canales.length ? `<div class="lista">${canales.map(r => { const C = CANAL[r.k] || CANAL.ca, tr = CANAL[r.k]?.dc ? (p.strings.findIndex(st => st.id === r.tramo) + 1 ? `String ${p.strings.findIndex(st => st.id === r.tramo) + 1}` : '') : { 'inv-tg': 'Inversor – TGFV', 'tg-emp': 'TG – Empalme' }[r.tramo] || '';
+    h += caja('Canalización', canales.length ? `<div class="lista">${canales.map(r => { const C = CANAL[r.k] || CANAL.ca, tr = CANAL[r.k]?.dc ? (p.strings.findIndex(st => st.id === r.tramo) + 1 ? `String ${p.strings.findIndex(st => st.id === r.tramo) + 1}` : '') : nombreTramo(r.tramo);
         return `<button class="li" data-act="sel-ruta" data-id="${r.id}" aria-pressed="${E.sel && E.sel.id === r.id}"><i class="ln" style="border-top:3px ${C.dash.length ? 'dashed' : 'solid'} ${C.c}"></i><b>${C.corto}${tr ? ' · ' + esc(tr) : ''}</b><em>${s ? fmt(largoM(p, r.pts), 1) + ' m' : '—'}</em></button>`; }).join('')}</div>
       <p class="mut">El largo de cada tramo pasa a los cuadros de la lámina.</p>` : '<p class="mut">Elige un tipo en «Trazar» (barra de arriba) y haz clic en cada punto del recorrido. Enter o doble clic termina.</p>');
   }
@@ -1249,16 +1260,17 @@ function propsSel(s, { num, rango, seg }) {
         <label class="chk"><input type="checkbox" data-campo="eq.verMed" ${e.verMed === true || (e.verMed !== false && p.verMedidas) ? 'checked' : ''}> Mostrar sus medidas en el dibujo</label>
         ${escala(p) ? '' : rango('eq.f', Math.round((e.f || 1) * 100), 10, 500, 'Tamaño en el dibujo (sin escala)', ' %')}`; })()}
       ${e.k === 'bat' ? `<div class="f"><span>Módulos de batería</span><span class="row">${stepper('eq.mods', e.mods || 3)} módulos (de frente se apilan)</span></div>` : ''}
-      ${['tg', 'tfv'].includes(e.k) ? `<div class="f"><span>Ubicación del tablero</span>${seg('eq.ubic', e.ubic || 'armario', [['armario', 'En armario'], ['intemperie', 'A la intemperie']])}</div>` : ''}
+      ${['tg', 'tfv', 'tev'].includes(e.k) ? `<div class="f"><span>Ubicación del tablero</span>${seg('eq.ubic', e.ubic || 'armario', [['armario', 'En armario'], ['intemperie', 'A la intemperie']])}</div>` : ''}
       <div class="f"><span>Relleno</span>${seg('eq.relleno', e.relleno || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>
       ${!['inv', 'marca', 'bpc'].includes(e.k) ? `<button class="btn sm" data-act="eq-guardar" title="Guardarlo en Mis equipos con su medida real, para usarlo en otros proyectos">${ic('save', 14)} Guardar como equipo…</button>` : ''}
       <label class="f"><span>Rótulo</span><input class="in" data-campo="eq.rotulo" value="${esc(e.rotulo || '')}" placeholder="${esc(EQUIPOS[e.k].n)}"></label>${rango('eq.ang', Math.round(e.ang || 0), -180, 180, 'Giro')}${del}`; }
   if (s.t === 'ruta') { const r = p.rutas.find(x => x.id === s.id); if (!r) return '';
-    const tramos = CANAL[r.k]?.dc ? p.strings.map((st, i) => [st.id, `String ${i + 1} (${nombreString(st)})`]) : ['tie', 'riel', 'otra', 'perfil'].includes(r.k) ? [] : [['inv-tg', 'Inversor – TGFV'], ['tg-emp', 'TG – Empalme']];
+    const TP = topologia(E.proyecto), sug = tramoDeRuta(p, r.pts, CANAL[r.k]?.dc);
+    const tramos = CANAL[r.k]?.dc ? [...p.strings.map((st, i) => [st.id, `String ${i + 1} (${nombreString(st)})`]), ...(TP.bat ? [['bat-inv', nombreTramo('bat-inv')]] : [])] : ['tie', 'riel', 'otra', 'perfil'].includes(r.k) ? [] : tramosDe(TP).filter(id => id !== 'bat-inv').map(id => [id, nombreTramo(id)]);
     const colR = CANAL[r.k]?.libre ? (r.color || '#FFFFFF') : CANAL[r.k]?.c;
     return `<label class="f"><span>Capa de la línea</span><span class="capa-l"><i style="background:${colR}"></i><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></span></label>
       <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (ver «Colores ▾» en la barra de arriba).</p>
-      ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+      ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sug && sug !== r.tramo ? `<button class="btn sm" data-act="set" data-campo="ruta.tramo" data-v="${sug}">Usar «${esc(nombreTramo(sug))}» (según los equipos que toca)</button>` : ''}${!r.tramo && !CANAL[r.k]?.dc ? '<p class="mut">Sin tramo, su largo no pasa a las tablas. Se asigna solo si sus extremos tocan dos equipos.</p>' : ''}` : ''}
       ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${coloresLibres().map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}"></button>`).join('')}</div></div>
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}

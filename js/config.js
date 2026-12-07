@@ -9,7 +9,10 @@
    ========================================================================== */
 import { $, esc, fmt, ic, toast, parseNum } from './util.js';
 import { EQUIPOS, CANAL, INVERSORES, PANELES, OTROS_EMAT, EQUIPOS_USUARIO, cargarEquiposUsuario, guardarEquiposUsuario, guardarCorreccion, datoOriginal } from './catalogo.js';
+import { TRAMOS } from './tramos.js';
 import { cargarNormas, guardarNormas, restaurarNormas, TIPOS_NORMA, AMBITOS, ORIGENES, textoFuente, esBase } from './normas.js';
+/* Tramos que puede revisar una norma de largo máximo: 'inv-tg' y 'tg-emp' valen para cualquier configuración */
+const TRAMOS_NORMA = [['inv-tg', 'Inversor – tablero (TFV o TGyFV)'], ['tg-emp', 'Tablero – Empalme (o SmartGuard – Empalme)'], ...['tfv-tg', 'tg-sg', 'bat-inv', 'tg-tev', 'tev-ev', 'tg-ev'].map(k => [k, TRAMOS[k].n])];
 
 const C = { tab: 'normas', normas: null, filtro: { ambito: 'todos', clase: 'todas' }, volver: null };
 const TIPOS_EQ = () => Object.entries(EQUIPOS).filter(([k, Q]) => !Q.soloRef && k !== 'inv');
@@ -66,7 +69,7 @@ function tarjeta(n) {
       ${tipo !== 'checklist' ? `<div class="row wrap">${usaMin ? num('min', tipo === 'libre' ? 'A los lados' : 'Mínimo', 'm') : ''}${usaMax ? num('max', 'Máximo', 'm') : ''}
         ${tipo === 'alturaInf' ? `<label class="f mini"><span>Solo tableros</span><select class="in" data-nn="ubic"><option value="">Cualquiera</option><option value="armario" ${n.ubic === 'armario' ? 'selected' : ''}>En armario</option><option value="intemperie" ${n.ubic === 'intemperie' ? 'selected' : ''}>A la intemperie</option></select></label>` : ''}
         ${tipo === 'libre' ? `<label class="chk"><input type="checkbox" data-nn="fabricante" ${n.fabricante ? 'checked' : ''}> Usar también el espacio del fabricante</label>` : ''}
-        ${tipo === 'largoMax' ? `<label class="f mini"><span>Tramo</span><select class="in" data-nn="tramo"><option value="">Todos</option><option value="inv-tg" ${n.tramo === 'inv-tg' ? 'selected' : ''}>Inversor – TGFV</option><option value="tg-emp" ${n.tramo === 'tg-emp' ? 'selected' : ''}>TG – Empalme</option></select></label>` : ''}</div>
+        ${tipo === 'largoMax' ? `<label class="f mini"><span>Tramo</span><select class="in" data-nn="tramo"><option value="">Todos</option>${TRAMOS_NORMA.map(([k, l]) => `<option value="${k}" ${n.tramo === k || (k === 'inv-tg' && ['inv-tfv', 'inv-tgyfv'].includes(n.tramo)) || (k === 'tg-emp' && n.tramo === 'sg-emp') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}</div>
       <div class="cfg-chips">${['canalMin', 'largoMax'].includes(tipo) ? cans.map(([k, X]) => `<label><input type="checkbox" data-lista="canal" value="${k}" ${(n.canal || []).includes(k) ? 'checked' : ''}> ${esc(X.corto)}</label>`).join('') : eqs.map(([k, Q]) => `<label><input type="checkbox" data-lista="equipos" value="${k}" ${(n.equipos || []).includes(k) ? 'checked' : ''}> ${esc(Q.n)}</label>`).join('')}</div>` : ''}
       <div class="row wrap"><label class="f"><span>Documento</span><input class="in" data-fu="doc" value="${esc(n.fuente?.doc || '')}" placeholder="RGR N°02/2024"></label><label class="f mini"><span>Punto</span><input class="in" data-fu="punto" value="${esc(n.fuente?.punto || '')}"></label><label class="f mini"><span>Página</span><input class="in" data-fu="pag" value="${esc(n.fuente?.pag || '')}"></label></div>
       <label class="f"><span>Nota</span><input class="in" data-nn="nota" value="${esc(n.nota || '')}"></label>

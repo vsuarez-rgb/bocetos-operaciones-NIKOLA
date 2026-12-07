@@ -327,16 +327,5 @@ export function calcStrings(p, R = calcular(p)) {
   return { lista, sinString, pw, inv, ratio: pw / (inv.kw * 1000 * (p.cantInv || 1)) };
 }
 
-/* Tramos del alimentador en CA (para el cuadro de caída de tensión). */
-export function calcCA(p) {
-  const inv = inversorDe(p), I = inv.kw * 1000 * (p.cantInv || 1) / inv.vac, L = p.lamina || {};
-  const tramo = (id, nombre) => {
-    const auto = largoTramo(p, r => (r.k === 'ca' || r.k === 'sub') && r.tramo === id);
-    const largo = L['largo_' + id] != null ? L['largo_' + id] : Math.round(auto);
-    const ducto = [...new Set(p.rutas.filter(r => (r.k === 'ca' || r.k === 'sub') && r.tramo === id).map(r => CANAL[r.k].ducto))].join(' / ') || CANAL.ca.ducto;
-    const S = 8.37, dv = 2 * largo * I * RHO_CA / S;
-    return { id, nombre, largo, auto, dv, dvp: dv / inv.vac * 100, ducto, prot: protStd(inv.iac || I) };
-  };
-  const t = [tramo('inv-tg', 'Inversor - TGFV'), tramo('tg-emp', 'TG - Empalme')];
-  return { tramos: t, I, prot: protStd(inv.iac || I), total: t.reduce((a, x) => a + x.dv, 0), totalP: t.reduce((a, x) => a + x.dvp, 0) };
-}
+/* Tramos del alimentador (según la configuración del sistema): ver js/tramos.js */
+export { calcCA } from './tramos.js';

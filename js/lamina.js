@@ -12,6 +12,7 @@ import { dibujar, cargarImg, colorString, vistaNitida, rectDe, esCerrada, textoC
 import { hoy } from './store.js';
 import { dibujoLibre, VB_UNI, vbLibre } from './uni-dibujo.js';
 import { datosProyecto, vacio, textoDato, campoFicha, RAYA } from './fuente-datos.js';
+import { BASES_UNI, baseSugerida, baseUni, topologia, TRAMOS, distanciaFicha } from './tramos.js';
 export { RAYA };
 
 const W = 841, H = 594, M = 10;                // hoja y margen
@@ -28,7 +29,7 @@ function tabla(x, y, titulo, cols, filas, { cab = 7, fila = 5, fs = 1.7, tit = 3
   if (titulo) { s += Rc(x, yy, ancho, tit + 3) + T(x + ancho / 2, yy + tit + .6, titulo, tit, { a: 'middle', it: false }); yy += tit + 3; }
   let xx = x; cols.forEach(c => { s += Rc(xx, yy, c.w, cab); String(c.h).split('\n').forEach((l, i, arr) => { s += T(xx + c.w / 2, yy + cab / 2 + (i - (arr.length - 1) / 2) * fs * 1.15 + fs * .35, l, fs, { a: 'middle', it: false }); }); xx += c.w; });
   yy += cab;
-  filas.forEach(f => { xx = x; cols.forEach((c, i) => { s += Rc(xx, yy, c.w, fila); const v = f[i] ?? ''; String(v).split('\n').forEach((l, j, arr) => { s += T(xx + c.w / 2, yy + fila / 2 + (j - (arr.length - 1) / 2) * fs * 1.15 + fs * .35, l, fs, { a: 'middle', it: false }); }); xx += c.w; }); yy += fila; });
+  filas.forEach(f => { xx = x; cols.forEach((c, i) => { s += Rc(xx, yy, c.w, fila); const v0 = f[i] ?? '', ex = v0 && typeof v0 === 'object', v = ex ? v0.v : v0; String(v).split('\n').forEach((l, j, arr) => { s += T(xx + c.w / 2, yy + fila / 2 + (j - (arr.length - 1) / 2) * fs * 1.15 + fs * .35, l, fs, { a: 'middle', it: false, ...(ex && v0.excede ? { attr: 'data-excede="1"' } : {}) }); }); xx += c.w; }); yy += fila; });
   return { svg: s, h: yy - y, w: ancho };
 }
 
@@ -37,7 +38,7 @@ function tabla(x, y, titulo, cols, filas, { cab = 7, fila = 5, fs = 1.7, tit = 3
 function datos(p, R, SI) {
   const inv = inversorDe(p), P = panelDe(p, p.roofs.find(r => r.closed)), L = p.lamina || {}, ca = calcCA(p), DP = datosProyecto(p, R, SI);
   const kwn = inv.kw * (p.cantInv || 1);
-  const D = { inv, P, L, ca, kwp: DP.kwp, kwn, nMod: DP.nMod, nStr: DP.nStr, DP, faltan: [] };
+  const D = { inv, P, L, ca, kwp: DP.kwp, kwn, nMod: DP.nMod, nStr: DP.nStr, DP, faltan: [], avisos: [] };
   D.dato = k => datoUni(p, D, k); D.tramo = t => tramoUni(D, t);
   return D;
 }
@@ -84,7 +85,7 @@ export const CAMPOS_UNI = {
   kASave: { n: 'Poder de corte de la protección del cargador', panel: 'L.kA', ficha: 'PROT AUT SAVE Corriente cortocircuito' },
   marcaDifSave: { n: 'Marca del diferencial del cargador', panel: 'L.marcaDif', ficha: 'PROT DIF SAVE Marca' },
   tierraTipo: { n: 'Tipo de puesta a tierra', panel: 'L.tierraTipo', ficha: 'Puesta a tierra Tipo', def: 'Barra Cooper' },
-  tierraCond: { n: 'Conductor de la puesta a tierra', panel: 'L.tierraCond', calc: D => { const t = D.DP.f('Conductor Puesta a tierra Tipo'), c = D.DP.f('Conductor Puesta a tierra Calibre'); return t && c ? `${textoDato(t)} ${textoDato(c)} mm²` : null; }, def: 'Evaflex 2x6 mm² (N+T)' }
+  tierraCond: { n: 'Conductor de la puesta a tierra', panel: 'L.tierraCond', calc: D => { const t = D.DP.f('Conductor Puesta a tierra Tipo'), c = D.DP.f('Conductor Puesta a tierra Calibre'); if (!t || !c) return null; const cc = textoDato(c); return /[x(]/i.test(cc) ? `${textoDato(t)} ${cc}${/mm/.test(cc) ? '' : 'mm²'}` : `${textoDato(t)} 2x${cc}mm² (N+T)`; }, def: 'Evaflex 2x6mm² (N+T)' }
 };
 const leerPanel = (p, k) => { const c = k.slice(2); return k[0] === 'L' ? p.lamina?.[c] : k[0] === 'x' ? p.uni?.extras?.[c] : p[c]; };
 /* Valor que da la ficha para un dato del unilineal (campo directo o armado con calc) */
@@ -109,34 +110,38 @@ function difFicha(D, pre, polos) {
 }
 /* Conductor y ductos de un tramo de CA desde la ficha (como en el plano AutoCAD: un ducto por subtramo A / B / C).
    tr = nombre del tramo en la ficha ('TG - Empalme', 'Inversor - TFV', 'TFV - TG'); dwg = el de la propiedad del DWG (calibres ya en mm²) */
-const TRAMO_DWG = { 'TG - Empalme': 'Conductor a EMPALME', 'Inversor - TFV': 'Conductor a TFV', 'TFV - TG': 'Conductor a TG (o TGFV)' };
+const TRAMO_DWG = { 'TG - Empalme': 'Conductor a EMPALME', 'Inversor - TFV': 'Conductor a TFV', 'TFV - TG': 'Conductor a TG (o TGFV)', 'TG - SAVE': 'Conductor Tramo extra' };
 const DUCTOS_DEF = [['Tub. EMT', 32], ['Tub. Metálica Flex. Reforzada Heavy Duty', 32], [null, null]];
 function ductosDe(D, tr) {
-  const f = id => D.DP.f(`Ducto ${tr} ${id}`), hay = !vacio(f('Subtramo A (exterior)'));
+  const f = id => tr ? D.DP.f(`Ducto ${tr} ${id}`) : null, hay = !vacio(f('Subtramo A (exterior)'));
   return ['A', 'B', 'C'].map((x, i) => { const t = hay ? f(`Subtramo ${x} (exterior)`) : DUCTOS_DEF[i][0], d = hay ? f(`Diámetro ${x} (exterior)`) : DUCTOS_DEF[i][1];
     return `${vacio(t) ? '-----' : textoDato(t)} Ø${vacio(d) ? RAYA : textoDato(d)}mm`; });
 }
-function conductorDe(D, tr, fase) {
-  const pre = TRAMO_DWG[tr], tipo = D.DP.f(`Conductor ${tr} Tipo`), cf = D.DP.v(`${pre} Calibre fase`), cn = D.DP.v(`${pre} Calibre neutro`);
-  const T = vacio(tipo) ? 'RVK Reviflex Monopolar' : textoDato(tipo), n = fase === 'Trifásico' ? '3' : '1';
-  return { tipo: T, fase: `${n}x${cf || '8,37'}`, neutro: `1x${cn || cf || '8,37'}`, imax: D.DP.f(`Conductor ${tr} Capacidad`) };
+/* def = sección por defecto del tramo cuando la ficha no la trae (mm²; null = «----») */
+function conductorDe(D, tr, fase, def = 8.37) {
+  const pre = TRAMO_DWG[tr], tipo = tr && D.DP.f(`Conductor ${tr} Tipo`), cf = pre && D.DP.v(`${pre} Calibre fase`), cn = pre && D.DP.v(`${pre} Calibre neutro`);
+  const T = vacio(tipo) ? (def ? 'RVK Reviflex Monopolar' : RAYA) : textoDato(tipo), n = fase === 'Trifásico' ? '3' : '1', d = def ? textoDato(def) : RAYA;
+  return { tipo: T, fase: `${n}x${cf || d}`, neutro: `1x${cn || cf || d}`, imax: tr && D.DP.f(`Conductor ${tr} Capacidad`) };
 }
-const TRAMO_FICHA_DE = { 'inv-tg': 'Inversor - TFV', 'tg-emp': 'TG - Empalme' };
+/* Nombre del tramo en la ficha para el conductor y los ductos (null si la ficha no lo tiene) */
+const fichaTramo = id => TRAMOS[id] ? (TRAMOS[id].ficha || TRAMOS[id].cond || null) : null;
 /* Perfil de red del inversor: todos los Huawei van con EN50549-LV «modificado» (reportes de Fusion Solar: L1, LC0, MAP0, M3) */
 const perfilRed = I => /huawei/i.test(I.marca) ? 'EN50549-LV' : RAYA;
 /* Ductos de un tramo para los cuadros (tipo abreviado y Ø, uno por línea): «EMT / Flex. Met. HD» · «32 / 32» */
 function ductosCuadro(D, tr) {
-  const f = id => D.DP.f(`Ducto ${tr} ${id}`), hay = !vacio(f('Subtramo A (exterior)'));
+  const f = id => tr ? D.DP.f(`Ducto ${tr} ${id}`) : null, hay = !vacio(f('Subtramo A (exterior)'));
   const xs = ['A', 'B', 'C'].map((x, i) => [hay ? f(`Subtramo ${x} (exterior)`) : DUCTOS_DEF[i][0], hay ? f(`Diámetro ${x} (exterior)`) : DUCTOS_DEF[i][1]]).filter(([t]) => !vacio(t));
   const corto = t => textoDato(t).replace(/^Tub\.\s*/i, '').replace(/Met[aá]lica Flex\.?( Reforzada)?( Heavy Duty)?/i, (m, r, h) => `Flex. Met.${h ? ' HD' : ''}`);
   return { tipo: xs.map(([t]) => corto(t)).join('\n') || RAYA, diam: xs.map(([, d]) => vacio(d) ? RAYA : textoDato(d)).join('\n') || RAYA };
 }
 /* Largo y caída de un tramo de CA: del dibujo; sin ruta dibujada (largo 0), de la ficha; si tampoco, RAYA (no se calcula Vp con 0) */
-const FICHA_TRAMO = { 'inv-tg': 'Conductor Inversor - TFV', 'tg-emp': 'Conductor TG - Empalme' };
+/* La caída se calcula solo con sección y corriente conocidas (batería sin datos: «----») */
 function tramoUni(D, t0) {
-  const tf = TRAMO_FICHA_DE[t0.id], t = { ...t0, cond: tf && conductorDe(D, tf, D.inv.fase), ductos: tf && ductosDe(D, tf) };
-  if (t.largo > 0) return { ...t, L: fmt(t.largo, 0), V: fmt(t.dv, 2), P: fmt(t.dvp, 2) };
-  const b = FICHA_TRAMO[t.id], f = id => b ? D.DP.f(b + ' ' + id) : null, n = v => vacio(v) ? RAYA : fmt(+v, 2);
+  const tf = fichaTramo(t0.id), fase = t0.dc ? 'Monofásico' : D.inv.fase;
+  const t = { ...t0, cond: conductorDe(D, tf, fase, TRAMOS[t0.id]?.S), ductos: ductosDe(D, tf), excede: D.ca.excede?.has(t0.id) };
+  const calc = t.S && t.I;
+  if (t.largo > 0) return { ...t, L: fmt(t.largo, 0), V: calc ? fmt(t.dv, 2) : RAYA, P: calc ? fmt(t.dvp, 2) : RAYA };
+  const b = distanciaFicha(t.id)?.replace(/ Distancia$/, ''), f = id => b ? D.DP.f(b + ' ' + id) : null, n = v => vacio(v) ? RAYA : fmt(+v, 2);
   if (!vacio(f('Distancia'))) return { ...t, L: textoDato(f('Distancia')), V: n(f('Vp-V')), P: n(f('Vp-%')) };
   return { ...t, L: RAYA, V: RAYA, P: RAYA, falta: { k: 'tramo:' + t.id, n: 'Largo del tramo ' + t.nombre, panel: 'L.largo_' + t.id, ...campoFicha(b && b + ' Distancia') } };
 }
@@ -213,35 +218,8 @@ function rosaSVG(r) { let s = `<circle r="${r * .45}" fill="none" stroke="#111" 
    Cada texto lleva data-u="clave" para poder editarlo con clic en el paso Unilineal. */
 export const opcUni = p => ({ textos: {}, extras: {}, ...(p.uni || {}) });
 
-/* Unilineales base: los mismos del DWG de planos de Ops (monofásicos, trifásicos, cargadores). */
-const EV_BASE = (marca, kw, prot) => ({ marca, kw, prot });
-export const BASES_UNI = [
-  { id: 'mono-2a6-tfv', g: 'Monofásicos', n: '2ktl a 6ktl con TFV', fase: 'Monofásico', tfv: true, inv: /-(L1|LB0)$/ },
-  { id: 'mono-8-tfv', g: 'Monofásicos', n: '8ktl con TFV', fase: 'Monofásico', tfv: true, inv: /-LC0$/ },
-  { id: 'mono-2a6', g: 'Monofásicos', n: '2ktl a 6ktl sin TFV', fase: 'Monofásico', inv: /-(L1|LB0)$/ },
-  { id: 'mono-8', g: 'Monofásicos', n: '8ktl sin TFV', fase: 'Monofásico', inv: /-LC0$/ },
-  { id: 'mono-offgrid', g: 'Monofásicos', n: 'Off grid', fase: 'Monofásico', offgrid: true, bat: true },
-  { id: 'mono-bess', g: 'Monofásicos', n: 'BESS', fase: 'Monofásico', bat: true, sg: true },
-  { id: 'tri-m1-tfv', g: 'Trifásicos', n: 'M1/MAP0 con TFV', fase: 'Trifásico', tfv: true, inv: /-(M1|MAP0)$/ },
-  { id: 'tri-m5-tfv', g: 'Trifásicos', n: 'M5/M2/MB0 con TFV', fase: 'Trifásico', tfv: true, inv: /-(M5|MB0)$/ },
-  { id: 'tri-m3-tfv', g: 'Trifásicos', n: 'M3 con TFV', fase: 'Trifásico', tfv: true, inv: /-M3$/ },
-  { id: 'tri-100', g: 'Trifásicos', n: '100kW M2', fase: 'Trifásico', inv: /100KTL-M2$/ },
-  { id: 'tri-m1', g: 'Trifásicos', n: 'M1 sin TFV', fase: 'Trifásico', inv: /-(M1|MAP0)$/ },
-  { id: 'tri-m5', g: 'Trifásicos', n: 'M5 sin TFV', fase: 'Trifásico', inv: /-(M5|MB0)$/ },
-  { id: 'tri-m3', g: 'Trifásicos', n: 'M3 sin TFV', fase: 'Trifásico', inv: /-M3$/ },
-  { id: 'tri-150', g: 'Trifásicos', n: '150kW MG0', fase: 'Trifásico', inv: /-MG0$/ },
-  { id: 'ev-huawei', g: 'Cargadores', n: 'Huawei monofásico 7.4kW sin TS', fase: 'Monofásico', soloEV: EV_BASE('HUAWEI', '7,4', '2x40 A Curva C') },
-  { id: 'ev-tesla', g: 'Cargadores', n: 'Tesla monofásico 7.4kW sin TS', fase: 'Monofásico', soloEV: EV_BASE('TESLA WALL CONNECTOR', '7,4', '2x40 A Curva C') },
-  { id: 'ev-beny-fv', g: 'Cargadores', n: 'Beny monofásico 7kW sin TS en FV', fase: 'Monofásico', soloEV: EV_BASE('BENY', '7', '2x32 A Curva C'), enFV: true },
-  { id: 'ev-beny-esp', g: 'Cargadores', n: 'Beny monofásico 7kW sin TS solo ESP', fase: 'Monofásico', soloEV: EV_BASE('BENY', '7', '2x32 A Curva C') },
-  { id: 'sg-ev-bat', g: 'Especiales', n: 'SmartGuard + electromovilidad + batería', sg: true, bat: true, evTablero: true }
-];
-/* El sugerido según el inversor del proyecto (sin TFV, como el unilineal de siempre) */
-export function baseSugerida(p) {
-  const I = inversorDe(p);
-  return BASES_UNI.find(b => !b.tfv && b.inv && b.inv.test(I.modelo)) || BASES_UNI.find(b => b.id === (I.fase === 'Trifásico' ? 'tri-m1' : 'mono-2a6'));
-}
-export const baseUni = p => BASES_UNI.find(b => b.id === p.uni?.base) || baseSugerida(p);
+/* Unilineales base (BASES_UNI) y configuración del sistema: js/tramos.js */
+export { BASES_UNI, baseSugerida, baseUni };
 
 /* Estilo de los unilineales de Ops (ON 909 y «unilineal AC/DC nuevo»): flujo de arriba hacia abajo por un solo eje,
    sin rellenos, líneas finas y color por tipo (rojo conductores, azul barras, verde protecciones y módulos,
@@ -266,7 +244,7 @@ export const unilinealEnDos = p => !p.uni?.libre && !baseUni(p).soloEV && (p.uni
 function unilineal(p, D, SI, x0, y0, w, h, parte) {
   if (p.uni?.libre) { const vb = vbLibre(p.uni.libre); return `<svg x="${x0}" y="${y0}" width="${w}" height="${h}" viewBox="0 0 ${vb[0]} ${vb[1]}" preserveAspectRatio="xMidYMid meet">${dibujoLibre(p.uni.libre)}</svg>`; }   // editado a mano: tal cual quedó
   const I = D.inv, ca = D.ca, L = D.L, C = UC, U = opcUni(p), B = baseUni(p), soloAC = parte === 'ac', soloDC = parte === 'dc';
-  const X = { bat: B.bat || U.extras.bat, sg: B.sg || U.extras.sg, ev: !B.soloEV && !B.evTablero && U.extras.ev };
+  const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev };   // configuración del sistema (js/tramos.js)
   /* o.falta = dato que falta en ese texto: en pantalla se resalta en ámbar con «Falta: …»; impreso sale solo la raya.
      Tamaño mínimo 1,45 × KT (~1,96): impreso en la página A4 «Unilineal y tablero» queda ≥ 1,2 mm */
   const TU = (k, x, y, def, size, o = {}) => { const mod = U.textos[k] != null, v = mod ? U.textos[k] : def, fa = !mod && o.falta;
@@ -335,7 +313,9 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(ex - 10, yE, ex + 4, yE) + ln(ex + 11, yE, ex + 17, yE) + `<g transform="rotate(-90 ${ex + 21} ${yE})">${breaker(ex + 21, yE)}</g>` + ln(ex + 25, yE, ex + ew, yE);
     const kE = dt('kAEmp');
     const eP = dt('empProt'), eC = dt('empCurva'), eTri = /tri/i.test(eFase);
-    s += [['emp.int1', dt('marcaEmp')], ['emp.int2', `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : eP.v}A`], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'C' : eC.v}`]]
+    s += [['emp.int1', dt('marcaEmp')], ['emp.int2', (() => { // si la ficha trae los polos («2x40») se respetan; monofásico con 2 polos queda con aviso para verificar
+      const m = !eP.falta && /^s*(d)s*[xX×]s*(d+(?:[.,]d+)?)/.exec(eP.v); if (m && !eTri && m[1] === '2' && !D.avisos.includes(AV_EMP2)) D.avisos.push(AV_EMP2);
+      return m ? `${m[1]}x${m[2]}A` : `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : String(eP.v).replace(/s*A$/i, '')}A`; })()], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'C' : eC.v}`]]
       .map(([k, d], i) => TU(k, ex + 21, yE + 4.6 + i * 1.75 * KT, d.v ?? d, 1.3, { a: 'middle', falta: d.falta })).join('');
     // tarifa y N° de cliente, a la izquierda de la acometida (como en los planos)
     const tar = dt('tarifa');
@@ -355,13 +335,13 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += lt.map(([k, d], i) => TU(k, gx + 9, ty0 + 9 + i * 2.1 * KT, d.v ?? d, FU, { a: 'end', falta: d.falta })).join(''); }
 
   /* ---- Alturas: bloques fijos y huecos repartidos (el dibujo llena la hoja) ---- */
-  const conTFV = !!B.tfv;
+  const conTFV = !!TP.tfv;
   const hTG = B.soloEV ? 40 : conTFV ? (X.ev ? 38 : 30) : 44, hTFV = 28, hInv = soloAC ? 20 : conTFV ? 40 : 44, hStr = soloAC ? 0 : conTFV ? 46 : 50, hArr = B.offgrid ? 12 : ey + eh - y0 + 2;
   const nGap = B.soloEV ? 2 : conTFV ? 3 : 2;
   const gap = Math.max(18, Math.min(40, (h - hArr - hTG - (conTFV ? hTFV : 0) - (B.soloEV ? 30 : hInv + hStr)) / nGap));
   const tw = Math.min(w * .42, 120), tx = cx - tw / 2;
   const ty = y0 + hArr + gap;
-  if (!B.offgrid && !soloDC) s += codo(ex + ew, yE, cx, ty) + cond(cx, ty - Math.max(24, gap * .72), D.tramo(ca.tramos[1]), I, 'c2', TU, -1);
+  if (!B.offgrid && !soloDC) s += codo(ex + ew, yE, cx, ty) + cond(cx, ty - Math.max(24, gap * .72), D.tramo(ca.de('emp')), I, 'c2', TU, -1);
 
   /* ---- Solo cargador (electromovilidad, sin fotovoltaico) ---- */
   if (B.soloEV) {
@@ -388,7 +368,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(cx, ty + 16, cx, ty + 18) + prot(cx, ty + 22, 'tg.fvp', pFV) + ln(cx, ty + 26, cx, ty + 31) + difer(cx, ty + 31, 'tg.dif', dFV);
     if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx - 36, ty + hTG - 10, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 16, ty + hTG);
-    if (B.evTablero) s += tableroEV(ty + 16, ty);
+    if (X.tev) s += tableroEV(ty + 16, ty);
     yFin = ty + 34; yTab = ty + hTG;
   } else {
     s += tablero(tx, ty, tw, hTG, 'tg', 'TABLERO GENERAL (TG)', 'izq');
@@ -397,6 +377,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(cx, ty + 14, cx, ty + 16) + prot(cx, ty + 20, 'tg.alim', pFV);
     if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx - 36, ty + hTG - 10, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 14, ty + hTG);
+    if (X.tev) s += tableroEV(ty + 14, ty);
     const t2 = ty + hTG + gap, tw2 = Math.min(tw * .6, 70);
     s += ln(cx, ty + 24, cx, t2) + `<circle cx="${cx}" cy="${ty + hTG + gap * .5}" r=".6" fill="#fff" stroke="${C.guia}" stroke-width="${LW}"/>` + TU('ctg.0', cx + (X.ev ? 2.6 : -2.6), ty + hTG + gap * .5 - .5, (c => `${c.tipo} ${c.fase} mm² (F) · ${ductosDe(D, 'TFV - TG')[0]}`)(conductorDe(D, 'TFV - TG', fase)), FU, X.ev ? {} : { a: 'end' });
     s += tablero(cx - tw2 / 2, t2, tw2, hTFV, 'tfv', 'TABLERO FOTOVOLTAICO (TFV)');
@@ -436,7 +417,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const nIn = Math.max(1, I.strPorMppt || 1), nM = I.mppt;
   // F5: con la letra más grande el rótulo del conductor (7 renglones) necesita ~24 mm entre el tablero y el inversor
   const iy = soloDC ? y0 + 30 : Math.max(yFin + gap + (conTFV ? hTFV - 19 : hTG - 34), yTab + 27), iw = soloDC ? Math.min(w * (X.bat ? .6 : .86), Math.max(110, nM * nIn * 26)) : Math.min(w * .62, Math.max(96, nM * 32)), ix = cx - iw / 2, ih = soloDC ? 44 : hInv;
-  s += ln(cx, yFin, cx, iy + 4) + (soloDC ? '' : cond(cx, Math.max(yFin, yTab) + 3, D.tramo(ca.tramos[0]), I, 'c1', TU, X.ev || U.consumo === false ? 1 : -1));   // al lado contrario del circuito de consumo ①
+  s += ln(cx, yFin, cx, iy + 4) + (soloDC ? '' : cond(cx, Math.max(yFin, yTab) + 3, D.tramo(ca.de('inv')), I, 'c1', TU, X.ev || U.consumo === false ? 1 : -1));   // al lado contrario del circuito de consumo ①
   s += Rc(ix, iy, iw, ih, { st: C.equipo, sw: LW });
   s += TU('inv.1', ix + 2.5, iy + 3.6, B.offgrid ? 'INVERSOR HÍBRIDO (OFF GRID)' : 'INVERSOR', FU) + TU('inv.2', ix + 2.5, iy + 6.6, `${I.marca} ${I.modelo}${(p.cantInv || 1) > 1 ? ` (x${p.cantInv})` : ''}`, FU) + TU('inv.3', ix + 2.5, iy + 9.6, `POT. NOMINAL ${I.kw} kW`, FU) + TU('inv.4', ix + 2.5, iy + 12.6, `Parámetros RED: ${perfilRed(I)}`, FU) + TU('inv.5', ix + 2.5, iy + 15.6, /huawei/i.test(I.marca) ? 'modificado' : '', FU);
   s += Rc(cx - 3.5, iy + 4, 7, 7, { st: C.equipo, sw: LW }) + Ln(cx - 3.5, iy + 11, cx + 3.5, iy + 4, { st: C.equipo, sw: LW }) + T(cx - 2.7, iy + 6.6, '~', 2.2, { it: false, fill: C.equipo }) + T(cx + .6, iy + 10.4, '=', 2, { it: false, fill: C.equipo });
@@ -583,12 +564,17 @@ export function unilinealSVG(p, R, SI, parte, recuadro) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"><rect width="${w}" height="${h}" fill="#fff"/>${dib}</svg>`;
 }
 export const VB_DC = [260, 182];
-/* Datos que faltan en el unilineal (los que salen «----»), para la lista «Campos por completar» del panel */
+const AV_EMP2 = 'Empalme monofásico con protección de 2 polos: verificar';
+/* Datos que faltan en el unilineal (los que salen «----»), para la lista «Campos por completar» del panel; .avisos = datos raros a verificar */
 export function faltantesUni(p, R, SI) {
   const D = datos(p, R, SI);
   if (p.uni?.libre) return [];
   if (unilinealEnDos(p)) { unilineal(p, D, SI, 0, 4, VB_UNI[0], VB_UNI[1] - 4, 'ac'); unilineal(p, D, SI, 0, 24, VB_DC[0], VB_DC[1] - 24, 'dc'); }
   else unilineal(p, D, SI, 0, 4, VB_UNI[0], VB_UNI[1] - 4);
+  // canalizaciones CA sin tramo (no se pudo deducir de los equipos que toca): su largo no llega a ninguna tabla
+  const sinTramo = (p.rutas || []).filter(r => (r.k === 'ca' || r.k === 'sub') && !r.tramo).length;
+  D.faltan.avisos = D.avisos;
+  if (sinTramo) D.faltan.push({ k: 'rutas-sin-tramo', n: `Tramo de ${sinTramo} ${sinTramo === 1 ? 'canalización CA' : 'canalizaciones CA'} (paso Equipos)` });
   return D.faltan;
 }
 /* Recuadros de la Lámina 01 (mm de la hoja A1): el del unilineal y el de la planta. Se pueden mover y
@@ -623,7 +609,7 @@ function cuadros(D, SI, solo = false) {
   const num = t => +String(t).replace(',', '.'), suma = (xs, k, d) => xs.every(t => t[k] !== RAYA) ? fmt(xs.reduce((a, t) => a + num(t[k]), 0), d) : RAYA;
   // I máx. de transporte de cada conductor: de la ficha (Conductor … Capacidad); sin ficha, «----» (ya no 48 / 59 fijos)
   const im = v => vacio(v) ? RAYA : textoDato(v), imCC = im(D.DP.f('Conductor UG - Inversor Capacidad')), sec = c => `${c.fase} (F)\n${c.neutro} (N)`;
-  const dCC = ductosCuadro(D, 'UG - Inversor'), dCA = ductosCuadro(D, 'Inversor - TFV');   // ductos de la ficha (o los de siempre)
+  const dCC = ductosCuadro(D, 'UG - Inversor'), dCA = ductosCuadro(D, fichaTramo(D.ca.de('inv').id));   // ductos de la ficha (o los de siempre)
   const filasCC = SI.lista.map(x => ['A', x.nombre, x.P.tipo, x.P.wp, x.P.imp, x.P.voc, x.P.vmp, x.P.isc, '-', x.n, fmt(x.voc, 2), fmt(x.P.imp, 2), fmt(x.pw, 0), '-', '-', `${I.vmin} - ${I.vmax}`, I.isc, x.st.mppt, fmt(x.pw, 0), dCC.tipo, dCC.diam, 'PV1-F', x.seccion, imCC, ...sl(x)]);
   while (filasCC.length < 4) filasCC.push(['', `A.${filasCC.length + 1}.1`, 'Libre', ...Array(24).fill('-')]);
   filasCC.push(['TOTAL', SI.lista.filter(x => x.n).length || RAYA, '-', '-', '-', '-', '-', '-', '-', D.nMod || RAYA, '-', '-', n0(SI.pw), '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', ...(SI.lista.some(x => x.largo > 0) ? [fmt(Math.max(0, ...SI.lista.map(x => x.dv)), 2), fmt(Math.max(0, ...SI.lista.map(x => x.dvp)), 2)] : [RAYA, RAYA])]);
@@ -637,8 +623,12 @@ function cuadros(D, SI, solo = false) {
   const peor = SI.lista.filter(x => x.largo > 0).reduce((m, x) => x.dv > (m ? m.dv : -1) ? x : m, null);
   const fCaida = [
     ['UG - Inversor A', '-', peor ? fmt(peor.vmp, 2) : '-', '-', 'PV1-F', peor ? `2x${peor.seccion} (P) 2x${peor.seccion} (N)` : '-', imCC, peor ? fmt(peor.largo, 0) : RAYA, dCC.tipo.replace(/\n/g, ' / '), dCC.diam.replace(/\n/g, ' / '), peor ? fmt(peor.dv, 2) : RAYA, peor ? fmt(peor.dvp, 2) : RAYA],
-    ...TT.map(t => [t.nombre, t.prot, '-', I.vac, t.cond.tipo, sec(t.cond).replace('\n', ' '), im(t.cond.imax), t.L, ...(d => [d.tipo.replace(/\n/g, ' / '), d.diam.replace(/\n/g, ' / ')])(ductosCuadro(D, TRAMO_FICHA_DE[t.id])), t.V, t.P]),
-    ['TOTAL', '-', peor ? fmt(peor.vmp, 2) : '-', I.vac, '-', '-', '-', suma(TT, 'L', 0), '-', '-', suma(TT, 'V', 2), peor && TT.every(t => t.P !== RAYA) ? fmt(TT.reduce((a, t) => a + num(t.P), 0) + peor.dvp, 2) : RAYA],
+    // un renglón por cada tramo de la configuración (js/tramos.js); la caída sobre el máximo sale en rojo en pantalla
+    ...TT.map(t => { const ex = v => t.excede ? { v, excede: true } : v, u = t.tension ? fmt(t.tension, 0) : RAYA;
+      return [t.nombre, t.prot ?? '-', t.dc ? u : '-', t.dc ? '-' : u, t.cond.tipo, t.dc && !t.S ? RAYA : sec(t.cond).replace('\n', ' '), im(t.cond.imax), t.L, ...(d => [d.tipo.replace(/\n/g, ' / '), d.diam.replace(/\n/g, ' / ')])(ductosCuadro(D, fichaTramo(t.id))), ex(t.V), ex(t.P)]; }),
+    // TOTAL: la cadena del inversor al empalme más el peor string (la rama del cargador se revisa aparte)
+    (TI => { const ex = v => TI.some(t => t.excede) ? { v, excede: true } : v, P = peor && TI.every(t => t.P !== RAYA) ? fmt(TI.reduce((a, t) => a + num(t.P), 0) + peor.dvp, 2) : RAYA;
+      return ['TOTAL', '-', peor ? fmt(peor.vmp, 2) : '-', I.vac, '-', '-', '-', suma(TI, 'L', 0), '-', '-', ex(suma(TI, 'V', 2)), ex(P)]; })(TT.filter(t => t.fuente === 'inv')),
     ['MÁXIMO POR NORMATIVA', '-', '-', '-', '-', '-', '-', '-', '-', '-', fmt(I.vac * CAIDA_MAX / 100, 1), CAIDA_MAX]
   ];
   const cc3 = [['Tramos del alimentador', 46], ['Capacidad de\nprotección [A]', 26], ['Tensión UG\nen CC [V]', 24], ['Tensión UG\nen CA [V]', 24], ['Tipo de aislación', 36], ['Sección [mm²]', 40], ['I máx. de\ntransporte [A]', 26], ['Largo\n[m]', 16], ['Canalización', 36], ['Ø [mm]', 14], ['ΔV [V]', 16], ['ΔV [%]', 16]].map(([h, w]) => ({ h, w }));
@@ -728,7 +718,7 @@ export function panelLamina(p, R, SI, cb = {}) {
   </div></details>
   <details class="pp"><summary>Protecciones y tierra</summary><div class="pp-b">
     ${f('disyuntor', 'Disyuntor', disyDef(D))}${f('marcaDisy', 'Marca del disyuntor', 'Schneider')}${f('diferencial', 'Diferencial', difDef(D))}${f('marcaDif', 'Marca del diferencial', 'CHINT')}${f('tierraR', 'Resistencia de tierra (Ω)', '18,3')}
-    ${f('largo_inv-tg', 'Largo Inversor – TGFV (m)', `${fmt(D.ca.tramos[0].auto, 0)} según el dibujo`)}${f('largo_tg-emp', 'Largo TG – Empalme (m)', `${fmt(D.ca.tramos[1].auto, 0)} según el dibujo`)}
+    ${D.ca.tramos.map(t => f('largo_' + t.id, `Largo ${t.nombre} (m)`, `${fmt(t.auto, 0)} según el dibujo`)).join('')}
   </div></details>
   <details class="pp"><summary>Notas</summary><div class="pp-b">
     <textarea class="in" rows="9" data-lam="notas">${esc((L.notas || []).join('\n'))}</textarea>

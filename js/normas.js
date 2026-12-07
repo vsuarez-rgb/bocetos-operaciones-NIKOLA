@@ -24,6 +24,7 @@ import { EQUIPOS, CANAL } from './catalogo.js';
 import { escala, escalaSimbolos, tamEquipoPx, esReal, largoM, inversorDe, calcular } from './geom.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { fmt } from './util.js';
+import { topologia, idTramo } from './tramos.js';
 
 export const TIPOS_NORMA = {
   montaje: 'Altura de montaje (borde inferior ≥ mín., borde superior ≤ máx.)',
@@ -48,11 +49,11 @@ export const NORMAS_BASE = [
     fuente: { doc: RGR02, punto: 'Cap. 12 Inversores', pag: '30' }, nota: 'La norma no dice a qué borde se mide: se usa el criterio que RGR N°06/2024 da para el equipo de conversión (PCE). No aplica a microinversores, inversores en gabinete ni autosoportados.' },
   { id: 'n-inv-libre', nombre: 'Inversor: 15 cm libres a cada lado, o lo que pida el fabricante si es más', tipo: 'libre', equipos: ['inv'], min: 0.15, fabricante: true, activa: true, ambito: 'todos', origen: 'norma',
     fuente: { doc: RGR02, punto: 'Cap. 12 Inversores', pag: '30' }, nota: 'El espacio del fabricante (arriba, abajo y lados) sale del manual de cada familia: se ve en Configuración → Equipos.' },
-  { id: 'n-tab-mando', nombre: 'Tableros: mandos entre 0,45 m y 2,0 m del piso', tipo: 'montaje', equipos: ['tg', 'tfv'], min: 0.45, max: 2.0, activa: true, ambito: 'todos', origen: 'norma',
+  { id: 'n-tab-mando', nombre: 'Tableros: mandos entre 0,45 m y 2,0 m del piso', tipo: 'montaje', equipos: ['tg', 'tfv', 'tev'], min: 0.45, max: 2.0, activa: true, ambito: 'todos', origen: 'norma',
     fuente: { doc: RIC02, punto: '6.1.22', pag: '10' }, nota: 'La norma mide a la base de cada dispositivo de comando; revisar el borde del tablero es más exigente. Para tableros IRVE lo repite RIC N°15 (2024) 8.6.' },
-  { id: 'n-tab-int', nombre: 'Tableros a la intemperie: al menos 50 cm del suelo', tipo: 'alturaInf', equipos: ['tg', 'tfv'], ubic: 'intemperie', min: 0.5, activa: true, ambito: 'todos', origen: 'nikola',
+  { id: 'n-tab-int', nombre: 'Tableros a la intemperie: al menos 50 cm del suelo', tipo: 'alturaInf', equipos: ['tg', 'tfv', 'tev'], ubic: 'intemperie', min: 0.5, activa: true, ambito: 'todos', origen: 'nikola',
     fuente: { doc: 'Criterio interno Nikola', punto: '', pag: '' }, nota: 'No aparece en la normativa revisada. Es más exigente que RIC N°02 (0,45 m).' },
-  { id: 'n-tab-arm', nombre: 'Tableros en armario: al menos 30 cm del suelo', tipo: 'alturaInf', equipos: ['tg', 'tfv'], ubic: 'armario', min: 0.3, activa: false, ambito: 'todos', origen: 'nikola',
+  { id: 'n-tab-arm', nombre: 'Tableros en armario: al menos 30 cm del suelo', tipo: 'alturaInf', equipos: ['tg', 'tfv', 'tev'], ubic: 'armario', min: 0.3, activa: false, ambito: 'todos', origen: 'nikola',
     fuente: { doc: 'Criterio interno Nikola', punto: '', pag: '' }, nota: 'Desactivada: RIC N°02 6.1.22 pide 0,45 m a los mandos, que es más exigente.' },
   { id: 'n-bat-alt', nombre: 'Baterías: altura de término de 2,2 m o menos', tipo: 'alturaSup', equipos: ['bat', 'dcdc'], max: 2.2, activa: true, ambito: 'todos', origen: 'norma',
     fuente: { doc: RGR06, punto: 'Ubicación del BESS', pag: '23-24' } },
@@ -70,9 +71,9 @@ export const NORMAS_BASE = [
   { id: 'n-afci', nombre: 'CC: 80 m o menos entre el inversor (AFCI) y el último módulo', tipo: 'largoMax', canal: ['cc', 'subcc'], max: 80, activa: true, ambito: 'fv', origen: 'norma',
     fuente: { doc: RGR02, punto: '12.4', pag: '29' }, nota: 'Salvo que el fabricante acredite más. Se revisa cada canalización dibujada.' },
   { id: 'n-tfv-30', nombre: 'Inversor a más de 30 m del tablero: va un tablero FV junto al inversor', tipo: 'largoMax', canal: ['ca', 'sub'], tramo: 'inv-tg', max: 30, activa: true, ambito: 'fv', origen: 'norma',
-    fuente: { doc: RGR02, punto: '14.21', pag: '35' }, nota: 'Se revisan las canalizaciones marcadas como tramo «Inversor – TGFV».' },
+    fuente: { doc: RGR02, punto: '14.21', pag: '35' }, nota: 'Se revisan las canalizaciones del tramo del inversor al tablero (Inversor – TFV o Inversor – TGyFV).' },
   { id: 'n-tg-30', nombre: 'Tablero a más de 30 m del medidor: va un tablero general junto al medidor', tipo: 'largoMax', canal: ['ca', 'sub'], tramo: 'tg-emp', max: 30, activa: true, ambito: 'todos', origen: 'norma',
-    fuente: { doc: RIC02, punto: '6.5.2', pag: '13' }, nota: 'Se revisan las canalizaciones marcadas como tramo «TG – Empalme».' },
+    fuente: { doc: RIC02, punto: '6.5.2', pag: '13' }, nota: 'Se revisan las canalizaciones del tramo al empalme (TG – Empalme o SmartGuard – Empalme).' },
   /* ---------- Checklist: fotovoltaico ---------- */
   { id: 'c-cc-ruta', nombre: 'CC sin tramos aéreos, sin compartir ducto con CA o comunicaciones (salvo separador) y sin pasar por tableros CA', tipo: 'checklist', activa: true, ambito: 'fv', origen: 'norma', fuente: { doc: RGR02, punto: 'Cap. 10 y 11.2', pag: '23-24' } },
   { id: 'c-cola', nombre: 'Cable sin canalizar entre la canalización o caja y el inversor: 40 cm o menos (CC y CA)', tipo: 'checklist', activa: true, ambito: 'fv', origen: 'norma', fuente: { doc: RGR02, punto: 'Cap. 9', pag: '20 y 23' }, verificar: true },
@@ -194,7 +195,7 @@ export function revisarNormas(p, normas, ctx) {
       if (n.min != null && bajo < n.min - 1e-6) push(n, 'ruta', r.id, `${C.corto}: pasa a ${m(Math.max(0, bajo))} del suelo (mín. ${m(n.min)}). Si va a suelo, márcalo en la canalización.`);
     });
     if (n.tipo === 'largoMax' && escala(p)) (p.rutas || []).forEach(r => {
-      const C = CANAL[r.k]; if (!C || (n.canal && !n.canal.includes(r.k)) || (n.tramo && r.tramo !== n.tramo)) return;
+      const C = CANAL[r.k]; if (!C || (n.canal && !n.canal.includes(r.k)) || (n.tramo && idTramo(r.tramo, topologia(p)) !== idTramo(n.tramo, topologia(p)))) return;   // 'inv-tg' = el tramo del inversor al primer tablero (TFV o TGyFV)
       const L = largoM(p, r.pts); if (n.max != null && L > n.max + 1e-6) push(n, 'ruta', r.id, `${C.corto}: mide ${fmt(L, 1)} m (máx. ${fmt(n.max, 0)} m)`);
     });
   });

@@ -14,7 +14,7 @@ import { listaHojas, TIPOS_HOJA } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
-import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02 } from './modelo.js';
+import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos } from './modelo.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
@@ -42,6 +42,8 @@ export async function vistaInforme(el, p, cb = {}) {
   el.innerHTML = '<div class="inf-cargando">Preparando el informe…</div>';
   [S.datos, S.mias, S.editadas] = await Promise.all([datosInforme(p), leerAjuste('plantillasPagina').then(x => x || []), leerAjuste('plantillasEditadas').then(x => x || {})]);
   for (const pg of informe().paginas) pg.seccion ||= seccionDe(pg);
+  // tablas de tramos de antes (3 filas fijas) → una fila que se repite por tramo; las plantillas guardadas, solo en memoria
+  migrarTablasTramos(informe().paginas); migrarTablasTramos(S.mias); migrarTablasTramos(Object.values(S.editadas));
   if (!pagAct()) S.pag = informe().paginas[0]?.id || null;
   pintar();
 }
@@ -185,7 +187,7 @@ function propsBloque(b) {
       ${b.bn ? '' : sel('textos', 'Textos y cotas del dibujo', [['', 'Blancos sobre la foto (como AutoCAD)'], ['negro', 'Negros']])}
       ${sel('letra', 'Letra del dibujo', Object.entries(LETRAS).map(([k, n]) => [k === 'cad' ? '' : k, n]))}`;
   }
-  if (b.tipo === 'tabla') h += `<p class="mut">Doble clic en una celda de la página para escribir en ella (Enter guarda, Tab pasa a la siguiente, Esc cancela).</p>
+  if (b.tipo === 'tabla') h += `<p class="mut">Doble clic en una celda de la página para escribir en ella (Enter guarda, Tab pasa a la siguiente, Esc cancela).</p><p class="mut">Una fila con {TRAMO}, {TRAMO Calibre}, {TRAMO Ducto} o {TRAMO Distancia} se repite sola por cada tramo del sistema (chips «Configuración del sistema» del paso Unilineal).</p>
     <div class="row wrap"><button class="btn sm" data-act="in-tb" data-k="fila+">+ Fila</button><button class="btn sm" data-act="in-tb" data-k="fila-">− Fila</button><button class="btn sm" data-act="in-tb" data-k="col+">+ Columna</button><button class="btn sm" data-act="in-tb" data-k="col-">− Columna</button></div>
     <label class="f"><span>Título</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
     ${sel('tituloColor', 'Color del título', [['negro', 'Negro'], ['rojo', 'Rojo'], ['azul', 'Azul Nikola']])}

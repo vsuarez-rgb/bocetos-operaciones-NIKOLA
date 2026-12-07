@@ -36,6 +36,7 @@ export const EQUIPOS = {
   inv: { n: 'Inversor', l: '', w: 425, h: 150, a: 470, c: '#FF3DFF', huawei: true },
   tg: { n: 'Tablero General', l: 'TG', w: 400, h: 200, a: 500, c: '#FFE14D', frente: 'TABLERO|GENERAL' },
   tfv: { n: 'Tablero FV', l: 'TFV', w: 400, h: 200, a: 500, c: '#FFE14D', frente: 'TABLERO|GENERAL|FOTOVOLTAICO' },
+  tev: { n: 'Tablero de electromovilidad', l: 'TEV', w: 300, h: 150, a: 300, c: '#FFE14D', frente: 'TABLERO|ELECTROMOVILIDAD' },
   med: { n: 'Medidor', l: 'M', w: 300, h: 200, a: 400, c: '#35D0FF' },
   bat: { n: 'Batería', l: 'BAT', w: 670, h: 150, a: 360, c: '#FF3DFF', huawei: true },
   dcdc: { n: 'Módulo DC/DC', l: 'DC', w: 670, h: 150, a: 240, c: '#FF3DFF', huawei: true },
