@@ -128,9 +128,15 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .paso.ok i { background: #1D7F55; border-color: #1D7F55; color: #fff; }
 .paso:hover { color: var(--ed-ink); }
 .paso[aria-pressed="true"] { background: var(--ed-bg); border-color: var(--ed-line); color: #fff; box-shadow: inset 0 2px 0 var(--nk-amarillo); }
-.ed-body { display: grid; grid-template-columns: 64px minmax(0, 1fr) 380px; min-height: 0; min-width: 0; }
-.ed-body.es-lamina { grid-template-columns: minmax(0, 1fr) 390px; }
-.tools { background: var(--ed-bar); border-right: 1px solid var(--ed-line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; overflow-y: auto; }
+.ed-body { --pw: 380px; position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) var(--pw); min-height: 0; min-width: 0; }
+.ed-body.es-lamina { --pw: 390px; grid-template-columns: minmax(0, 1fr) var(--pw); }
+/* Borde del panel derecho: se arrastra para cambiar su ancho */
+.props-tira { position: absolute; top: 0; bottom: 0; right: calc(var(--pw) - 3px); width: 6px; cursor: col-resize; z-index: 6; touch-action: none; }
+.props-tira:hover, .props-tira.on { background: rgba(250,183,4,.35); }
+/* Barra izquierda fija (como la de arriba): no se desplaza; si falta alto, los botones se achican y quedan solo los iconos */
+.tools { background: var(--ed-bar); border-right: 1px solid var(--ed-line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; overflow: hidden; overscroll-behavior: none; }
+@media (max-height: 820px) { .tools .tool { padding: 4px 2px; } .tools hr { margin: 3px 0; } }
+@media (max-height: 700px) { .tools .tool span { display: none; } .tools .tool { padding: 6px 2px; } }
 .tools hr { width: 70%; border: 0; border-top: 1px solid var(--ed-line); margin: 6px 0; }
 .tool { width: 56px; border: 1px solid transparent; background: none; border-radius: 8px; color: var(--ed-mut); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 9.5px; line-height: 1.1; text-align: center; }
 .tool:hover { background: var(--ed-bar2); color: var(--ed-ink); }
@@ -246,12 +252,13 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .rev .in:nth-child(3) { flex: 1; }
 
 @media (max-width: 1100px) {
-  .ed-body { grid-template-columns: 56px minmax(0, 1fr) 290px; }
+  .ed-body { --pw: 290px; grid-template-columns: 56px minmax(0, 1fr) var(--pw); }
   .ed-kpi { display: none; }
 }
 @media (max-width: 760px) {
   body.modo-editor #app { grid-template-rows: 40px auto 1fr 40vh; }
   .ed-body { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .props-tira { display: none; }
   .tools { flex-direction: row; overflow-x: auto; position: absolute; z-index: 3; bottom: 0; }
   .props { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; z-index: 4; }
   .cmd, .status { display: none; }
@@ -574,7 +581,7 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .pp-prop > .pp-h { color: var(--nk-amarillo); }
 .sw-mini { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 /* Ventana del bloque de paneles: columna fija junto al panel derecho, letra chica */
-.ed-body.con-bloque { grid-template-columns: 64px minmax(0, 1fr) 260px 380px; }
+.ed-body.con-bloque { grid-template-columns: 64px minmax(0, 1fr) 260px var(--pw); }
 .pop-bl { background: var(--ed-bar); color: var(--ed-ink); border-left: 1px solid var(--ed-line); overflow-y: auto; font-size: 10.5px; min-height: 0; box-shadow: inset 0 2px 0 var(--nk-amarillo); }
 .pop-bl-t { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--ed-bar2, #1C2228); border-bottom: 1px solid var(--ed-line); }
 .pop-bl-t b { font: 700 11.5px var(--f-disp); color: var(--nk-amarillo); } .pop-bl-t span { color: var(--ed-mut); flex: 1; }
@@ -589,7 +596,7 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .pop-bl .chk { font-size: 10.5px; gap: 6px; } .pop-bl .chk input { width: 14px; height: 14px; }
 .pop-bl .mut, .pop-bl .dl { font-size: 10px; }
 .pop-bl .stp button { width: 22px; height: 22px; font-size: 13px; }
-@media (max-width: 1100px) { .ed-body.con-bloque { grid-template-columns: 56px minmax(0, 1fr) 230px 290px; } }
+@media (max-width: 1100px) { .ed-body.con-bloque { grid-template-columns: 56px minmax(0, 1fr) 230px var(--pw); } }
 @media (max-width: 760px) { .ed-body.con-bloque { grid-template-columns: 1fr; } .pop-bl { position: fixed; left: 0; right: 0; bottom: 40vh; height: 35vh; z-index: 5; } }
 /* Capas: lista flotante sobre la barra de estado */
 .capas-pop { position: fixed; bottom: 32px; left: 200px; z-index: 40; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 8px 10px; min-width: 190px; }

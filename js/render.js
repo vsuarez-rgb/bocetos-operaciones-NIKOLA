@@ -211,7 +211,7 @@ export function dibujar(g, p, V, o) {
 
   // Rieles (naranjos): los calculados sobre los paneles
   if (vis('rieles') && R && R.rieles) (R.rieles.perfiles || []).forEach(([a, b]) => lineaDoble(g, [T(a), T(b)], plot ? CANAL.perfil.cPlot : CANAL.perfil.c, u, mediaPerfil(p, k)));
-  if (vis('rieles') && R && R.rieles) R.rieles.lineas.forEach(([a, b]) => { const A = T(a), B = T(b); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineWidth = 1.3 * u; g.strokeStyle = plot ? CANAL.riel.cPlot : CANAL.riel.c; g.stroke(); });
+  if (vis('rieles') && R && R.rieles) R.rieles.lineas.forEach(([a, b]) => { const A = T(a), B = T(b); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineWidth = 1 * u; g.strokeStyle = plot ? CANAL.riel.cPlot : CANAL.riel.c; g.stroke(); });
 
   // Strings: contorno de color alrededor de sus paneles + rótulo "String N"
   if (vis('strings') && R && o.SI) o.SI.lista.forEach((x, i) => {
@@ -222,7 +222,7 @@ export function dibujar(g, p, V, o) {
     let top = null;
     porTecho.forEach(pts => {
       const h = orientCW(hull(pts)), poly = inflar(h, pad).map(T);
-      if (p.encerrarStrings !== false) { path(g, poly, true); g.lineJoin = 'round'; g.lineWidth = 1.6 * u; g.strokeStyle = plot ? (col === '#FFE14D' ? '#C9A800' : col) : col; g.stroke(); }
+      if (p.encerrarStrings !== false) { path(g, poly, true); g.lineJoin = 'round'; g.lineWidth = 1.1 * u; g.strokeStyle = plot ? (col === '#FFE14D' ? '#C9A800' : col) : col; g.stroke(); }
       const tp = poly.reduce((m, q) => q[1] < m[1] ? q : m, poly[0]); if (!top || tp[1] < top[1]) top = tp;
     });
     if (top && o.rotulos !== false) {
@@ -238,7 +238,7 @@ export function dibujar(g, p, V, o) {
     if (sel) { path(g, pts); g.lineWidth = 6; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
     const colR = C.libre ? (rt.color || C.c) : C.c, dashR = C.libre ? (rt.dash ? [10, 6] : []) : C.dash;
     if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
-    path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = 1.8 * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
+    path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = 1.1 * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
     if (sel) grips(g, pts);
     // etiqueta propia (se mueve, cambia de tamaño, se fija o se quita)
     if (o.rotulos !== false) { const m = Math.floor((rt.pts.length - 1) / 2), mid = lerp(rt.pts[m], rt.pts[m + 1], .5), a = T(mid);
@@ -376,7 +376,7 @@ function figuras(g, p, T, o, u, plot) {
 
 /* Perfil de estructura: rectángulo angosto por tramo (se lee como un riel; es un solo perfil) */
 export function lineaDoble(g, pts, col, u = 1, media = 2.2 * u) {
-  const sep = media; g.strokeStyle = col; g.lineWidth = 1 * u; g.setLineDash([]);
+  const sep = media; g.strokeStyle = col; g.lineWidth = .8 * u; g.setLineDash([]);
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * sep, ny = (b[0] - a[0]) / L * sep;
     g.beginPath(); g.moveTo(a[0] + nx, a[1] + ny); g.lineTo(b[0] + nx, b[1] + ny); g.lineTo(b[0] - nx, b[1] - ny); g.lineTo(a[0] - nx, a[1] - ny); g.closePath(); g.stroke();
@@ -397,7 +397,8 @@ export function rellenoArea(g, tipo, w, h, col, u = 1) {
   g.stroke(); g.restore();
 }
 /* Etiqueta de un equipo o una canalización: texto subrayado con línea guía hasta su dueño.
-   et = { dx, dy (posición propia, px de la foto, desde el ancla), tam, fijo, oculta }. Sin dx/dy va en su lugar por defecto.
+   et = { dx, dy (posición propia, px de la foto, desde el ancla), ax, ay (adónde apunta la línea guía, px de la foto desde el ancla),
+   tam, fijo, oculta }. Sin dx/dy va en su lugar por defecto; sin ax/ay la guía apunta a su dueño.
    En el editor deja su caja en o.hits para poder elegirla y arrastrarla. */
 function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach, k, V, u, plot, color }) {
   et = et || {}; if (et.oculta || !txt) return;
@@ -406,13 +407,14 @@ function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach,
   const L = et.dx != null ? Tp([anchorF[0] + et.dx, anchorF[1] + et.dy]) : def;
   g.font = fuente(size);
   const ue = UD;   // márgenes del texto, en la misma unidad que el texto
-  const wt = g.measureText(txt).width + 4 * ue, A = attach(L), izq = et.dx != null ? L[0] < A[0] : !!izqDef;
+  const wt = g.measureText(txt).width + 4 * ue, A = et.ax != null ? Tp([anchorF[0] + et.ax, anchorF[1] + et.ay]) : attach(L), izq = et.dx != null ? L[0] < A[0] : !!izqDef;
   const x0 = izq ? L[0] - wt : L[0], x1 = izq ? L[0] : L[0] + wt;
-  g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(L[0], L[1]); g.lineTo(izq ? x0 : x1, L[1]); g.strokeStyle = tc('#222'); g.lineWidth = .8 * u; g.stroke();
+  g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(L[0], L[1]); g.lineTo(izq ? x0 : x1, L[1]); g.strokeStyle = tc('#222'); g.lineWidth = .55 * u; g.stroke();
+  if (et.ax != null) { g.beginPath(); g.arc(A[0], A[1], Math.max(1.2, 1.4 * u), 0, 7); g.fillStyle = tc('#222'); g.fill(); }   // punto donde indica
   texto(g, txt, izq ? x1 - 2 * ue : x0 + 2 * ue, L[1] - 3 * ue, { size, color, halo: hl('rgba(0,0,0,.75)'), align: izq ? 'right' : 'left' });
   const caja = [x0 - 2, L[1] - size - 4 * ue, x1 + 2, L[1] + 3];
-  if (o.hits) o.hits.push({ t: 'etq', of, id, caja, txt, anchor: anchorF, pos: [(L[0] + V.ox) / k, (L[1] + V.oy) / k] });
-  if (!plot && o.sel && o.sel.t === 'etq' && o.sel.of === of && o.sel.id === id) { g.setLineDash([4, 3]); g.strokeStyle = et.fijo ? '#9DB0BD' : '#FAB704'; g.lineWidth = 1; g.strokeRect(caja[0], caja[1], caja[2] - caja[0], caja[3] - caja[1]); g.setLineDash([]); }
+  if (o.hits) o.hits.push({ t: 'etq', of, id, caja, txt, anchor: anchorF, pos: [(L[0] + V.ox) / k, (L[1] + V.oy) / k], punta: [(A[0] + V.ox) / k, (A[1] + V.oy) / k] });
+  if (!plot && o.sel && o.sel.t === 'etq' && o.sel.of === of && o.sel.id === id) { g.setLineDash([4, 3]); g.strokeStyle = et.fijo ? '#9DB0BD' : '#FAB704'; g.lineWidth = 1; g.strokeRect(caja[0], caja[1], caja[2] - caja[0], caja[3] - caja[1]); g.setLineDash([]); if (!et.fijo) grips(g, [A]); }
 }
 /* Nombre de un elemento (zona) escrito dentro de su área, en su color, en hasta 3 líneas. Busca el tamaño más
    grande que quepa (desde el de las etiquetas hasta menos de la mitad); si no cabe, devuelve false (va como etiqueta). */
@@ -506,23 +508,31 @@ export function textoCota(p, ct) {
 const esSel = (o, t, id) => !!o.sel && ((o.sel.t === t && o.sel.id === id) || (o.sel.t === 'multi' && o.sel.items.some(x => x.t === t && x.id === id)));
 export function grips(g, pts) { pts.forEach(q => { g.fillStyle = '#3D7BFF'; g.fillRect(q[0] - 4, q[1] - 4, 8, 8); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(q[0] - 4, q[1] - 4, 8, 8); }); }
 
-/* Norte (rosa de 8 puntas): negro = tinta negra (sin foto o elegido «Negro»); si no, blanco (sobre la foto o elegido «Blanco»).
+/* Norte como el de los planos: rosa de 8 puntas (cardinales largas, diagonales cortas), cada punta partida en
+   mitad roja y mitad negra, aro fino y una línea delgada desde la punta norte hasta la «N».
+   negro = sin foto o elegido «Negro» (aro, línea y letra negros); si no, blancos sobre la foto (elegido «Blanco» o automático).
    Los grosores van con su tamaño, así se ve igual en pantalla, en el informe y en las láminas. */
 export function dibujarNorte(g, c, angDeg, L, negro, sel) {
-  const a = angDeg * Math.PI / 180, r = L * .32, w = Math.max(1.1, L * .035), tinta = negro ? '#111' : '#fff';
-  g.save(); g.translate(c[0], c[1]); g.rotate(a);
-  const col = negro ? '#C0272D' : '#FF4D4D';
-  g.strokeStyle = sel ? '#FAB704' : tinta; g.lineWidth = w;
-  g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke();
-  for (let i = 0; i < 8; i++) {
-    const t = i * Math.PI / 4 - Math.PI / 2, R = i % 2 ? r * .9 : r * 1.5, t1 = t - Math.PI / 8, t2 = t + Math.PI / 8;
-    g.beginPath(); g.moveTo(Math.cos(t) * R, Math.sin(t) * R); g.lineTo(Math.cos(t1) * r * .25, Math.sin(t1) * r * .25); g.lineTo(0, 0); g.closePath(); g.fillStyle = col; g.fill();
-    g.beginPath(); g.moveTo(Math.cos(t) * R, Math.sin(t) * R); g.lineTo(Math.cos(t2) * r * .25, Math.sin(t2) * r * .25); g.lineTo(0, 0); g.closePath(); g.fillStyle = tinta; g.fill(); g.strokeStyle = col; g.lineWidth = w * .7; g.stroke();
-  }
-  g.strokeStyle = sel ? '#FAB704' : tinta; g.lineWidth = w * 1.1; g.beginPath(); g.moveTo(0, -r * 1.5); g.lineTo(0, -L); g.stroke();
+  const a = angDeg * Math.PI / 180, tinta = sel ? '#FAB704' : negro ? '#111' : '#fff', borde = negro ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.8)';
+  const fino = Math.max(.6, L * .016), r = L * .36, RC = L * .62, RD = L * .34, base = L * .075;
+  const ROJO = '#B3121A', NEGRO_P = '#151515';
+  g.save(); g.translate(c[0], c[1]); g.rotate(a); g.lineJoin = 'miter';
+  // aro
+  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.strokeStyle = tinta; g.lineWidth = fino; g.stroke();
+  // puntas: primero las diagonales (quedan debajo), después las cardinales
+  const punta = (t, R) => {
+    const tip = [Math.cos(t) * R, Math.sin(t) * R], l = [Math.cos(t - Math.PI / 2) * base, Math.sin(t - Math.PI / 2) * base], d = [Math.cos(t + Math.PI / 2) * base, Math.sin(t + Math.PI / 2) * base];
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(tip[0], tip[1]); g.lineTo(l[0], l[1]); g.closePath(); g.fillStyle = ROJO; g.fill();
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(tip[0], tip[1]); g.lineTo(d[0], d[1]); g.closePath(); g.fillStyle = NEGRO_P; g.fill();
+    g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(tip[0], tip[1]); g.lineTo(d[0], d[1]); g.strokeStyle = borde; g.lineWidth = fino * .6; g.stroke();
+  };
+  for (let i = 0; i < 4; i++) punta(i * Math.PI / 2 - Math.PI / 4, RD);
+  for (let i = 0; i < 4; i++) punta(i * Math.PI / 2 - Math.PI / 2, RC);
+  // línea hasta la N
+  g.beginPath(); g.moveTo(0, -RC); g.lineTo(0, -L); g.strokeStyle = tinta; g.lineWidth = fino; g.stroke();
   g.restore();
-  const tl = [c[0] + Math.sin(a) * L * 1.25, c[1] - Math.cos(a) * L * 1.25];
-  texto(g, 'N', tl[0], tl[1], { size: L * .38, color: tinta, halo: negro ? null : 'rgba(0,0,0,.55)', align: 'center', base: 'middle', bold: true });
+  const tl = [c[0] + Math.sin(a) * L * 1.2, c[1] - Math.cos(a) * L * 1.2];
+  texto(g, 'N', tl[0], tl[1], { size: L * .3, color: tinta, halo: negro ? null : 'rgba(0,0,0,.55)', align: 'center', base: 'middle', font: '"Times New Roman", Georgia, serif', peso: 700 });
   return { c, tip: [c[0] + Math.sin(a) * L, c[1] - Math.cos(a) * L], r, L };
 }
 
@@ -546,7 +556,7 @@ function pastilla(g, w, h, y, col, lw, u) {
 }
 function equipoLibre(g, e, w, h, plot, u, relleno) {
   let col = e.color || '#FFFFFF'; if (plot && col === '#FFFFFF') col = '#222';
-  g.fillStyle = relleno; g.fillRect(-w / 2, -h / 2, w, h); g.strokeStyle = col; g.lineWidth = 1.3 * u; g.strokeRect(-w / 2, -h / 2, w, h);
+  g.fillStyle = relleno; g.fillRect(-w / 2, -h / 2, w, h); g.strokeStyle = col; g.lineWidth = 1 * u; g.strokeRect(-w / 2, -h / 2, w, h);
   if (e.txt) textoMultilinea(g, e.txt, w * .9, h * .9, col, u);
 }
 function textoMultilinea(g, txt, w, h, col, u) {
@@ -555,7 +565,7 @@ function textoMultilinea(g, txt, w, h, col, u) {
 }
 export function equipoFrente(g, e, E, md, w, h, plot, u) {
   const col = plot ? (E.c === '#FFE14D' ? '#C9A800' : E.c === '#FF3DFF' ? '#C000C0' : E.c === '#00E5FF' ? '#0097A7' : E.c === '#FFFFFF' ? '#222' : E.c) : E.c;
-  const lw = 1.3 * u, relleno = plot ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.08)';
+  const lw = 1 * u, relleno = plot ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.08)';
   g.strokeStyle = col; g.lineWidth = lw;
   const caja = (r = 0) => { rrect(g, -w / 2, -h / 2, w, h, r); g.fillStyle = relleno; g.fill(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
   switch (e.k) {
@@ -577,7 +587,7 @@ export function equipoFrente(g, e, E, md, w, h, plot, u) {
     case 'ev': caja(Math.min(w, h) * .25); g.beginPath(); g.arc(0, -h * .15, w * .28, 0, Math.PI * 2); g.stroke(); texto(g, 'EV', 0, -h * .15, { size: Math.min(w * .25, 11 * UD), color: col, align: 'center', base: 'middle', bold: true }); break;
     case 'bc': caja(); g.beginPath(); g.arc(w * .15, 0, h * .35, 0, Math.PI * 2); g.stroke(); g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.moveTo(w * .15, 0); g.lineTo(w * .15 + Math.cos(a) * h * .3, Math.sin(a) * h * .3); } g.stroke(); break;
     case 'libre': equipoLibre(g, e, w, h, plot, u, relleno); break;
-    case 'marca': g.lineWidth = 2.6 * u; g.strokeStyle = plot ? '#E00000' : '#FF2B2B'; g.strokeRect(-w / 2, -h / 2, w, h); break;
+    case 'marca': g.lineWidth = 1.7 * u; g.strokeStyle = plot ? '#E00000' : '#FF2B2B'; g.strokeRect(-w / 2, -h / 2, w, h); break;
     case 'bpc': g.fillStyle = relleno; g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); break;
     case 'cp': g.fillStyle = plot ? 'rgba(0,183,212,.22)' : 'rgba(0,229,255,.32)'; g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); break;   // caja de paso: área celeste
     case 'cdj': g.fillStyle = plot ? 'rgba(192,0,192,.18)' : 'rgba(255,61,255,.28)'; g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); break;
@@ -604,11 +614,11 @@ function simboloPlanta(g, e, E, a, col, plot, u) {
 }
 export function equipoPlanta(g, e, E, w, h, plot, u) {
   const col = plot && E.c === '#FFFFFF' ? '#222' : plot && E.c === '#FFE14D' ? '#C9A800' : E.c;
-  if (e.k === 'marca') { g.lineWidth = 2.6 * u; g.strokeStyle = plot ? '#E00000' : '#FF2B2B'; g.strokeRect(-w / 2, -h / 2, w, h); return; }
+  if (e.k === 'marca') { g.lineWidth = 1.7 * u; g.strokeStyle = plot ? '#E00000' : '#FF2B2B'; g.strokeRect(-w / 2, -h / 2, w, h); return; }
   if (e.k === 'libre') { equipoLibre(g, e, w, h, plot, u, plot ? '#fff' : 'rgba(10,20,28,.6)'); return; }
   return simboloPlanta(g, e, E, Math.min(w, h), col, plot, u);   // de referencia: solo el símbolo
   g.fillStyle = plot ? '#fff' : 'rgba(10,20,28,.8)'; g.fillRect(-w / 2, -h / 2, w, h);
-  g.lineWidth = 1.4 * u; g.strokeStyle = col; g.strokeRect(-w / 2, -h / 2, w, h);
+  g.lineWidth = 1.1 * u; g.strokeStyle = col; g.strokeRect(-w / 2, -h / 2, w, h);
   if (e.k === 'inv') {                                             // símbolo del inversor (~ / =) en un cuadrado al centro, sin estirarlo
     const a = Math.min(w, h) * .82, x = -a / 2, y = -a / 2; g.lineWidth = 1 * u; g.strokeRect(x, y, a, a); g.beginPath(); g.moveTo(x, y + a); g.lineTo(x + a, y); g.stroke();
     g.beginPath(); g.moveTo(x + a * .12, y + a * .3); g.quadraticCurveTo(x + a * .22, y + a * .08, x + a * .32, y + a * .3); g.quadraticCurveTo(x + a * .42, y + a * .52, x + a * .52, y + a * .3); g.stroke();

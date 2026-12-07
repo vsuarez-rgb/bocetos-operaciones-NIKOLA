@@ -10,7 +10,8 @@ Referencias: ON 982 (TFV separado), ON 963 (TGyFV) y ON 909 (SmartGuard + bater�
 | Unilineal parte 1, F1–F5: `js/fuente-datos.js` como fuente única, rayas «----» en los datos vacíos, unilineal llenado desde la ficha, textos fijos como AutoCAD, letra 35 % más grande | b479e21 → 97050b7 |
 | Unilineal editable: ya no se pega el «Falta: …» a los textos | cd8e54d |
 | Letras como AutoCAD (Arial y notas monoespaciadas, sin borde) y menú «Aa Letras» (blancas o negras; todas las páginas, solo planos, esta página o las elegidas) | 898a701 |
-| F6a: configuración del sistema y tramos (`js/tramos.js`), migración, tablas con filas `{TRAMO …}`, Lámina 02, arreglos de paso | sin commit |
+| F6a: configuración del sistema y tramos (`js/tramos.js`), migración, tablas con filas `{TRAMO …}`, Lámina 02, arreglos de paso | 04534b1 |
+| F6b: unilineal como el ON 909 (etiqueta por tramo CA, cadena con SmartGuard, TEV, cargador y batería desde la ficha, ajuste al alto) | sin commit |
 
 ## Cómo se trabaja
 
@@ -24,7 +25,9 @@ Referencias: ON 982 (TFV separado), ON 963 (TGyFV) y ON 909 (SmartGuard + bater�
 
 ## F6 · Configuración del sistema y tramos
 
-Se partió en **F6a** (datos, tramos, tablas y arreglos de paso: hecha) y **F6b** (unilineal como el ON 909: pendiente).
+Se partió en **F6a** (datos, tramos, tablas y arreglos de paso: hecha) y **F6b** (unilineal como el ON 909: hecha). Sigue **F7**.
+
+**F6b, decidido al hacerla:** con SmartGuard el empalme entra al GRID y el BACKUP alimenta el tablero general por el eje (ya no se dibuja «② Consumos con respaldo»); la etiqueta SmartGuard – Empalme va bajo el empalme con guía, como en el ON 909. El TEV lleva «Tablero plástico / Grado protección IP65 / ---- circuitos» (la ficha no tiene datos del TEV). Cargador: SAVE Marca + Modelo, tipo, corriente máxima y capacidad (filas 360–366). Batería: BATERÍA Marca + Módulo de potencia, Modelo, Química, Energía, Potencia máxima y peak, Tensión (filas 94–103). Si el dibujo no cabe en el alto de la hoja se achica entero.
 
 **Filas reales de la ficha (Distancia):** UG – Inversor 190, Inversor – TFV 224, TFV – TG 258, TG – Empalme 292, TG – SAVE 326 (cargador). No hay filas para SmartGuard, batería ni TEV – Cargador: esos largos salen del dibujo o del panel.
 

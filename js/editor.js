@@ -64,6 +64,22 @@ export function abrirEditor(p, volver) {
 export function cerrarEditor() { window.removeEventListener('keydown', teclas); window.removeEventListener('resize', onResize); E = null; }
 const esPagina = () => E && (E.step === 'lamina' || E.step === 'ficha' || E.step === 'informe' || E.step === 'unilineal');   // pasos sin canvas
 const onResize = () => { if (E && !esPagina()) { dibujarTodo(); } };
+/* Ancho del panel derecho: se arrastra su borde izquierdo (queda guardado en este navegador; doble clic vuelve al normal) */
+const PW_MIN = 260, PW_MAX = 820;
+function anchoPanel() {
+  const body = $('.ed-body'), tira = $('#propsTira'); if (!body || !tira) return;
+  let pw = 0; try { pw = +localStorage.getItem('nk-props-w') || 0; } catch (e) { /* sin almacenamiento */ }
+  if (pw) body.style.setProperty('--pw', Math.min(PW_MAX, Math.max(PW_MIN, pw)) + 'px');
+  tira.addEventListener('pointerdown', ev => {
+    ev.preventDefault(); tira.setPointerCapture(ev.pointerId); tira.classList.add('on'); let w = 0, raf = 0;
+    const mover = e2 => { const r = body.getBoundingClientRect(); w = Math.round(Math.min(PW_MAX, r.width * .6, Math.max(PW_MIN, r.right - e2.clientX))); body.style.setProperty('--pw', w + 'px');
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; onResize(); }); };
+    const soltar = () => { tira.classList.remove('on'); tira.removeEventListener('pointermove', mover); tira.removeEventListener('pointerup', soltar); tira.removeEventListener('pointercancel', soltar);
+      if (w) { try { localStorage.setItem('nk-props-w', String(w)); } catch (e) { /* sin almacenamiento */ } } onResize(); };
+    tira.addEventListener('pointermove', mover); tira.addEventListener('pointerup', soltar); tira.addEventListener('pointercancel', soltar);
+  });
+  tira.addEventListener('dblclick', () => { body.style.removeProperty('--pw'); try { localStorage.removeItem('nk-props-w'); } catch (e) { /* sin almacenamiento */ } onResize(); });
+}
 
 /* ---------- Cambios, deshacer y guardado automático ---------- */
 const snap = () => JSON.stringify(E.proyecto, (k, v) => k === 'img' ? undefined : v);
@@ -132,6 +148,7 @@ function render() {
     </main>
     ${esPagina() ? '' : '<aside class="pop-bl" id="popBloque" hidden></aside>'}
     <aside class="props" id="props"></aside>
+    <div class="props-tira" id="propsTira" title="Arrastra para cambiar el ancho del panel · doble clic vuelve al ancho normal"></div>
   </div>
   ${esPagina() ? '' : barraHojas()}
   ${esPagina() ? '' : `<footer class="cmd">
@@ -148,6 +165,7 @@ function render() {
     <span>${escala(p) ? `1 px = ${fmt(escala(p), 1)} mm` : 'Sin escala'}</span>
 
   </div>`}`;
+  anchoPanel();
   panel();
   if (conDeshacerPagina()) E.ultimo = snap();   // punto de partida para Ctrl+Z en informe y láminas
   if (E.step === 'lamina') { vistaLamina($('#laminaWrap'), E.proyecto, E.R, E.SI); return; }
@@ -492,6 +510,8 @@ function gripEn(q) {
   if (s.t === 'fig') { const f = (E.p.figPaneles || []).find(x => x.id === s.id); const i = f ? f.pts.findIndex(v => dist(v, q) < d) : -1; if (i >= 0) return { arr: f.pts, i }; }
   if (s.t === 'forma') { const f = (E.p.figuras || []).find(x => x.id === s.id); const i = f ? f.pts.findIndex(v => dist(v, q) < d) : -1; if (i >= 0) return { arr: f.pts, i }; }
   if (s.t === 'texto') { const t = E.p.textos.find(x => x.id === s.id); if (t && t.guia && dist(t.guia, q) < d) return { obj: t, k: 'guia' }; }
+  // punta de la línea guía de una etiqueta: se arrastra para cambiar a qué apunta
+  if (s.t === 'etq') { const ow = duenoEtq(s), h = (E.hits || []).find(x => x.t === 'etq' && x.of === s.of && x.id === s.id); if (ow && h && h.punta && !(ow.etq && ow.etq.fijo) && dist(h.punta, q) < d) return { etqPunta: (ow.etq ||= {}), ancla: h.anchor }; }
   if (s.t === 'det') { const b = (E.p.detalles || []).find(x => x.id === s.id); if (b && dist(b.c, q) < Math.max(d, radioBurbuja(b) / (b.z || 3))) return { obj: b, k: 'c' }; }
   if (s.t === 'cota') { const c = E.p.cotas.find(x => x.id === s.id); if (c) { if (dist(c.a, q) < d) return { obj: c, k: 'a' }; if (dist(c.b, q) < d) return { obj: c, k: 'b' }; } }
   // ubicación propuesta y bandeja: cada esquina estira el rectángulo (la esquina opuesta queda fija)
@@ -640,6 +660,7 @@ function move(ev) {
         const lado = Math.max(Math.abs(l[0]), Math.abs(l[1])), l2 = [Math.sign(l[0] || 1) * lado, Math.sign(l[1] || 1) * lado], c2 = Math.cos(g2.a), s2 = Math.sin(g2.a), w2 = [l2[0] * c2 - l2[1] * s2, l2[0] * s2 + l2[1] * c2];
         e.mw = e.mh = Math.max(40, Math.round(lado * g2.mmPx)); e.x = g2.fijo[0] + w2[0] / 2; e.y = g2.fijo[1] + w2[1] / 2;
       } else { e.mw = Math.max(20, Math.round(Math.abs(l[0]) * g2.mmPx)); e.mh = Math.max(20, Math.round(Math.abs(l[1]) * g2.mmPx)); e.x = g2.fijo[0] + v[0] / 2; e.y = g2.fijo[1] + v[1] / 2; } }
+    else if (D.kind === 'grip' && D.gr.etqPunta) { const qq = cursorFoto(); D.gr.etqPunta.ax = qq[0] - D.gr.ancla[0]; D.gr.etqPunta.ay = qq[1] - D.gr.ancla[1]; }
     else if (D.kind === 'grip' && D.gr.eq) { const e = D.gr.eq; e.f = Math.max(.1, Math.min(20, Math.round(D.gr.f0 * dist([e.x, e.y], q) / D.gr.d0 * 100) / 100)); }
     else if (D.kind === 'grip') { const qq = cursorFoto(); if (D.gr.arr) D.gr.arr[D.gr.i] = qq; else D.gr.obj[D.gr.k] = qq; recalcular(); }
     else if (D.kind === 'mover' || D.kind === 'moverBloque') {
@@ -1284,8 +1305,8 @@ function propsSel(s, { num, rango, seg }) {
     return `<label class="f"><span>Texto</span><input class="in" data-campo="etq.txt" value="${esc(txt)}" placeholder="${esc(ph || '')}"></label>
       ${rango('etq.tam', Math.round((et.tam || 1) * 100), 20, 1000, 'Tamaño', ' %')}
       <label class="chk"><input type="checkbox" data-campo="etq.fijo" ${et.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>
-      <p class="mut">Arrástrala para ponerla donde quieras; la línea guía la sigue.</p>
-      <div class="row wrap">${et.dx != null ? '<button class="btn sm" data-act="etq-reset">Volver a su lugar</button>' : ''}<button class="btn sm del" data-act="etq-quitar">${ic('trash', 14)} Quitar etiqueta</button></div>`; }
+      <p class="mut">Arrástrala para ponerla donde quieras; la línea guía la sigue. Arrastra el punto azul de la punta para cambiar dónde indica.</p>
+      <div class="row wrap">${et.dx != null || et.ax != null ? '<button class="btn sm" data-act="etq-reset">Volver a su lugar</button>' : ''}<button class="btn sm del" data-act="etq-quitar">${ic('trash', 14)} Quitar etiqueta</button></div>`; }
   if (s.t === 'fig') { const f = (p.figPaneles || []).find(x => x.id === s.id); if (!f) return '';
     return `${f.pts.length === 4 ? seg('fig.tipo', f.tipo, [['grid', 'Cuadrícula'], ['poly', 'Figura entera']]) : ''}
       ${f.tipo === 'grid' ? `<div class="f"><span>Paneles</span><span class="row">${stepper('fig.f', f.f)} filas × ${stepper('fig.c', f.c)} col.</span></div>` : ''}
@@ -1430,7 +1451,7 @@ document.addEventListener('click', ev => {
       p.zonas.forEach(z => { if (k2 === 'quitar' && z.etq) delete z.etq.ver; if (k2 === 'lugar' && z.etq) { delete z.etq.dx; delete z.etq.dy; } }); E.sel = null; despues(); break; }
     case 'hoja-renombrar': renombrarHoja(); break;
     case 'hoja-duplicar': duplicarHoja(); break;
-    case 'etq-reset': { const ow = duenoEtq(E.sel); if (ow && ow.etq) { antes(); delete ow.etq.dx; delete ow.etq.dy; despues(); } break; }
+    case 'etq-reset': { const ow = duenoEtq(E.sel); if (ow && ow.etq) { antes(); delete ow.etq.dx; delete ow.etq.dy; delete ow.etq.ax; delete ow.etq.ay; despues(); } break; }
     case 'etq-quitar': borrarSel(); break;
     case 'eq-guardar': guardarComoEquipo(); break;
     case 'eq-tam0': { const e = E.sel && p.equipos.find(x => x.id === E.sel.id); if (e) { antes(); delete e.mw; delete e.mh; delete e.f; despues(); } break; }
