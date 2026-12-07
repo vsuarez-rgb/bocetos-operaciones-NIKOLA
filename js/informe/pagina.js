@@ -9,6 +9,7 @@ import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { tableroSVG } from '../tablero.js';
 import { textoNotasObra } from '../notas-obra.js';
+import { anclajeSVG, cubiertaDe } from '../anclajes.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -127,6 +128,12 @@ async function interior(b, ctx) {
         ${b.titulo ? `<thead><tr><th colspan="${n}" class="tb-tit c-${b.tituloColor || 'negro'}"${editor ? ' data-celda="t"' : ''}>${rellenar(b.titulo, datos, { editor })}</th></tr></thead>` : ''}
         <tbody>${filas.map((f, i) => `<tr>${Array.from({ length: n }, (_, j) => celda(f[j] ?? '', b.cabecera && i === 0, i, j)).join('')}</tr>`).join('')}</tbody></table>`;
     }
+    case 'anclaje': {
+      const sv = anclajeSVG(cubiertaDe(p, b.cubierta));
+      return sv || (editor ? '<div class="bq-vacio">Detalle de anclaje<b>Falta el tipo de cubierta</b><span>Elígelo en el paso Techos o en este bloque</span></div>' : '');
+    }
+    case 'importante':
+      return `<div class="bq-imp" style="font-size:${b.tam || 11}pt;text-align:${{ izq: 'left', der: 'right' }[b.alinear] || 'center'}">${rellenar(b.texto ?? 'IMPORTANTE', datos, { editor })}</div>${flechaImportante(b, editor)}`;
     case 'tablero': { const R = calcular(p); return tableroSVG(p, R, calcStrings(p, R), { cual: b.cual || '', editor }).svg; }
     case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null); }
     case 'lamina': {
@@ -151,6 +158,21 @@ async function interior(b, ctx) {
     case 'recuadro': return '';
   }
   return '';
+}
+
+/* Flecha del bloque «IMPORTANTE»: de su borde a la punta (b.px, b.py: mm desde la esquina del bloque; se mueve con él).
+   Si la punta queda dentro del bloque no se dibuja. En el editor, la punta es un punto rojo que se arrastra. */
+export function flechaImportante(b, editor) {
+  if (b.px == null) return '';
+  const w = b.w, h = b.h, tx = b.px, ty = b.py, sx = Math.max(0, Math.min(w, tx)), sy = Math.max(0, Math.min(h, ty)), L = Math.hypot(tx - sx, ty - sy);
+  const n2 = v => Math.round(v * 100) / 100;
+  let f = '';
+  if (L > 1) {
+    const ux = (tx - sx) / L, uy = (ty - sy) / L, cab = Math.min(3, L * .5), bx = tx - ux * cab, by = ty - uy * cab;
+    f = `<line x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(bx)}" y2="${n2(by)}" stroke="#D7262E" stroke-width=".45"/><polygon points="${n2(tx)},${n2(ty)} ${n2(bx - uy * 1.2)},${n2(by + ux * 1.2)} ${n2(bx + uy * 1.2)},${n2(by - ux * 1.2)}" fill="#D7262E"/>`;
+  }
+  const grip = editor ? `<circle class="bq-punta" cx="${n2(tx)}" cy="${n2(ty)}" r="1.6" fill="#D7262E" fill-opacity=".35" stroke="#D7262E" stroke-width=".3"><title>Arrastra para apuntar</title></circle>` : '';
+  return `<svg class="bq-flecha" viewBox="0 0 ${n2(w)} ${n2(h)}" style="position:absolute;left:0;top:0;width:${w}mm;height:${h}mm;overflow:visible;pointer-events:none">${f}${grip}</svg>`;
 }
 
 /* La hoja A1 (841 × 594) dentro del bloque: escala y corrimiento (preserveAspectRatio meet) */
@@ -186,12 +208,14 @@ export const CSS_PAGINA = `
 .pg .bq-img { width: 100%; height: 100%; display: block; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }
 .pg .bq-capa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
+.pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-anclaje svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
 .pg .bq-tb { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-family: 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif; font-style: italic; }
 .pg .bq-tb th, .pg .bq-tb td { border: .25mm solid #111; padding: .6mm 1.4mm; text-align: left; vertical-align: middle; font-weight: 400; overflow-wrap: anywhere; }
 .pg .bq-tb th { text-align: center; font-style: normal; font-family: Arial, sans-serif; }
 .pg .bq-tb .tb-tit { font-size: 1.35em; font-style: italic; font-family: 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif; letter-spacing: .04em; }
 .pg .bq-tb.normal { font-style: normal; font-family: Arial, sans-serif; } .pg .bq-tb.normal td { vertical-align: top; padding: 1.5mm 2mm; }
 .pg .bq-tb.normal .tb-tit { font-family: Arial, sans-serif; font-style: normal; font-weight: 700; font-size: 1.05em; letter-spacing: 0; }
+.pg .bq-imp { width: 100%; height: 100%; color: #D7262E; font-weight: 700; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; }
+.pg .bq-imp .c-rojo { color: #D7262E; } .pg .bq-punta { pointer-events: all; cursor: move; }
 .pg .c-rojo { color: #D7262E; } .pg .c-azul { color: #082537; } .pg .c-gris { color: #5b6770; }
 `;

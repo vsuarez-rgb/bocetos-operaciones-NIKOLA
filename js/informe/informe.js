@@ -16,8 +16,9 @@ import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero } from './modelo.js';
 import { tableroSVG } from '../tablero.js';
-import { notasSugeridas, marcada } from '../notas-obra.js';
-import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
+import { notasSugeridas, marcada, CUBIERTAS, ANCLAJE } from '../notas-obra.js';
+import { cubiertaDe } from '../anclajes.js';
+import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1, flechaImportante } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
 /* editPl: «Editar plantilla» encendido (el cajetín de las láminas se puede elegir y mover); al editar una plantilla guardada, siempre */
@@ -46,7 +47,7 @@ export async function vistaInforme(el, p, cb = {}) {
   for (const pg of informe().paginas) pg.seccion ||= seccionDe(pg);
   // tablas de tramos de antes (3 filas fijas) → una fila que se repite por tramo; las plantillas guardadas, solo en memoria
   migrarTablasTramos(informe().paginas); migrarTablasTramos(S.mias); migrarTablasTramos(Object.values(S.editadas));
-  // la imagen vacía «Layout del tablero» → el frente del tablero dibujado (F7)
+  // las imágenes vacías «Layout del tablero» y «Detalle de anclaje» → el frente del tablero (F7) y el detalle de anclaje (F8)
   migrarImagenTablero(informe().paginas); migrarImagenTablero(S.mias); migrarImagenTablero(Object.values(S.editadas));
   if (!pagAct()) S.pag = informe().paginas[0]?.id || null;
   pintar();
@@ -224,6 +225,17 @@ function propsBloque(b) {
   if (b.tipo === 'cuadro') h += sel('cuadro', 'Cuadro', [['cc', 'Generación CC (strings)'], ['ca', 'Generación CA (inversor)'], ['caida', 'Caída de tensión del alimentador']]);
   if (b.tipo === 'notas') h += '<p class="mut">Las notas se escriben abajo, en «Datos de las láminas › Notas». Las de cantidad de módulos y potencias se agregan solas.</p>';
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
+  if (b.tipo === 'anclaje') {
+    const k = cubiertaDe(S.p, ''), nom = CUBIERTAS.find(c => c[0] === k)?.[1];
+    h += sel('cubierta', 'Cubierta', [['', `La del proyecto (${nom ? nom.toLowerCase() : 'sin definir en Techos'})`], ...CUBIERTAS.map(([v, n]) => [v, `${n} · ${ANCLAJE[v]}`])])
+      + '<p class="mut">Corte esquemático (sin escala) de cómo se fija la estructura. Sale de la cubierta del primer techo que la tenga (paso Techos), o de la que elijas aquí.</p>';
+  }
+  if (b.tipo === 'importante') {
+    h += `<label class="f"><span>Texto (en rojo)</span><textarea class="in" rows="3" data-in="b.texto">${esc(b.texto ?? 'IMPORTANTE')}</textarea></label>
+      <div class="row">${num('tam', 'Letra (pt)', .5)}${sel('alinear', 'Alinear', [['', 'Centro'], ['izq', 'Izquierda'], ['der', 'Derecha']])}</div>
+      <button class="btn sm" data-act="in-imp-flecha">${b.px == null ? 'Poner flecha' : 'Quitar flecha'}</button>
+      <p class="mut">Arrastra el punto rojo de la punta para apuntar a algo de la página; la flecha se mueve con el bloque.</p>`;
+  }
   if (b.tipo === 'tablero') {
     const R = calcular(S.p), T = tableroSVG(S.p, R, calcStrings(S.p, R), { cual: b.cual || '' }), n = Object.keys(S.p.tablero?.textos || {}).length;
     h += sel('cual', 'Qué tablero', [['', T.tableros.length > 1 ? 'Todos, uno al lado del otro' : T.tableros[0]?.titulo || 'Tablero'], ...(T.tableros.length > 1 ? T.tableros.map(t => [t.k, t.titulo]) : [])]);
@@ -250,6 +262,7 @@ export function accionInforme(a, el) {
   const repintar = () => { cambio(); pintar(); };
   switch (a) {
     case 'in-pag': if (S.arrastro) break; salirEncuadre(false); if (S.plantilla) { clearTimeout(tPlantilla); guardarPlantillaEditada(); S.plantilla = null; } S.pag = el.dataset.id; S.sel = null; S.zoom = null; pintar(); break;
+    case 'in-imp-flecha': if (!b) break; if (b.px == null) { b.px = b.w + 15; b.py = b.h + 15; } else { delete b.px; delete b.py; } repintar(); panel(); break;
     case 'in-tab-textos': if (S.p.tablero) delete S.p.tablero.textos; cambio(); repintarPagina().then(panel); break;
     case 'in-nueva': dialogoNueva(el.dataset.k || (pg ? seccionDe(pg) : 'informe')); break;
     case 'in-paquete': agregarPaquete(el.dataset.k); break;
@@ -617,6 +630,7 @@ document.addEventListener('pointerdown', ev => {
     D = { b, el: sub, modo: ev.target.classList.contains('bq-h') ? 'subtam' : 'sub', k, c: { ...c }, esc0, ox, oy, sx: ev.clientX, sy: ev.clientY, movio: false };
     return;
   }
+  if (b.tipo === 'importante' && ev.target.closest('.bq-punta')) { D = { b, el: bq, modo: 'punta', sx: ev.clientX, sy: ev.clientY, px: b.px, py: b.py, movio: false }; return; }
   if (esFijo(b)) return;                                           // fijo: solo se selecciona
   const [PW, PH] = medida(pagAct());
   D = { b, el: bq, modo: ev.target.classList.contains('bq-h') ? 'tam' : 'mover', sx: ev.clientX, sy: ev.clientY, x: b.x, y: b.y, w: b.w, h: b.h, PW, PH, movio: false };
@@ -631,6 +645,10 @@ document.addEventListener('pointermove', ev => {
   }
   const k = MM * (S.z || 1), dx = (ev.clientX - D.sx) / k, dy = (ev.clientY - D.sy) / k, paso = ev.shiftKey ? 5 : 1, r = v => Math.round(v / paso) * paso;
   if (Math.abs(dx) + Math.abs(dy) > .5) D.movio = true;
+  if (D.modo === 'punta') {                                         // punta de la flecha del bloque «IMPORTANTE»
+    D.b.px = Math.round((D.px + dx) * 2) / 2; D.b.py = Math.round((D.py + dy) * 2) / 2;
+    const fl = D.el.querySelector('.bq-flecha'); if (fl) fl.outerHTML = flechaImportante(D.b, true); return;
+  }
   if (D.modo === 'sub' || D.modo === 'subtam') {                  // recuadro de la Lámina 01 (mm de la hoja A1)
     const c = D.c, ax = dx / D.esc0, ay = dy / D.esc0, o = ((D.b.cajas ||= {})[D.k] ||= {}), [AW, AH] = HOJA_A1;
     if (D.modo === 'sub') { o.x = entre(r(c.x + ax), 10, AW - 10 - c.w); o.y = entre(r(c.y + ay), 10, AH - 10 - c.h); D.el.style.left = D.ox + o.x * D.esc0 + 'mm'; D.el.style.top = D.oy + o.y * D.esc0 + 'mm'; }
@@ -660,7 +678,7 @@ document.addEventListener('dblclick', ev => {
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
   if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
   if (b.tipo === 'imagen') { panel(); document.querySelector('#props [data-in-img]')?.click(); }
-  if (b.tipo === 'texto') { panel(); document.querySelector('#props textarea')?.focus(); }
+  if (b.tipo === 'texto' || b.tipo === 'importante') { panel(); document.querySelector('#props textarea')?.focus(); }
 });
 document.addEventListener('keydown', ev => {
   if (!activo() || ev.target.matches('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;

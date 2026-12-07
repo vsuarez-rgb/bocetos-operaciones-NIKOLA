@@ -10,6 +10,8 @@
      tabla     · filas y celdas, también con {Campo}
      unilineal · el diagrama unilineal del proyecto
      tablero   · el frente del tablero (TG o TGyFV, TFV, TEV), de js/tablero.js
+     anclaje   · detalle de anclaje según la cubierta (js/anclajes.js)
+     importante · texto en rojo con una flecha que apunta a un punto de la página
      lamina    · una lámina A1 completa (el "modo plano" de siempre)
      cajetin   · marco, título y cajetín de una lámina (n° de lámina y cuadro resumen salen solos)
      simbologia, notas · las de las láminas
@@ -23,7 +25,7 @@ import { uid } from '../util.js';
 
 export const TAMANOS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], Carta: [216, 279], Oficio: [216, 330] };
 export const medida = pg => { const [a, b] = TAMANOS[pg.tamano] || TAMANOS.A4; return pg.orientacion === 'horizontal' ? [b, a] : [a, b]; };
-export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', tablero: 'Frente del tablero', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
+export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', tablero: 'Frente del tablero', anclaje: 'Detalle de anclaje', importante: 'IMPORTANTE con flecha', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
 
 /* Copia una plantilla (o página) con ids nuevos */
 export function copiarPagina(pg, extra = {}) {
@@ -38,6 +40,8 @@ const DEF_BLOQUE = {
   tabla: () => ({ w: 120, h: 40, titulo: 'TÍTULO', filas: [['Campo', '{PROYECTO Nombre}']], tam: 8, anchos: '35' }),
   unilineal: () => ({ w: 160, h: 190, borde: true }),
   tablero: () => ({ w: 100, h: 104, borde: true, cual: '' }),
+  anclaje: () => ({ w: 84, h: 60, borde: true, cubierta: '' }),
+  importante: () => ({ w: 40, h: 8, texto: 'IMPORTANTE', tam: 11, px: 55, py: 25 }),
   lamina: () => ({ w: 297, h: 210, lamina: '01' }),
   cajetin: () => ({ w: 841, h: 594 }),
   simbologia: () => ({ w: 160, h: 62 }),
@@ -76,13 +80,18 @@ export function migrarTablasTramos(paginas) {
   }
   return n;
 }
-/* La imagen vacía «Layout del tablero» de antes (para subir un dibujo a mano) pasa a ser el frente del tablero dibujado.
-   Si ya tiene una imagen subida, se deja como está. */
+/* Las imágenes vacías de antes (para subir un dibujo a mano) pasan a ser dibujos del proyecto:
+   «Layout del tablero» → frente del tablero (F7) · «Detalle de anclaje» → detalle de anclaje según la cubierta (F8).
+   Si ya tienen una imagen subida, se dejan como están. El anclaje en su lugar de la plantilla baja un poco, para no quedar
+   bajo la tabla RESUMEN CANALIZACIÓN (ahora con una fila por tramo). */
 export function migrarImagenTablero(paginas) {
   let n = 0;
   for (const pg of paginas || []) for (const b of pg.bloques || []) {
-    if (b.tipo !== 'imagen' || b.src || !/^Layout del tablero/.test(b.ayuda || '')) continue;
-    b.tipo = 'tablero'; b.cual = ''; delete b.src; delete b.ajuste; delete b.ayuda; n++;
+    if (b.tipo !== 'imagen' || b.src) continue;
+    if (/^Layout del tablero/.test(b.ayuda || '')) { b.tipo = 'tablero'; b.cual = ''; }
+    else if (/^Detalle de anclaje/.test(b.ayuda || '')) { b.tipo = 'anclaje'; b.cubierta = ''; if (b.x === 12 && b.y === 44 && b.w === 84 && b.h === 84) { b.y = 52; b.h = 78; } }
+    else continue;
+    delete b.src; delete b.ajuste; delete b.ayuda; n++;
   }
   return n;
 }
@@ -145,7 +154,7 @@ export const PLANTILLAS_INCLUIDAS = [
   ]),
   pagina('con-canalizacion', 'Planos contratista', 'Canalización y detalles', 'A4', 'horizontal', [
     canalizacion(8, 6, 88, 32),
-    { tipo: 'imagen', x: 12, y: 44, w: 84, h: 84, src: null, ajuste: 'contener', borde: true, ayuda: 'Detalle de anclaje' },
+    { tipo: 'anclaje', x: 12, y: 52, w: 84, h: 78, borde: true, cubierta: '' },
     T(48, 136, 50, 66, '**INFORMACIÓN IMPORTANTE**\n\n{NOTAS DE OBRA}', { tam: 7.5 }),
     paramPanel(6, 136, 40, 30), paramInversor(6, 170, 40, 30),
     { tipo: 'vista', x: 101, y: 6, w: 190, h: 122, hoja: 'principal', encuadre: 'foto', foto: 100, borde: true },

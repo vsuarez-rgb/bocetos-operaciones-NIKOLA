@@ -15,7 +15,8 @@ Referencias: ON 982 (TFV separado), ON 963 (TGyFV) y ON 909 (SmartGuard + bater�
 | F7a: frente del tablero dibujado (`js/tablero.js`: piezas en mm → SVG; aviso si no caben) | 7d9e135 |
 | F7b: bloque «Frente del tablero» en el informe, migración de la imagen vacía, textos con doble clic | 7d9e135 |
 | F7c: frentes en el DXF, capa TABLERO (1:1 en mm, a la derecha de la planta) | 9eb1744 |
-| F8a: notas de obra sugeridas con casillas, campo {NOTAS DE OBRA}, tipo de cubierta por techo | sin commit |
+| F8a: notas de obra sugeridas con casillas, campo {NOTAS DE OBRA}, tipo de cubierta por techo | eee8b41 |
+| F8b: bloques «Detalle de anclaje» (SVG propio por cubierta) e «IMPORTANTE» con flecha | sin commit |
 
 ## Cómo se trabaja
 
@@ -138,7 +139,9 @@ Las notas se generan como **sugerencias**: una lista con casillas en el panel de
 - **Reserva:** «Considerar espacio para otra batería», si se marca la reserva (punto 7 de PENDIENTES.md).
 - **«IMPORTANTE»** en rojo, con una flecha a un punto de la foto, en cualquier página (punto 4 de PENDIENTES.md).
 
-**F8a hecha (07-12-2026, sin commit):** `js/notas-obra.js` sugiere las notas (espacio muro–inversor con el espacio a los lados del catálogo o 40 cm, inversor–tablero 40 cm, espacio arriba/abajo si el catálogo lo trae, anclaje por cubierta, SmartGuard, reserva de batería sin marcar). Selector «Tipo de cubierta» en cada techo (`r.tipoTecho`). Panel «Notas de obra» con casillas en el informe (`p.notasObra`). Campo `{NOTAS DE OBRA}` (vacío no imprime nada); la plantilla «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE» (las páginas guardadas no se tocan). Bases ajustables: fuera, hasta que el usuario diseñe las bases. **Sigue F8b:** bloque «IMPORTANTE» con flecha y «Detalle de anclaje» en SVG (reemplaza la imagen vacía de esa página).
+**F8a hecha (07-12-2026, eee8b41):** `js/notas-obra.js` sugiere las notas (espacio muro–inversor con el espacio a los lados del catálogo o 40 cm, inversor–tablero 40 cm, espacio arriba/abajo si el catálogo lo trae, anclaje por cubierta, SmartGuard, reserva de batería sin marcar). Selector «Tipo de cubierta» en cada techo (`r.tipoTecho`). Panel «Notas de obra» con casillas en el informe (`p.notasObra`). Campo `{NOTAS DE OBRA}` (vacío no imprime nada); la plantilla «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE» (las páginas guardadas no se tocan). Bases ajustables: fuera, hasta que el usuario diseñe las bases. 
+
+**F8b hecha (07-12-2026, sin commit):** `js/anclajes.js` dibuja el corte esquemático de cada cubierta (anclaje L para mediterránea, zinc y asfáltica; perno doble hilo para teja chilena y de cemento; abrazadera SFS para emballetado; placa con anclaje químico o lastre para losa), con rótulos y guías, sin escala. Bloque «Detalle de anclaje» (cubierta del proyecto o elegida); reemplaza la imagen vacía «Detalle de anclaje» de «Canalización y detalles» (plantilla y páginas guardadas; en su lugar de la plantilla baja a y 52 para no quedar bajo la tabla). Bloque «IMPORTANTE con flecha»: texto rojo y flecha cuya punta se arrastra (`b.px`, `b.py`, relativa al bloque). **Parte 2 (F6–F8) terminada.**
 
 ---
 
