@@ -12,6 +12,7 @@ import { dibujar, cargarImg, colorString, vistaNitida, rectDe, esCerrada, textoC
 import { hoy } from './store.js';
 import { dibujoLibre, VB_UNI, vbLibre } from './uni-dibujo.js';
 import { datosProyecto, vacio, textoDato, campoFicha, RAYA } from './fuente-datos.js';
+import { piezasTableros } from './tablero.js';
 import { BASES_UNI, baseSugerida, baseUni, topologia, TRAMOS, distanciaFicha } from './tramos.js';
 export { RAYA };
 
@@ -818,10 +819,12 @@ async function imprimir(p) {
   w.document.close();
 }
 
-/* ---------- DXF (AutoCAD R12, unidades mm, Y hacia arriba) ---------- */
+/* ---------- DXF (AutoCAD R12, unidades mm, Y hacia arriba) ----------
+   Los frentes de los tableros (js/tablero.js) van en la capa TABLERO, a escala real (1:1 en mm), a la derecha de la planta. */
 function dxf(p, R, SI) {
-  const s = escala(p) || 1, X = q => (q[0] * s).toFixed(1), Y = q => ((p.h - q[1]) * s).toFixed(1);
-  const capas = [['TECHOS', 7], ['ZONAS', 1], ['PANELES', 3], ['STRINGS', 4], ['CANAL-CC', 5], ['CANAL-CA', 1], ['CANAL-SUB', 30], ['TIERRA', 8], ['EQUIPOS', 6], ['COTAS', 2], ['TEXTOS', 7], ['FIGURAS', 2]];
+  const s = escala(p) || 1; let mx = -Infinity, my = -Infinity;
+  const X = q => { const v = q[0] * s; if (v > mx) mx = v; return v.toFixed(1); }, Y = q => { const v = (p.h - q[1]) * s; if (v > my) my = v; return v.toFixed(1); };
+  const capas = [['TECHOS', 7], ['ZONAS', 1], ['PANELES', 3], ['STRINGS', 4], ['CANAL-CC', 5], ['CANAL-CA', 1], ['CANAL-SUB', 30], ['TIERRA', 8], ['EQUIPOS', 6], ['COTAS', 2], ['TEXTOS', 7], ['FIGURAS', 2], ['TABLERO', 7]];
   let e = '';
   const poly = (pts, capa, cerrar = true, color) => { e += `0\nPOLYLINE\n8\n${capa}\n${color ? `62\n${color}\n` : ''}66\n1\n70\n${cerrar ? 1 : 0}\n`; pts.forEach(q => { e += `0\nVERTEX\n8\n${capa}\n10\n${X(q)}\n20\n${Y(q)}\n30\n0\n`; }); e += '0\nSEQEND\n'; };
   const txt = (q, h, t, capa, c = false, ang = 0) => { e += `0\nTEXT\n8\n${capa}\n10\n${X(q)}\n20\n${Y(q)}\n30\n0\n40\n${h}\n1\n${String(t).replace(/\n/g, ' ')}\n${ang ? `50\n${ang}\n` : ''}${c ? `72\n1\n11\n${X(q)}\n21\n${Y(q)}\n31\n0\n` : ''}`; };
@@ -839,8 +842,36 @@ function dxf(p, R, SI) {
   p.cotas.forEach(c => { poly([c.a, c.b], 'COTAS', false); txt([(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], 200, textoCota(p, c), 'COTAS', true); });
   p.textos.forEach(t => { const h = t.h || 400, ang = t.guia ? 0 : (t.ang || 0), a = ang * Math.PI / 180, d = h / s * 1.45;   // un TEXT por renglón, con su giro
     String(t.s).split('\n').forEach((l, i) => txt([t.p[0] + i * d * Math.sin(a), t.p[1] + i * d * Math.cos(a)], h, l, 'TEXTOS', false, ang)); });
+  e += dxfTableros(p, R, SI, isFinite(mx) ? mx + 3000 : 0, isFinite(my) ? my : 0);
   const tabla = capas.map(([n, c]) => `0\nLAYER\n2\n${n}\n70\n0\n62\n${c}\n6\nCONTINUOUS\n`).join('');
   return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${capas.length}\n${tabla}0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${e}0\nENDSEC\n0\nEOF\n`;
+}
+
+/* Frentes de los tableros en DXF (capa TABLERO): piezas en mm, origen arriba a la izquierda de cada caja → (ox + x, oy − y).
+   Uno al lado del otro con 300 mm entre cajas; el título 26 mm sobre cada caja (como en el informe). Texto: alto de mayúscula ≈ 0,72 × el tamaño de letra. */
+export function dxfTableros(p, R, SI, ox = 0, oy = 0) {
+  const n = v => (Math.round(v * 10) / 10).toFixed(1), C = 'TABLERO';
+  const out = [], g = (...pares) => { for (let i = 0; i < pares.length; i += 2) out.push(pares[i], pares[i + 1]); };
+  const poly = (pts, cerrar) => { g(0, 'POLYLINE', 8, C, 66, 1, 70, cerrar ? 1 : 0); pts.forEach(([x, y]) => g(0, 'VERTEX', 8, C, 10, n(x), 20, n(y), 30, 0)); g(0, 'SEQEND'); };
+  /* al: 0 izquierda · 1 centro · 2 derecha · 4 centro y al medio (texto girado) */
+  const txt = (x, y, h, t, al = 0, ang = 0) => {
+    g(0, 'TEXT', 8, C, 10, n(x), 20, n(y), 30, 0, 40, n(h), 1, String(t).replace(/\n/g, ' '));
+    if (ang) g(50, ang);
+    if (al) { g(72, al === 4 ? 1 : al); if (al === 4) g(73, 2); g(11, n(x), 21, n(y), 31, 0); }
+  };
+  let x0 = ox;
+  for (const t of piezasTableros(p, R, SI)) {
+    const P = ([x, y]) => [x0 + x, oy - y];
+    txt(x0 + t.caja.w / 2, oy + 26, 9, t.titulo, 1);
+    for (const q of t.piezas) {
+      if (q.t === 'rect') poly([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(P), true);
+      else if (q.t === 'line') { const a = P([q.x1, q.y1]), b = P([q.x2, q.y2]); g(0, 'LINE', 8, C, 10, n(a[0]), 20, n(a[1]), 30, 0, 11, n(b[0]), 21, n(b[1]), 31, 0); }
+      else if (q.t === 'circ') { const [cx, cy] = P([q.cx, q.cy]); g(0, 'CIRCLE', 8, C, 10, n(cx), 20, n(cy), 30, 0, 40, n(q.r)); }
+      else if (q.t === 'text' && q.s) { const [x, y] = P([q.x, q.y]); txt(x, y, q.size * .72, q.s, q.rot ? 4 : q.a === 'middle' ? 1 : q.a === 'end' ? 2 : 0, q.rot ? -q.rot : 0); }
+    }
+    x0 += t.caja.w + 300;
+  }
+  return out.length ? out.join('\n') + '\n' : '';
 }
 
 /* Lo que trae la ficha para cada input del panel del Unilineal ({ 'L.tarifa': 'BT1', … }): se muestra como placeholder

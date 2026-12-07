@@ -12,8 +12,9 @@ Referencias: ON 982 (TFV separado), ON 963 (TGyFV) y ON 909 (SmartGuard + bater�
 | Letras como AutoCAD (Arial y notas monoespaciadas, sin borde) y menú «Aa Letras» (blancas o negras; todas las páginas, solo planos, esta página o las elegidas) | 898a701 |
 | F6a: configuración del sistema y tramos (`js/tramos.js`), migración, tablas con filas `{TRAMO …}`, Lámina 02, arreglos de paso | 04534b1 |
 | F6b: unilineal como el ON 909 (etiqueta por tramo CA, cadena con SmartGuard, TEV, cargador y batería desde la ficha, ajuste al alto) | 3addf33 |
-| F7a: frente del tablero dibujado (`js/tablero.js`: piezas en mm → SVG; aviso si no caben) | sin commit |
-| F7b: bloque «Frente del tablero» en el informe, migración de la imagen vacía, textos con doble clic | sin commit |
+| F7a: frente del tablero dibujado (`js/tablero.js`: piezas en mm → SVG; aviso si no caben) | 7d9e135 |
+| F7b: bloque «Frente del tablero» en el informe, migración de la imagen vacía, textos con doble clic | 7d9e135 |
+| F7c: frentes en el DXF, capa TABLERO (1:1 en mm, a la derecha de la planta) | sin commit |
 
 ## Cómo se trabaja
 
@@ -90,9 +91,11 @@ Datos de cada tramo:
 
 ## F7 · Frente del tablero dibujado
 
-**F7a hecha (07-12-2026, sin commit):** `js/tablero.js` arma un frente por tablero (TGyFV o TG + TFV, y TEV) como lista de piezas en mm y lo pasa a SVG (`tableroSVG`); `piezasTableros` queda para el DXF. Protecciones de `datosTablero` (js/lamina.js), las mismas del unilineal. Caja de la ficha (alto × ancho × prof.) o 500 × 400 con «----». Rótulos como el ON 982 («DISY. (G)», «DIF. (FV)»); con TFV separado el sensor y el fusible van en el TG. DDSU666 = 2 módulos (ficha EMAT). 
+**F7a hecha (07-12-2026, 7d9e135):** `js/tablero.js` arma un frente por tablero (TGyFV o TG + TFV, y TEV) como lista de piezas en mm y lo pasa a SVG (`tableroSVG`); `piezasTableros` queda para el DXF. Protecciones de `datosTablero` (js/lamina.js), las mismas del unilineal. Caja de la ficha (alto × ancho × prof.) o 500 × 400 con «----». Rótulos como el ON 982 («DISY. (G)», «DIF. (FV)»); con TFV separado el sensor y el fusible van en el TG. DDSU666 = 2 módulos (ficha EMAT). 
 
-**F7b hecha (07-12-2026, sin commit):** bloque `tipo: 'tablero'` («Frente del tablero») en el informe (js/informe/pagina.js, modelo.js, informe.js): elige qué tablero (todos o uno); muestra en el panel lo que falta de la ficha y el aviso si no caben. La plantilla «Unilineal y tablero» lo trae en vez de la imagen vacía, y `migrarImagenTablero` cambia esa imagen vacía en los proyectos y plantillas guardados (si ya tiene imagen subida, la deja). Doble clic en un texto del frente lo cambia (`p.tablero.textos`, vacío = automático); la medida escrita a mano también cambia el tamaño de la caja. **Sigue F7c** (DXF, capa TABLERO).
+**F7b hecha (07-12-2026, 7d9e135):** bloque `tipo: 'tablero'` («Frente del tablero») en el informe (js/informe/pagina.js, modelo.js, informe.js): elige qué tablero (todos o uno); muestra en el panel lo que falta de la ficha y el aviso si no caben. La plantilla «Unilineal y tablero» lo trae en vez de la imagen vacía, y `migrarImagenTablero` cambia esa imagen vacía en los proyectos y plantillas guardados (si ya tiene imagen subida, la deja). Doble clic en un texto del frente lo cambia (`p.tablero.textos`, vacío = automático); la medida escrita a mano también cambia el tamaño de la caja. 
+
+**F7c hecha (07-12-2026, sin commit):** «Exportar DXF para AutoCAD» agrega los frentes en la capa TABLERO (`dxfTableros` en js/lamina.js, con las piezas de `piezasTableros`): escala real en mm, 3 m a la derecha de la planta y alineados con su borde de arriba, 300 mm entre cajas, título sobre cada una. Rectángulos → POLYLINE cerrada, líneas → LINE, bornes → CIRCLE, textos → TEXT con su alineación y giro. Los textos cambiados a mano en el informe también salen. **Sigue F8.**
 
 Hoy la página «Unilineal y tablero» trae la imagen vacía «Layout del tablero» (modelo.js, cerca de la línea 131). La reemplaza un bloque nuevo de informe, `tipo: 'tablero'`, en SVG y editable. Es lo mismo que la «Fase 3» de PENDIENTES.md.
 
