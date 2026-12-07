@@ -16,6 +16,7 @@ import { nuevoTecho, guardar } from './store.js';
 import { vistaLamina, panelLamina, accionLamina } from './lamina.js';
 import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
+import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
@@ -1135,6 +1136,7 @@ function panel() {
     const r = techoAct(), ri = r ? p.roofs.indexOf(r) : -1, T = ri >= 0 ? R.porTecho[ri] : null;
     if (r) h += caja(`Techo ${ri + 1}`, `${r.closed ? `${rango('roof.incl', r.incl || 0, 0, 60, 'Inclinación del techo')}
         <label class="f"><span>La pendiente baja hacia</span>${seg('roof.baja', r.baja || 'abajo', [['abajo', '↓'], ['arriba', '↑'], ['izq', '←'], ['der', '→']])}</label>
+        <label class="f"><span>Tipo de cubierta (para el anclaje de las notas de obra)</span><select class="in" data-campo="roof.tipoTecho"><option value="">Sin definir</option>${CUBIERTAS.map(([k, n]) => `<option value="${k}" ${r.tipoTecho === k ? 'selected' : ''}>${n} · ${ANCLAJE[k]}</option>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" data-campo="roof.retiroPropio" ${r.retiroPropio ? 'checked' : ''}> Retiro al borde distinto en este techo</label>
         ${r.retiroPropio ? num('roof.setback', fmt((r.setback ?? 400) / 1000, 2), { l: 'Retiro al borde de este techo', u: 'm' }) : `<p class="mut">Usa el retiro general: ${fmt(retiroGeneral(p) / 1000, 2)} m.</p>`}` : ''}
         ${propsSel({ t: 'roof', id: r.id }, { num, rango, seg })}`, 'pp-prop');

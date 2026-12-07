@@ -146,7 +146,7 @@ export const PLANTILLAS_INCLUIDAS = [
   pagina('con-canalizacion', 'Planos contratista', 'Canalización y detalles', 'A4', 'horizontal', [
     canalizacion(8, 6, 88, 32),
     { tipo: 'imagen', x: 12, y: 44, w: 84, h: 84, src: null, ajuste: 'contener', borde: true, ayuda: 'Detalle de anclaje' },
-    T(48, 136, 50, 66, '**INFORMACIÓN IMPORTANTE**\n\nEscribe aquí las indicaciones para el contratista (materiales, perforaciones, terminaciones…).', { tam: 7.5 }),
+    T(48, 136, 50, 66, '**INFORMACIÓN IMPORTANTE**\n\n{NOTAS DE OBRA}', { tam: 7.5 }),
     paramPanel(6, 136, 40, 30), paramInversor(6, 170, 40, 30),
     { tipo: 'vista', x: 101, y: 6, w: 190, h: 122, hoja: 'principal', encuadre: 'foto', foto: 100, borde: true },
     { tipo: 'vista', x: 101, y: 132, w: 61, h: 72, hoja: 'tipo:equipos', encuadre: 'foto', foto: 100, borde: true },

@@ -734,3 +734,4 @@ svg text[data-falta] { paint-order: stroke; stroke: #FFE08A; stroke-width: .9px;
 .inf-let-pop .mut { margin: 0; font-size: 10.5px; }
 /* Caída de tensión sobre el máximo: la celda en rojo solo en pantalla (CSS_PAGINA no trae esto) */
 svg text[data-excede] { fill: #E00000; font-weight: 700; }
+.nota-obra { align-items: flex-start; } .nota-obra span { display: flex; flex-direction: column; gap: 2px; } .nota-obra em { font-style: normal; font-size: 11px; color: var(--mut, #8a96a3); }

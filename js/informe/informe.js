@@ -16,6 +16,7 @@ import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero } from './modelo.js';
 import { tableroSVG } from '../tablero.js';
+import { notasSugeridas, marcada } from '../notas-obra.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1 } from './pagina.js';
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
@@ -155,6 +156,12 @@ export function panelInforme(p) {
     ${pg.desde && (S.mias.some(x => x.id === pg.desde) || PLANTILLAS_INCLUIDAS.some(x => x.id === pg.desde)) ? `<button class="btn sm" data-act="in-pg-a-plantilla" title="La plantilla de la que salió esta página queda igual a como está ahora">${ic('save', 14)} Actualizar su plantilla con esta página</button>` : ''}
     <div class="row wrap"><button class="btn sm" data-act="in-pg-mover" data-k="-1">↑ Subir</button><button class="btn sm" data-act="in-pg-mover" data-k="1">↓ Bajar</button><button class="btn sm del" data-act="in-pg-del">${ic('trash', 14)} Borrar página</button></div>
     <p class="mut">Clic en un bloque para editarlo; arrástralo para moverlo y usa la esquina para el tamaño (Mayús = de a 5 mm). Los bloques no se salen de la hoja; solo los marcados «Fijo» no se mueven. Ctrl + rueda = zoom. Doble clic en una tabla para escribir en sus celdas y en una vista para encuadrarla. Supr borra.</p>`, !b);
+  if (!S.plantilla) {
+    const { notas, avisos } = notasSugeridas(S.p), nm = notas.filter(n => marcada(S.p, n)).length;
+    h += sec(`Notas de obra · ${nm} de ${notas.length}`, `<p class="mut">Sugeridas con los datos del proyecto. Solo las marcadas se imprimen, donde un texto tenga el campo {NOTAS DE OBRA} (la página «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE»).</p>
+      ${notas.map(n => `<label class="chk nota-obra" title="${esc(n.por)}"><input type="checkbox" data-nota="${esc(n.id)}" ${marcada(S.p, n) ? 'checked' : ''}> <span>${esc(n.texto)}<em>${esc(n.por)}</em></span></label>`).join('') || '<p class="mut">Sin notas para este proyecto.</p>'}
+      ${avisos.map(a => `<p class="aviso warn">${esc(a)}</p>`).join('')}`, false);
+  }
   // Láminas A1: los datos del cajetín, revisiones, notas y protecciones (antes era el paso "Lámina")
   const hayLamina = I.paginas.some(x => x.bloques.some(y => ['lamina', 'cajetin'].includes(y.tipo)));
   if (pg && !S.plantilla && (seccionDe(pg) === 'planos' || hayLamina)) {
@@ -437,6 +444,10 @@ async function repintarPagina() {
 document.addEventListener('change', ev => {
   const t = ev.target; if (!activo()) return;
   if (t.matches?.('#props [data-in]')) { clearTimeout(tTexto); aplicar(t); }
+  if (t.matches?.('#props [data-nota]')) {
+    S.p.notasObra ||= {}; S.p.notasObra[t.dataset.nota] = t.checked; cambio();
+    datosInforme(S.p).then(d => { S.datos = d; repintarPagina(); panel(); });
+  }
   if (t.matches?.('#props [data-in-campo]') && t.value) {
     const area = document.querySelector('#props textarea[data-in="b.texto"], #props textarea[data-in="b.filas"]');
     if (area) { const ins = `{${t.value}}`, i = area.selectionStart ?? area.value.length; area.value = area.value.slice(0, i) + ins + area.value.slice(area.selectionEnd ?? i); aplicar(area); }

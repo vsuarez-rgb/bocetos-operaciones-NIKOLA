@@ -14,7 +14,8 @@ Referencias: ON 982 (TFV separado), ON 963 (TGyFV) y ON 909 (SmartGuard + bater�
 | F6b: unilineal como el ON 909 (etiqueta por tramo CA, cadena con SmartGuard, TEV, cargador y batería desde la ficha, ajuste al alto) | 3addf33 |
 | F7a: frente del tablero dibujado (`js/tablero.js`: piezas en mm → SVG; aviso si no caben) | 7d9e135 |
 | F7b: bloque «Frente del tablero» en el informe, migración de la imagen vacía, textos con doble clic | 7d9e135 |
-| F7c: frentes en el DXF, capa TABLERO (1:1 en mm, a la derecha de la planta) | sin commit |
+| F7c: frentes en el DXF, capa TABLERO (1:1 en mm, a la derecha de la planta) | 9eb1744 |
+| F8a: notas de obra sugeridas con casillas, campo {NOTAS DE OBRA}, tipo de cubierta por techo | sin commit |
 
 ## Cómo se trabaja
 
@@ -95,7 +96,7 @@ Datos de cada tramo:
 
 **F7b hecha (07-12-2026, 7d9e135):** bloque `tipo: 'tablero'` («Frente del tablero») en el informe (js/informe/pagina.js, modelo.js, informe.js): elige qué tablero (todos o uno); muestra en el panel lo que falta de la ficha y el aviso si no caben. La plantilla «Unilineal y tablero» lo trae en vez de la imagen vacía, y `migrarImagenTablero` cambia esa imagen vacía en los proyectos y plantillas guardados (si ya tiene imagen subida, la deja). Doble clic en un texto del frente lo cambia (`p.tablero.textos`, vacío = automático); la medida escrita a mano también cambia el tamaño de la caja. 
 
-**F7c hecha (07-12-2026, sin commit):** «Exportar DXF para AutoCAD» agrega los frentes en la capa TABLERO (`dxfTableros` en js/lamina.js, con las piezas de `piezasTableros`): escala real en mm, 3 m a la derecha de la planta y alineados con su borde de arriba, 300 mm entre cajas, título sobre cada una. Rectángulos → POLYLINE cerrada, líneas → LINE, bornes → CIRCLE, textos → TEXT con su alineación y giro. Los textos cambiados a mano en el informe también salen. **Sigue F8.**
+**F7c hecha (07-12-2026, 9eb1744):** «Exportar DXF para AutoCAD» agrega los frentes en la capa TABLERO (`dxfTableros` en js/lamina.js, con las piezas de `piezasTableros`): escala real en mm, 3 m a la derecha de la planta y alineados con su borde de arriba, 300 mm entre cajas, título sobre cada una. Rectángulos → POLYLINE cerrada, líneas → LINE, bornes → CIRCLE, textos → TEXT con su alineación y giro. Los textos cambiados a mano en el informe también salen. **Sigue F8.**
 
 Hoy la página «Unilineal y tablero» trae la imagen vacía «Layout del tablero» (modelo.js, cerca de la línea 131). La reemplaza un bloque nuevo de informe, `tipo: 'tablero'`, en SVG y editable. Es lo mismo que la «Fase 3» de PENDIENTES.md.
 
@@ -136,6 +137,8 @@ Las notas se generan como **sugerencias**: una lista con casillas en el panel de
 - **SmartGuard:** «Grabar prueba de conmutación y subirla al registro fotográfico de Nikola».
 - **Reserva:** «Considerar espacio para otra batería», si se marca la reserva (punto 7 de PENDIENTES.md).
 - **«IMPORTANTE»** en rojo, con una flecha a un punto de la foto, en cualquier página (punto 4 de PENDIENTES.md).
+
+**F8a hecha (07-12-2026, sin commit):** `js/notas-obra.js` sugiere las notas (espacio muro–inversor con el espacio a los lados del catálogo o 40 cm, inversor–tablero 40 cm, espacio arriba/abajo si el catálogo lo trae, anclaje por cubierta, SmartGuard, reserva de batería sin marcar). Selector «Tipo de cubierta» en cada techo (`r.tipoTecho`). Panel «Notas de obra» con casillas en el informe (`p.notasObra`). Campo `{NOTAS DE OBRA}` (vacío no imprime nada); la plantilla «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE» (las páginas guardadas no se tocan). Bases ajustables: fuera, hasta que el usuario diseñe las bases. **Sigue F8b:** bloque «IMPORTANTE» con flecha y «Detalle de anclaje» en SVG (reemplaza la imagen vacía de esa página).
 
 ---
 

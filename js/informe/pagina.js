@@ -8,6 +8,7 @@ import { calcular, calcStrings, escala } from '../geom.js';
 import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { tableroSVG } from '../tablero.js';
+import { textoNotasObra } from '../notas-obra.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -25,7 +26,8 @@ export async function datosInforme(p) {
     codigo: p.codigo, cliente: p.cliente, direccion: p.direccion, comuna: p.comuna, region: p.region, distribuidora: p.distrib,
     kWp: fmt(DP.kwp), kW: out['POTENCIA Nominal'] ?? null, paneles: String(DP.nMod),
     proyectista: L.proyectista || out['PROYECTISTA'] || '', ingeniero: L.jefe || L.ingeniero || out['PROYECTISTA'] || '', instalador: L.instalador || out['INSTALADOR(A) Nombre'] || '',
-    fecha: new Date().toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' })
+    fecha: new Date().toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' }),
+    'NOTAS DE OBRA': textoNotasObra(p)        // las notas de obra marcadas (js/notas-obra.js), una por línea
   };
   for (const [k, v] of Object.entries(extra)) if (!(k in out)) out[k] = v == null ? null : String(v);
   const conocidos = new Set([...Object.keys(out), ...(dic?.campos || []).filter(c => c.tipo === 'campo').flatMap(c => [c.id, ...(c.propiedadDWG || [])])]);
@@ -40,6 +42,7 @@ export function rellenar(texto, datos, { editor = false, mayusculas = false } = 
     const m = /^\{([^{}\n]+)\}$/.exec(t);
     if (!m) { html += esc(mayusculas ? t.toUpperCase().replace(/TGYFV/g, 'TGyFV') : t); continue; }
     const k = m[1].trim(), v = datos.valores[k];
+    if (k === 'NOTAS DE OBRA' && !v) { if (editor) html += `<span class="ph-vacio" title="No hay notas de obra marcadas (panel «Notas de obra»); impreso no sale nada">${esc(t)}</span>`; continue; }
     if (v === undefined && !datos.conocidos?.has(k)) html += editor ? `<span class="ph-falta" title="No existe el campo «${esc(k)}»">${esc(t)}</span>` : RAYA;
     else if (vacio(v)) html += editor ? `<span class="ph-vacio" title="El campo «${esc(k)}» está vacío en la ficha (impreso sale «----»)">${esc(t)}</span>` : RAYA;   // vacío, 0 o #N/A: raya, como en AutoCAD
     else html += esc(mayusculas ? v.toUpperCase().replace(/TGYFV/g, 'TGyFV') : v);   // «TGyFV» se escribe así también en mayúsculas
