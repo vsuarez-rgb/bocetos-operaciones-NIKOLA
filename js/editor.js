@@ -139,15 +139,14 @@ function render() {
   </header>
   <div class="ribbon-wrap">${riel()}${barraPaso()}</div>
   <div class="ed-body ${esPagina() ? 'es-lamina' : ''}">
-    ${esPagina() ? '' : `<aside class="tools" aria-label="Herramientas">${herramientas()}</aside>`}
+    ${esPagina() ? '' : `<aside class="tools" id="tools" aria-label="Herramientas">${herramientas()}</aside>`}
     <main class="model" id="model">
       ${E.step === 'lamina' ? `<div id="laminaWrap" class="lamina-wrap"></div>` : E.step === 'ficha' ? `<div id="fichaWrap" class="ficha-wrap"></div>` : E.step === 'informe' ? `<div id="informeWrap" class="informe-wrap"></div>` : E.step === 'unilineal' ? `<div id="uniWrap" class="informe-wrap"></div>` : `<canvas id="cv" tabindex="0" aria-label="Espacio modelo"></canvas>
       <div class="ucs">${ic('move', 14)}<span>X</span></div>
-      <div class="foto-op" title="Transparencia de la foto mientras dibujas (no cambia la del informe)"><span>Foto</span><input type="range" min="0" max="100" value="${Math.round(fotoOp() * 100)}" data-campo="_fotoAlpha" aria-label="Opacidad de la foto"><b>${Math.round(fotoOp() * 100)}%</b></div>
       <div class="vctl"><button data-act="zin" title="Acercar">${ic('zoomin', 16)}</button><button data-act="zout" title="Alejar">${ic('zoomout', 16)}</button><button data-act="zext" title="Zoom extensión (Z)">${ic('ext', 16)}</button></div>
       <div class="hint" id="hint"></div>`}
     </main>
-    ${esPagina() ? '' : '<aside class="pop-bl" id="popBloque" hidden></aside>'}
+    ${esPagina() ? '' : `<aside class="pop-bl" id="popBloque" hidden></aside><div class="foto-op" id="fotoPop" role="dialog" aria-label="Opacidad de la foto" ${E.verFoto ? '' : 'hidden'}><span>Foto</span><input type="range" min="0" max="100" value="${Math.round(fotoOp() * 100)}" data-campo="_fotoAlpha" aria-label="Opacidad de la foto"><b>${Math.round(fotoOp() * 100)}%</b></div>`}
     <aside class="props" id="props"></aside>
     <div class="props-tira" id="propsTira" title="Arrastra para cambiar el ancho del panel · doble clic vuelve al ancho normal"></div>
   </div>
@@ -173,6 +172,8 @@ function render() {
   if (E.step === 'informe') { vistaInforme($('#informeWrap'), E.proyecto, { cambio: cambioPagina, panel: () => panel() }); return; }
   if (E.step === 'unilineal') { vistaUnilineal($('#uniWrap'), E.proyecto, { cambio: () => { E.guardado = false; estadoGuardado(); programarGuardado(); }, panel: () => panel() }); return; }
   if (E.step === 'ficha') { vistaFicha($('#fichaWrap'), E.proyecto, { cambio: () => { E.guardado = false; estadoGuardado(); programarGuardado(); }, panel: () => panel() }); return; }
+  if (E.verFoto) junto($('#fotoPop'), $('[data-act="foto-ver"]'));
+  if (E.verCapas && E.capasLat) junto($('#capasPop'), $('[data-act="capas-lat"]'));
   const cv = $('#cv');
   cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up);
   cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('dblclick', dbl);
@@ -204,7 +205,7 @@ function barraPaso() {
   return b ? `<div class="subbar" id="subbar">${b()}</div>` : '<div id="subbar" hidden></div>';
 }
 /* El panel y las herramientas cambian sin volver a dibujar toda la pantalla: la barra se refresca con el panel */
-function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); }
+function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); refrescarTools(); }
 function barraEscala() {
   const p = E.p, s = escala(p), gsd = droneGSD(p);
   return `${sbT('Escala')}${sbTool('ref', `${ic('ruler', 14)} ${p.ref ? 'Trazar de nuevo' : 'Trazar referencia'}`, 'Clic en los dos extremos de algo que mediste en terreno')}
@@ -295,13 +296,150 @@ function barraEtiquetas() {
 }
 /* Capas (como el administrador de capas): lista flotante sobre la barra de estado */
 const capasHtml = () => `<div class="capas">${CAPAS.map(c => `<div class="capa"><button data-act="capa" data-k="${c.id}" aria-pressed="${E.capas.has(c.id)}" title="${E.capas.has(c.id) ? 'Ocultar' : 'Mostrar'}">${ic(E.capas.has(c.id) ? 'eye' : 'eyeoff', 15)}</button><i style="background:${c.c}"></i><span>${c.n}</span></div>`).join('')}</div>`;
-/* Barra lateral: lo que sirve en cualquier paso (como Modificar en AutoCAD) */
-function herramientas() {
-  const t = (k, icono, n, tit) => `<button class="tool" data-act="tool" data-k="${k}" aria-pressed="${E.tool === k}" title="${tit || n}">${ic(icono, 20)}<span>${n}</span></button>`;
-  const a = (act, icono, n, tit) => `<button class="tool" data-act="${act}" title="${tit}">${ic(icono, 20)}<span>${n}</span></button>`;
-  return t('sel', 'cursor', 'Seleccionar') + t('pan', 'hand', 'Encuadre', 'Encuadre (también la rueda del mouse o la barra espaciadora)') + a('zext', 'ext', 'Ajustar', 'Ver todo el dibujo (Z)') + `<hr>`
-    + t('medir', 'ruler', 'Medir', 'Medir distancia (DIST): clic en dos puntos') + t('figura', 'shape', 'Figura', 'Línea, flecha, rectángulo, círculo o figura libre, en cualquier paso') + t('cortar', 'cut', 'Cortar', 'Cortar por tramos (CORTA): clic en un tramo de una línea quita solo ese tramo; Shift+clic la parte en dos en ese punto') + a('borrar', 'trash', 'Borrar', 'Borrar lo elegido (Supr)');
+/* ---------- Barra lateral (como Photoshop) ----------
+   Solo iconos, en cuatro zonas: navegación, herramientas del paso, edición y vista. Cada botón es un grupo con una o más
+   variantes; una variante es una herramienta (E.tool) más los ajustes que fija ({ rutaK: 'cc' }) o una acción (act).
+   Clic usa la última variante elegida; clic sostenido (350 ms) o clic derecho abre el flyout con todas. */
+const svgI = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const icSw = c => svgI(`<rect x="4" y="5" width="16" height="14" rx="2" stroke="${c}" fill="${c}" fill-opacity=".25" stroke-width="2"/>`);
+const icLinea = (c, dash) => svgI(`<path d="M3 19L21 5" stroke="${c}" stroke-width="2.6"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
+const icEq = (c, t) => svgI(`<rect x="2.5" y="5" width="19" height="14" rx="2" stroke="${c}" stroke-width="1.8"/><text x="12" y="14.6" fill="currentColor" stroke="none" font-size="${t.length > 2 ? 6.6 : 8}" font-weight="700" text-anchor="middle" font-family="Arial">${t}</text>`);
+const ICO_REF = svgI('<path d="M4 17L20 7"/><path d="M2.6 14.6l2.8 4.8M18.6 4.6l2.8 4.8"/>');
+const ICO_PISO = svgI('<path d="M3 19h18"/><path d="M6 19l-2 2.5M10 19l-2 2.5M14 19l-2 2.5M18 19l-2 2.5"/><path d="M12 3v11M8.5 10.5L12 14l3.5-3.5"/>');
+const ICO_CONJ = svgI('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M17 14v6M14 17h6"/>');
+const ICO_FOTO = svgI('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>');
+const ICO_GUIA = '<svg width="20" height="20" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="2.5" cy="11.5" r="1.6" fill="currentColor"/><path d="M2.5 11.5L8 4h9"/></svg>';
+const ICO_DET = '<svg width="20" height="20" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="3" cy="10" r="2"/><circle cx="12.5" cy="6.5" r="5"/><path d="M4.6 8.9L8 7.6"/></svg>';
+const RELLENOS = [['solido', 'Pintar el área', 'Pinta el área con su color (tarro de pintura)', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l7-7 8 8-7 7z" fill="currentColor" fill-opacity=".35"/><path d="M11 4L8.5 1.5"/><path d="M20 15c0 1.5 1 2.5 1 3.5a1.5 1.5 0 0 1-3 0c0-1 1-2 2-3.5z" fill="currentColor"/></svg>'],
+  ['diag', 'Achurado diagonal', 'Sombreado diagonal, como el Hatch de AutoCAD', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/></svg>'],
+  ['cruz', 'Achurado cruzado', 'Achurado en las dos diagonales', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/></svg>'],
+  ['horiz', 'Achurado horizontal', 'Líneas horizontales', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 5h13M1.5 8h13M1.5 11h13"/></svg>'],
+  ['quitar', 'Quitar relleno', 'Quita el relleno o el achurado', svgI('<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 8l8 8M16 8l-8 8"/>')]];
+const ALIAS_RUTA = { cc: 'CC', ca: 'CA', sub: 'SUB' };
+/* Variante: herramienta + ajustes que fija; act = acción en vez de herramienta */
+const vr = (tool, n, ico, cmd, ayuda, set) => ({ id: tool + (set ? ':' + Object.values(set).join(':') : ''), tool, n, ico, cmd, ayuda, set });
+const va = (act, n, ico, cmd, ayuda) => ({ id: act, act, n, ico, cmd, ayuda });
+const grNav = () => [
+  { id: 'sel', tecla: 'S', vs: [vr('sel', 'Seleccionar', ic('cursor', 20), 'Esc', 'Clic para elegir · arrastra en vacío para elegir con una ventana (Shift suma)')] },
+  { id: 'pan', tecla: 'H', vs: [vr('pan', 'Encuadre', ic('hand', 20), 'Espacio', 'Arrastra para mover la vista (también la rueda del mouse o la barra espaciadora)'), va('zext', 'Ver todo', ic('ext', 20), 'Z', 'Ajusta la vista a todo el dibujo')] }];
+const grEdit = () => [
+  { id: 'medir', tecla: 'M', vs: [vr('medir', 'Medir', ic('ruler', 20), 'DI', 'Medir distancia: clic en dos puntos (no deja nada dibujado)')] },
+  { id: 'figura', tecla: 'F', vs: Object.keys(NOMBRE_FORMA).map(k => vr('figura', NOMBRE_FORMA[k], icForma(k), '', 'Figura libre de dibujo, en cualquier paso', { figK: k })) },
+  { id: 'cortar', tecla: 'X', vs: [vr('cortar', 'Cortar', ic('cut', 20), 'CORTA', 'Clic en un tramo de una línea quita solo ese tramo · Shift+clic la parte en dos en ese punto')] },
+  { id: 'borrar', vs: [va('borrar', 'Borrar', ic('trash', 20), 'Supr', 'Borra lo elegido')] }];
+/* Avisos de norma (no revisados) de la hoja activa: van como punto rojo en Equipo y Ruta */
+const normasHoja = () => E.normas ? revisarNormas(E.p, E.normas, contextoProyecto(E.proyecto)).filter(a => !a.revisada) : [];
+function gruposPaso() {
+  const p = E.p, norte = vr('norte', 'Norte', ic('north', 20), 'NORTE', p.norte ? 'Clic donde va el norte (clic en el norte del dibujo para girarlo o cambiar su tamaño)' : 'Clic donde va el norte: de él salen la pendiente y la sombra de los paneles inclinados');
+  switch (E.step) {
+    case 'escala': return [{ id: 'escala', tecla: 'K', vs: [vr('ref', 'Referencia', ICO_REF, '', 'Clic en los dos extremos de algo que mediste en terreno'), norte] }];
+    case 'techos': return [{ id: 'techo', vs: [vr('roof', 'Techo', ic('roof', 20), 'TE', 'Clic en cada esquina · Enter o clic en la primera cierra · escribe metros para un largo exacto')] }];
+    case 'elementos': return [{ id: 'zona', tecla: 'Z', vs: Object.entries(ZONAS).map(([k, Z]) => vr('zona', Z.n, icSw(Z.c), 'Z0', Z.d, { zonaK: k })) }];
+    case 'paneles': return [
+      { id: 'figpan', tecla: 'P', vs: [vr('figpan', 'Paneles a mano · cuadrícula', ic('grid', 20), '', 'Paneles dibujados a mano en 4 esquinas (hojas sin escala o en perspectiva)', { figForma: 'grid' }), vr('figpan', 'Paneles a mano · figura libre', svgI('<path d="M4 18L6 5l9 2 5 8-8 5z"/><path d="M5 11.5l12 1.5M10.5 6l-1 13"/>'), '', 'Paneles en una figura de varias esquinas', { figForma: 'poly' })] },
+      { id: 'estr', tecla: 'U', vs: ['riel', 'perfil'].map(k => vr('ruta', CANAL[k].n, icLinea(CANAL[k].c), '', `${CANAL[k].corto} a mano: clic en cada punto, Enter o doble clic termina`, { rutaK: k })) },
+      { id: 'norte', vs: [norte] }];
+    case 'strings': return [{ id: 'str', vs: [vr('str', 'Asignar paneles', ic('string', 20), 'ST', 'Clic en un panel lo agrega o quita del string activo · ventana para varios')] }];
+    case 'equipos': { const pend = normasHoja();
+      return [
+        { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
+        { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
+        { id: 'conj', vs: [...CONJUNTOS_INCLUIDOS, ...(E.conjuntos || [])].map(cj => vr('conjunto', `Conjunto · ${cj.nombre}`, ICO_CONJ, '', cj.detalle || 'Clic donde va la esquina superior izquierda del conjunto', { conjunto: cj.id })) },
+        { id: 'relleno', tecla: 'L', vs: RELLENOS.map(([k, n, h, i]) => vr('relleno', n, i, '', `${h} · clic en un equipo (o en los elegidos con la ventana)`, { rellenoK: k })) },
+        { id: 'piso', vs: [vr('piso', 'Nivel de piso', ICO_PISO, '', 'Clic a la altura del piso terminado (±0,00): desde ahí se miden las alturas de las normas')] }].filter(g => g.vs.length); }
+    case 'etiquetas': return [
+      { id: 'cota', vs: [vr('cota', 'Cota', ic('dim', 20), 'CO', 'Cota: clic en dos puntos')] },
+      { id: 'texto', tecla: 'T', vs: [vr('texto', 'Texto', ic('text', 20), 'T', 'Texto suelto: clic donde va'), vr('guia', 'Texto con línea', ICO_GUIA, '', 'Clic en el elemento (una línea, un equipo…) y después donde va el texto'), vr('detalle', 'Detalle', ICO_DET, '', 'Burbuja de detalle: clic en lo que quieres ampliar y después donde va el círculo')] }];
+  }
+  return [];
 }
+const todosGrupos = () => [...grNav(), ...gruposPaso(), ...grEdit()];
+const grupoPorId = id => todosGrupos().find(g => g.id === id);
+const esActiva = x => !x.act && E.tool === x.tool && Object.entries(x.set || {}).every(([k, v]) => E[k] === v);
+function ultimas() { if (!E.grupoUlt) { let u = {}; try { u = JSON.parse(localStorage.getItem('nk-grupo-ult') || '{}') || {}; } catch (e) { /* sin almacenamiento */ } E.grupoUlt = u; } return E.grupoUlt; }
+function recordar(g, x) { ultimas()[g.id] = x.id; try { localStorage.setItem('nk-grupo-ult', JSON.stringify(E.grupoUlt)); } catch (e) { /* sin almacenamiento */ } }
+const varianteDe = g => g.vs.find(esActiva) || g.vs.find(x => x.id === ultimas()[g.id]) || g.vs[0];
+const atajoDe = (g, x) => [x.cmd, g.tecla ? `Shift+${g.tecla}` : ''].filter(Boolean).join(' · ');
+function btnGrupo(g) {
+  const x = varianteDe(g), on = g.vs.some(esActiva), varias = g.vs.length > 1;
+  return `<div class="tool-w"><button class="tool${varias ? ' tool-g' : ''}" data-act="grp" data-k="${g.id}" aria-pressed="${on}" aria-label="${esc(x.n)}${varias ? ' · más opciones con clic sostenido o clic derecho' : ''}"${varias ? ' aria-haspopup="menu"' : ''} data-tip-n="${esc(x.n)}" data-tip-a="${esc(atajoDe(g, x))}" data-tip-h="${esc(x.ayuda || '')}">${x.ico}</button>${g.alerta ? `<button class="tool-al" data-act="ir-norma" data-k="${g.id}" aria-label="${g.alerta} elemento(s) no cumplen una norma: centrar la vista" data-tip-n="${g.alerta} no cumple${g.alerta > 1 ? 'n' : ''} una norma" data-tip-h="Clic: centra la vista en el siguiente"></button>` : ''}</div>`;
+}
+function herramientas() {
+  const z = gs => gs.map(btnGrupo).join(''), paso = gruposPaso();
+  return `${z(grNav())}<hr>${paso.length ? `${z(paso)}<hr>` : ''}${z(grEdit())}
+    <div class="tools-vista"><hr>
+      <div class="tool-w"><button class="tool" data-act="capas-lat" aria-pressed="${!!E.verCapas}" aria-label="Capas" data-tip-n="Capas" data-tip-a="" data-tip-h="Mostrar u ocultar las capas del dibujo">${ic('layers', 20)}</button></div>
+      <div class="tool-w"><button class="tool" data-act="foto-ver" aria-pressed="${!!E.verFoto}" aria-label="Opacidad de la foto" data-tip-n="Foto" data-tip-a="" data-tip-h="Transparencia de la foto mientras dibujas (no cambia la del informe)">${ICO_FOTO}</button></div></div>`;
+}
+function refrescarTools() { const t = $('#tools'); if (t) t.innerHTML = herramientas(); }
+/* Activa una variante: herramienta con sus ajustes, o la acción */
+function usarVariante(x) {
+  if (x.act === 'zext') { ajustarVista(); dibujarTodo(); return; }
+  if (x.act === 'borrar') { borrarSel(); return; }
+  Object.assign(E, x.set || {}); E.tool = x.tool; E.temp = null; E.D = null;
+  render(); pista();
+  const PR = { cota: 'COTA  Precise el primer punto:', medir: 'DIST  Precise el primer punto:', cortar: 'CORTA  Clic en el tramo que se quita (Shift+clic parte la línea):', figura: `${(NOMBRE_FORMA[E.figK] || '').toUpperCase()}  Precise el primer punto:` };
+  prompt(PR[x.tool] || 'Comando:');
+}
+/* Shift+tecla del grupo: si el grupo ya está activo pasa a la siguiente variante; si no, activa la última usada */
+function siguienteVariante(g) {
+  const i = g.vs.findIndex(esActiva), x = i < 0 ? varianteDe(g) : g.vs[(i + 1) % g.vs.length];
+  recordar(g, x); usarVariante(x); log(x.n.toUpperCase());
+}
+/* Flyout con las variantes de un grupo, a la derecha del botón; flechas y Enter, Esc o clic fuera lo cierra */
+function cerrarFlyout() { const f = $('#flyout'); if (f) f.remove(); }
+function abrirFlyout(b) {
+  cerrarFlyout(); quitarTip(); const g = grupoPorId(b.dataset.k); if (!g || g.vs.length < 2) return;
+  const r = b.getBoundingClientRect(), cur = varianteDe(g), d = document.createElement('div');
+  d.className = 'flyout'; d.id = 'flyout'; d.setAttribute('role', 'menu'); d.setAttribute('aria-label', varianteDe(g).n);
+  d.innerHTML = g.vs.map(x => `<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
+  $('#app').appendChild(d);
+  d.style.left = r.right + 6 + 'px'; d.style.top = Math.max(8, Math.min(r.top, innerHeight - d.offsetHeight - 8)) + 'px';
+  d.addEventListener('keydown', ev => {
+    const its = [...d.querySelectorAll('.fly-i')], i = its.indexOf(document.activeElement);
+    const ir = n => { ev.preventDefault(); ev.stopPropagation(); its[(n + its.length) % its.length].focus(); };
+    if (ev.key === 'ArrowDown') ir(i + 1); else if (ev.key === 'ArrowUp') ir(i - 1); else if (ev.key === 'Home') ir(0); else if (ev.key === 'End') ir(its.length - 1);
+    else if (ev.key === 'Escape' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); cerrarFlyout(); b.focus(); }
+  });
+  (d.querySelector('[aria-checked="true"]') || d.querySelector('.fly-i')).focus();
+}
+/* Tooltip propio (400 ms): nombre, atajo y una línea de ayuda */
+let tTip = null, tipDe = null;
+function quitarTip() { clearTimeout(tTip); const t = $('#tip'); if (t) t.remove(); }
+function mostrarTip(b) {
+  if (!E || !document.body.contains(b) || $('#flyout')) return; quitarTip();
+  const r = b.getBoundingClientRect(), d = document.createElement('div'), a = b.dataset.tipA, h = b.dataset.tipH;
+  d.className = 'tip'; d.id = 'tip'; d.setAttribute('role', 'tooltip');
+  d.innerHTML = `<b>${esc(b.dataset.tipN)}</b>${a ? ` <kbd>${esc(a)}</kbd>` : ''}${h ? `<span>${esc(h)}</span>` : ''}`;
+  $('#app').appendChild(d); d.style.left = r.right + 8 + 'px'; d.style.top = Math.max(6, Math.min(r.top, innerHeight - d.offsetHeight - 6)) + 'px';
+}
+document.addEventListener('pointerover', ev => {
+  const b = (E && ev.target.closest && ev.target.closest('[data-tip-n]')) || null; if (b === tipDe) return;
+  tipDe = b; quitarTip(); if (b) tTip = setTimeout(() => mostrarTip(b), 400);
+});
+/* Clic sostenido (350 ms) o clic derecho en un grupo con variantes: flyout. El clic que sigue a un clic sostenido no activa nada. */
+let tPres = null, saltarClic = false;
+document.addEventListener('pointerdown', ev => {
+  quitarTip(); if (!E) return;
+  const f = $('#flyout'); if (f && !f.contains(ev.target) && !ev.target.closest('.tool-g')) cerrarFlyout();
+  const b = ev.target.closest && ev.target.closest('.tool-g'); if (!b || ev.button !== 0) return;
+  clearTimeout(tPres); tPres = setTimeout(() => { saltarClic = true; abrirFlyout(b); }, 350);
+});
+document.addEventListener('pointerup', () => clearTimeout(tPres));
+document.addEventListener('pointercancel', () => clearTimeout(tPres));
+document.addEventListener('contextmenu', ev => { const b = E && ev.target.closest && ev.target.closest('.tool-g'); if (!b) return; ev.preventDefault(); clearTimeout(tPres); abrirFlyout(b); });
+/* Punto rojo: centra la vista en el siguiente elemento que no cumple la norma y lo elige */
+function centrarNorma(gid) {
+  const g = grupoPorId(gid); if (!g || !g.normaT) return;
+  const pend = normasHoja().filter(a => a.t === g.normaT); if (!pend.length) return;
+  E.normaIdx = ((E.normaIdx ?? -1) + 1) % pend.length; const a = pend[E.normaIdx];
+  const o = a.t === 'equipo' ? E.p.equipos.find(x => x.id === a.id) : E.p.rutas.find(x => x.id === a.id); if (!o) return;
+  const q = a.t === 'equipo' ? [[o.x, o.y]] : o.pts, xs = q.map(v => v[0]), ys = q.map(v => v[1]), c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const [W, H] = tam(); E.V.ox = c[0] * E.V.k - W / 2; E.V.oy = c[1] * E.V.k - H / 2;
+  E.sel = { t: a.t, id: a.id }; panel(); dibujarTodo(); log(`NORMA  ${a.texto}`);
+}
+/* Capas y foto: ventanas flotantes junto a su botón de la barra */
+function junto(el, b) { const r = b.getBoundingClientRect(); el.style.left = r.right + 6 + 'px'; el.style.top = ''; el.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px'; }
 /* ---------- Riel de pasos (arriba) ----------
    Punto de estado + número; el paso activo muestra además su nombre. El nombre de los demás va en su title. */
 const ICO_CFG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
@@ -927,10 +1065,13 @@ function teclas(ev) {
   if (ev.key === 'F7') { ev.preventDefault(); toggle('rejilla'); return; }
   if (ev.key === 'F8') { ev.preventDefault(); toggle('orto'); return; }
   if (enInput) return;
+  if (ev.key === 'Escape' && $('#flyout')) { ev.preventDefault(); cerrarFlyout(); return; }
   if (ev.key === 'Escape') { ev.preventDefault(); if (E.temp || E.D) cancelar(); else { E.sel = null; E.esperando = null; panel(); dibujarTodo(); prompt('Comando:'); } return; }
   if (ev.key === ' ' && ev.target.id !== 'cmdIn') { ev.preventDefault(); if (!E.espacio) { E.espacio = true; } return; }
   if ((ev.key === 'Delete' || ev.key === 'Supr') && ev.target.id !== 'cmdIn') { borrarSel(); return; }
   if (ev.key === 'Enter' && ev.target.id !== 'cmdIn') { terminar(); return; }
+  // Shift+letra: herramienta del grupo (y la siguiente variante si ya está activo); sin Shift la letra va a la línea de comandos
+  if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.target.id !== 'cmdIn' && /^[a-z]$/i.test(ev.key)) { const g = todosGrupos().find(x => x.tecla === ev.key.toUpperCase()); if (g) { ev.preventDefault(); siguienteVariante(g); return; } }
   // como en AutoCAD: escribir con el foco en el dibujo va a la línea de comandos
   if (ev.target.id !== 'cmdIn' && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { const i = $('#cmdIn'); if (i) { i.focus(); } }
 }
@@ -1405,7 +1546,7 @@ function propsSel(s, { num, rango, seg }) {
 function flechasPan(campo, val, baja) {
   const { seg } = formu(), F = { abajo: '↓', arriba: '↑', izq: '←', der: '→' };
   return `<div class="f"><span>Los paneles bajan hacia</span>${seg(campo, val || baja || 'abajo', [['norte', 'Norte'], ['arriba', '↑'], ['abajo', '↓'], ['izq', '←'], ['der', '→']])}</div>
-    ${val === 'norte' ? `<p class="mut">Según el norte: bajan hacia ${F[baja] || '—'} y la sombra cae al lado contrario.</p>` : !E.p.norte ? '<p class="mut">Con el norte en el dibujo (botón «Norte» de la barra de arriba) se orientan solos y se separan por su sombra.</p>' : ''}`;
+    ${val === 'norte' ? `<p class="mut">Según el norte: bajan hacia ${F[baja] || '—'} y la sombra cae al lado contrario.</p>` : !E.p.norte ? '<p class="mut">Con el norte en el dibujo (botón «Norte» de la barra de la izquierda) se orientan solos y se separan por su sombra.</p>' : ''}`;
 }
 /* ---------- Eventos del panel (delegados) ---------- */
 document.addEventListener('click', ev => {
@@ -1419,6 +1560,11 @@ document.addEventListener('click', ev => {
   switch (a) {
     case 'salir': guardarYa().then(() => { cerrarEditor(); alSalir && alSalir(); }); break;
     case 'paso': irPaso(k); break;
+    case 'grp': { if (saltarClic) { saltarClic = false; break; } const g = grupoPorId(k); if (g) usarVariante(varianteDe(g)); break; }
+    case 'grp-var': { const g = grupoPorId(b.dataset.g), x = g && g.vs.find(v => v.id === k); cerrarFlyout(); if (x) { recordar(g, x); usarVariante(x); } break; }
+    case 'ir-norma': centrarNorma(k); break;
+    case 'capas-lat': { E.verCapas = !E.verCapas; E.capasLat = E.verCapas; const cp = $('#capasPop'); if (cp) { cp.hidden = !E.verCapas; if (E.verCapas) junto(cp, b); } $$('[data-act="capas-lat"], [data-act="capas-ver"]').forEach(x => x.setAttribute('aria-pressed', E.verCapas)); break; }
+    case 'foto-ver': { E.verFoto = !E.verFoto; const fp = $('#fotoPop'); if (fp) { fp.hidden = !E.verFoto; if (E.verFoto) junto(fp, b); } b.setAttribute('aria-pressed', E.verFoto); break; }
     case 'uni-foco':                                                                // dato que falta y no tiene input en el panel
     case 'color-agregar': {   // color nuevo con su significado (queda en este navegador, para todos los proyectos)
       const c = ($('#colNuevo')?.value || '').toUpperCase(), que = ($('#colNuevoQue')?.value || '').trim();
@@ -1440,7 +1586,7 @@ document.addEventListener('click', ev => {
     case 'zext': ajustarVista(); dibujarTodo(); break;
     case 'tog': toggle(k); break;
     case 'capa': E.capas.has(k) ? E.capas.delete(k) : E.capas.add(k); { const cp = $('#capasPop'); if (cp) cp.innerHTML = capasHtml(); } dibujarTodo(); break;
-    case 'capas-ver': { E.verCapas = !E.verCapas; const cp = $('#capasPop'); if (cp) { cp.hidden = !E.verCapas; cp.style.left = Math.max(8, b.getBoundingClientRect().left - 10) + 'px'; } b.setAttribute('aria-pressed', E.verCapas); break; }
+    case 'capas-ver': { E.verCapas = !E.verCapas; const cp = $('#capasPop'); E.capasLat = false; if (cp) { cp.hidden = !E.verCapas; cp.style.left = Math.max(8, b.getBoundingClientRect().left - 10) + 'px'; cp.style.bottom = ''; } $$('[data-act="capas-lat"]').forEach(x => x.setAttribute('aria-pressed', E.verCapas)); b.setAttribute('aria-pressed', E.verCapas); break; }
     case 'sel-bloque': { const ri = +b.dataset.ri, bi = +b.dataset.bi, r2 = p.roofs[ri]; if (r2) { E.sel = { t: 'bloque', ri, bi, rid: r2.id }; panel(); dibujarTodo(); } break; }
     case 'sel-ruta': E.sel = { t: 'ruta', id: b.dataset.id }; panel(); dibujarTodo(); break;
     case 'sel-roof': E.sel = { t: 'roof', id: b.dataset.id }; panel(); dibujarTodo(); pista(); break;

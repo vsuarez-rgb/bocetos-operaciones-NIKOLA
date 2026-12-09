@@ -132,19 +132,40 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .paso[aria-pressed="true"] { color: #fff; background: var(--ed-bg); box-shadow: inset 0 -2px 0 #FAB704; }
 .paso:focus-visible { outline: 2px solid #FAB704; outline-offset: -2px; }
 .riel .paso.cfg { margin-left: auto; padding: 0 8px; }
-.ed-body { --pw: 380px; position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) var(--pw); min-height: 0; min-width: 0; }
+.ed-body { --pw: 380px; --tw: 42px; position: relative; display: grid; grid-template-columns: var(--tw) minmax(0, 1fr) var(--pw); min-height: 0; min-width: 0; }
 .ed-body.es-lamina { --pw: 390px; grid-template-columns: minmax(0, 1fr) var(--pw); }
 /* Borde del panel derecho: se arrastra para cambiar su ancho */
 .props-tira { position: absolute; top: 0; bottom: 0; right: calc(var(--pw) - 3px); width: 6px; cursor: col-resize; z-index: 6; touch-action: none; }
 .props-tira:hover, .props-tira.on { background: rgba(250,183,4,.35); }
-/* Barra izquierda fija (como la de arriba): no se desplaza; si falta alto, los botones se achican y quedan solo los iconos */
-.tools { background: var(--ed-bar); border-right: 1px solid var(--ed-line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; overflow: hidden; overscroll-behavior: none; }
-@media (max-height: 820px) { .tools .tool { padding: 4px 2px; } .tools hr { margin: 3px 0; } }
-@media (max-height: 700px) { .tools .tool span { display: none; } .tools .tool { padding: 6px 2px; } }
-.tools hr { width: 70%; border: 0; border-top: 1px solid var(--ed-line); margin: 6px 0; }
-.tool { width: 56px; border: 1px solid transparent; background: none; border-radius: 8px; color: var(--ed-mut); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 9.5px; line-height: 1.1; text-align: center; }
+/* Barra lateral (como Photoshop): solo iconos, 42 px; grupos con variantes (triángulo ◢) y flyout a la derecha */
+.tools { background: var(--ed-bar); border-right: 1px solid var(--ed-line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; overflow: hidden; overscroll-behavior: none; }
+.tools hr { width: 26px; flex: none; border: 0; border-top: 1px solid var(--ed-line); margin: 4px 0; }
+.tool-w { position: relative; flex: none; }
+.tool { position: relative; width: 32px; height: 30px; padding: 0; border: 1px solid transparent; background: none; border-radius: 6px; color: var(--ed-mut); display: grid; place-items: center; cursor: pointer; }
+.tool svg { width: 19px; height: 19px; display: block; }
 .tool:hover { background: var(--ed-bar2); color: var(--ed-ink); }
-.tool[aria-pressed="true"] { background: rgba(250,183,4,.14); border-color: rgba(250,183,4,.5); color: var(--nk-amarillo); }
+.tool:focus-visible { outline: 2px solid #FAB704; outline-offset: -1px; }
+.tool[aria-pressed="true"] { background: rgba(250,183,4,.14); border-color: rgba(250,183,4,.5); color: #FAB704; }
+.tool-g::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2.5px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: .75; }
+.tool-al { position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #FF4D4D; box-shadow: 0 0 0 1.5px var(--ed-bar); cursor: pointer; z-index: 1; }
+.tool-al::before { content: ''; position: absolute; inset: -4px; }
+.tools-vista { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* Si no alcanza el alto, la barra pasa a 2 columnas (84 px) en vez de esconder botones */
+@media (max-height: 700px) {
+  .ed-body { --tw: 84px; }
+  .tools { flex-flow: column wrap; align-content: flex-start; column-gap: 4px; row-gap: 1px; padding: 4px; }
+  .tool { height: 28px; } .tools hr { margin: 2px 0; }
+  .tools-vista { margin-top: 0; }
+}
+.flyout { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 1px; min-width: 220px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+.fly-i { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 9px; padding: 4px 8px; background: none; border: 1px solid transparent; border-radius: 6px; color: var(--ed-ink); font-size: 12px; text-align: left; cursor: pointer; }
+.fly-ic svg { width: 18px; height: 18px; display: block; }
+.fly-i:hover, .fly-i:focus-visible { background: var(--ed-bar2); border-color: var(--ed-line); outline: none; }
+.fly-i[aria-checked="true"] { color: #FAB704; }
+.fly-i kbd, .tip kbd { font: 600 10.5px var(--f-cad); color: var(--ed-mut); }
+.tip { position: fixed; z-index: 70; max-width: 260px; padding: 6px 9px; background: #11161B; border: 1px solid var(--ed-line); border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.45); font-size: 11.5px; color: var(--ed-mut); pointer-events: none; }
+.tip b { color: var(--ed-ink); font-weight: 600; }
+.tip span { display: block; margin-top: 2px; line-height: 1.35; }
 .model { position: relative; overflow: hidden; background: var(--modelo); min-width: 0; min-height: 0; }
 .model canvas { position: absolute; left: 0; top: 0; display: block; outline: none; touch-action: none; }
 .ucs { position: absolute; left: 12px; bottom: 12px; color: #6F7E8A; display: flex; align-items: flex-end; gap: 2px; font: 600 10px var(--f-cad); pointer-events: none; }
@@ -256,7 +277,7 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .rev .in:nth-child(3) { flex: 1; }
 
 @media (max-width: 1100px) {
-  .ed-body { --pw: 290px; grid-template-columns: 56px minmax(0, 1fr) var(--pw); }
+  .ed-body { --pw: 290px; grid-template-columns: var(--tw) minmax(0, 1fr) var(--pw); }
   .ed-kpi { display: none; }
 }
 @media (max-width: 760px) {
@@ -587,7 +608,7 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .pp-prop > .pp-h { color: var(--nk-amarillo); }
 .sw-mini { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 /* Ventana del bloque de paneles: columna fija junto al panel derecho, letra chica */
-.ed-body.con-bloque { grid-template-columns: 64px minmax(0, 1fr) 260px var(--pw); }
+.ed-body.con-bloque { grid-template-columns: var(--tw) minmax(0, 1fr) 260px var(--pw); }
 .pop-bl { background: var(--ed-bar); color: var(--ed-ink); border-left: 1px solid var(--ed-line); overflow-y: auto; font-size: 10.5px; min-height: 0; box-shadow: inset 0 2px 0 var(--nk-amarillo); }
 .pop-bl-t { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--ed-bar2, #1C2228); border-bottom: 1px solid var(--ed-line); }
 .pop-bl-t b { font: 700 11.5px var(--f-disp); color: var(--nk-amarillo); } .pop-bl-t span { color: var(--ed-mut); flex: 1; }
@@ -602,13 +623,13 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .pop-bl .chk { font-size: 10.5px; gap: 6px; } .pop-bl .chk input { width: 14px; height: 14px; }
 .pop-bl .mut, .pop-bl .dl { font-size: 10px; }
 .pop-bl .stp button { width: 22px; height: 22px; font-size: 13px; }
-@media (max-width: 1100px) { .ed-body.con-bloque { grid-template-columns: 56px minmax(0, 1fr) 230px var(--pw); } }
+@media (max-width: 1100px) { .ed-body.con-bloque { grid-template-columns: var(--tw) minmax(0, 1fr) 230px var(--pw); } }
 @media (max-width: 760px) { .ed-body.con-bloque { grid-template-columns: 1fr; } .pop-bl { position: fixed; left: 0; right: 0; bottom: 40vh; height: 35vh; z-index: 5; } }
 /* Capas: lista flotante sobre la barra de estado */
-.capas-pop { position: fixed; bottom: 32px; left: 200px; z-index: 40; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 8px 10px; min-width: 190px; }
+.capas-pop { position: fixed; bottom: 32px; left: 200px; max-height: calc(100vh - 16px); overflow-y: auto; z-index: 40; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 8px 10px; min-width: 190px; }
 
 /* ---------- Opacidad de la foto (barra vertical al costado del dibujo) ---------- */
-.foto-op { position: absolute; right: 12px; top: 150px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; background: rgba(20,26,32,.82); border: 1px solid var(--ed-line); border-radius: 10px; font: 600 10.5px var(--f-body); color: var(--ed-mut); }
+.foto-op { position: fixed; z-index: 45; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; background: rgba(20,26,32,.82); border: 1px solid var(--ed-line); border-radius: 10px; font: 600 10.5px var(--f-body); color: var(--ed-mut); }
 .foto-op input { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 130px; accent-color: var(--nk-amarillo); cursor: pointer; }
 .foto-op b { color: var(--ed-ink); font-weight: 600; }
 
