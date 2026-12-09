@@ -277,7 +277,7 @@ export function dibujar(g, p, V, o) {
     }
     const frente = real;
     if (frente) equipoFrente(g, e, E, md, w, h, plot, u);
-    else equipoPlanta(g, e, E, w, h, plot, u);
+    else equipoPlanta(g, e, E, w, h, plot, u, w / (md.w || 1));
     if (e.relleno) { const sq = !frente && !['marca', 'libre'].includes(e.k), aw = sq ? Math.min(w, h) : w, ah = sq ? Math.min(w, h) : h;
       let col = e.k === 'libre' ? (e.color || '#FFFFFF') : e.k === 'marca' ? '#FF2B2B' : E.c; if (plot && col === '#FFFFFF') col = '#222'; if (plot && col === '#FFE14D') col = '#C9A800';
       rellenoArea(g, e.relleno, aw, ah, col, u); }
@@ -291,7 +291,8 @@ export function dibujar(g, p, V, o) {
       etiqueta(g, o, { p, of: 'equipo', id: e.id, et: e.etq, txt: e.rotulo || E.n, anchorF: [e.x, e.y], def: abajo ? [c[0] - 30 * ue, c[1] + h / 2 + 22 * ue] : [ex + sg * 4 * ue, ey - 12 * ue], izqDef: abajo ? false : !der, k, V, u, plot, color: tc(),
         attach: L => [L[0] < c[0] ? caja[0] : caja[2], L[1] < c[1] ? caja[1] : caja[3]] });
     }
-    if (sel) grips(g, [[c[0] - w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] + h / 2], [c[0] - w / 2, c[1] + h / 2], c]);
+    if (sel && e.k === 'med' && real) { const a = (e.ang || 0) * Math.PI / 180; grips(g, [...esquinasMed(e, w, h).map(q => [c[0] + q[0] * Math.cos(a) - q[1] * Math.sin(a), c[1] + q[0] * Math.sin(a) + q[1] * Math.cos(a)]), c]); }
+    else if (sel) grips(g, [[c[0] - w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] + h / 2], [c[0] - w / 2, c[1] + h / 2], c]);
   });
 
   if (vis('figuras')) figuras(g, p, T, o, u, plot);
@@ -585,7 +586,7 @@ export function equipoFrente(g, e, E, md, w, h, plot, u) {
   const caja = (r = 0) => { rrect(g, -w / 2, -h / 2, w, h, r); g.fillStyle = relleno; g.fill(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
   switch (e.k) {
     case 'inv': caja(Math.min(w, h) * .12); pastilla(g, w, h, -h * .12, col, lw, u);
-      g.strokeRect(-w * .09, h / 2, w * .18, Math.max(2, h * .035)); break;                      // conectores abajo
+      g.strokeRect(-w * .09, h / 2, w * .18, Math.max(2, h * .035)); cablesCC(g, e, w, h, w / (md.w || 1), plot, u); break;   // conectores abajo
     case 'sg': caja(Math.min(w, h) * .14); logoHuawei(g, 0, -h * .1, Math.min(w, h) * .07, col, lw * .7); break;
     case 'bat': {
       const mods = md.mods || 3;
@@ -598,7 +599,11 @@ export function equipoFrente(g, e, E, md, w, h, plot, u) {
       pastilla(g, w, hTop, top + hTop * .5, col, lw, u); break; }
     case 'dcdc': caja(); pastilla(g, w, h, 0, col, lw, u); break;
     case 'tg': case 'tfv': caja(); textoMultilinea(g, E.frente || E.n, w * .9, h * .9, col, u); break;
-    case 'med': caja(); g.strokeRect(-w * .3, -h * .32, w * .6, h * .22); g.beginPath(); g.arc(0, h * .15, Math.min(w, h) * .14, 0, Math.PI * 2); g.stroke(); break;
+    case 'med': {                                                     // caja gris con una M delineada; sus 4 esquinas se mueven sueltas (e.esq)
+      const P = esquinasMed(e, w, h); g.beginPath(); P.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath();
+      g.fillStyle = plot ? 'rgba(150,145,140,.35)' : 'rgba(140,135,130,.78)'; g.fill(); g.strokeStyle = col; g.lineWidth = lw; g.stroke();
+      const cx = P.reduce((a, q) => a + q[0], 0) / 4, cy = P.reduce((a, q) => a + q[1], 0) / 4, fs = Math.min(w, h) * .62;
+      g.font = `400 ${fs}px "Times New Roman", Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = Math.max(.6 * u, fs * .012); g.strokeStyle = '#111'; g.strokeText('M', cx, cy); break; }
     case 'ev': caja(Math.min(w, h) * .25); g.beginPath(); g.arc(0, -h * .15, w * .28, 0, Math.PI * 2); g.stroke(); texto(g, 'EV', 0, -h * .15, { size: Math.min(w * .25, 11 * UD), color: col, align: 'center', base: 'middle', bold: true }); break;
     case 'bc': caja(); g.beginPath(); g.arc(w * .15, 0, h * .35, 0, Math.PI * 2); g.stroke(); g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.moveTo(w * .15, 0); g.lineTo(w * .15 + Math.cos(a) * h * .3, Math.sin(a) * h * .3); } g.stroke(); break;
     case 'libre': equipoLibre(g, e, w, h, plot, u, relleno); break;
@@ -608,6 +613,27 @@ export function equipoFrente(g, e, E, md, w, h, plot, u) {
     case 'cdj': g.fillStyle = plot ? 'rgba(192,0,192,.18)' : 'rgba(255,61,255,.28)'; g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); break;
     default: caja(); if (E.l) texto(g, E.l, 0, 0, { size: Math.min(h * .4, 11 * UD), color: col, align: 'center', base: 'middle', bold: true });
   }
+}
+/* Medidor de medida real: sus 4 esquinas (px, centradas en 0,0). e.esq = corrimiento de cada esquina en fracción del
+   ancho / alto (así no tiene que ser un rectángulo: se arrastran sueltas, como la caja vista en la foto). */
+export function esquinasMed(e, w, h) {
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy], i) => { const d = (e.esq && e.esq[i]) || [0, 0]; return [sx * w / 2 + d[0] * w, sy * h / 2 + d[1] * h]; });
+}
+/* Cables de la conexión de continua del inversor: e.cc pares (rojo + y negro −), cada uno con su vuelta,
+   que salen por abajo o por arriba (e.ccLado) un largo e.ccL en mm. pxMm = px del dibujo por mm. */
+export function cablesCC(g, e, w, h, pxMm, plot, u) {
+  const n = Math.max(0, Math.min(8, e.cc || 0)); if (!n) return;
+  const sg = e.ccLado === 'arriba' ? -1 : 1, y0 = sg * h / 2, L = Math.max(6 * u, (e.ccL || 300) * pxMm), r = Math.max(1.5 * u, Math.min(L * .12, w * .05)), sep = Math.min(w * .8 / n * .3, r * 1.4);
+  g.save(); g.lineWidth = Math.max(.9 * u, r * .1); g.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const xc = -w * .4 + w * .8 * (i + .5) / n;
+    [[xc - sep / 2, plot ? '#DD1111' : '#FF2B2B', -1], [xc + sep / 2, '#111', 1]].forEach(([x, c, lado]) => {
+      const ym = y0 + sg * L * .45; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, ym);
+      const a0 = lado > 0 ? Math.PI : 0; g.arc(x + lado * r, ym, r, a0, a0 + Math.PI * 2 * lado, lado < 0);   // la vuelta (coca)
+      g.lineTo(x, y0 + sg * L); g.strokeStyle = c; g.stroke();
+    });
+  }
+  g.restore();
 }
 /* Símbolo de un equipo de referencia en planta: un cuadrado de lado a con su dibujo, sin rectángulo alrededor */
 function simboloPlanta(g, e, E, a, col, plot, u) {
@@ -627,10 +653,11 @@ function simboloPlanta(g, e, E, a, col, plot, u) {
   else if (e.k === 'med') { g.beginPath(); g.arc(0, 0, a * .3, 0, Math.PI * 2); g.stroke(); texto(g, 'M', 0, 0, { size: a * .32, color: col, align: 'center', base: 'middle', bold: true }); }
   else texto(g, E.l || '', 0, .5, { size: a * (String(E.l || '').length > 2 ? .26 : .34), color: col, align: 'center', base: 'middle', bold: true });
 }
-export function equipoPlanta(g, e, E, w, h, plot, u) {
+export function equipoPlanta(g, e, E, w, h, plot, u, pxMm = 0) {
   const col = plot && E.c === '#FFFFFF' ? '#222' : plot && E.c === '#FFE14D' ? '#C9A800' : E.c;
   if (e.k === 'marca') { g.lineWidth = 1.7 * u; g.strokeStyle = plot ? '#E00000' : '#FF2B2B'; g.strokeRect(-w / 2, -h / 2, w, h); return; }
   if (e.k === 'libre') { equipoLibre(g, e, w, h, plot, u, plot ? '#fff' : 'rgba(10,20,28,.6)'); return; }
+  if (e.k === 'inv') { const a = Math.min(w, h); simboloPlanta(g, e, E, a, col, plot, u); cablesCC(g, e, a, a, pxMm || a / 425, plot, u); return; }
   return simboloPlanta(g, e, E, Math.min(w, h), col, plot, u);   // de referencia: solo el símbolo
   g.fillStyle = plot ? '#fff' : 'rgba(10,20,28,.8)'; g.fillRect(-w / 2, -h / 2, w, h);
   g.lineWidth = 1.1 * u; g.strokeStyle = col; g.strokeRect(-w / 2, -h / 2, w, h);
