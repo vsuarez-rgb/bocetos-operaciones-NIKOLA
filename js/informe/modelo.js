@@ -95,6 +95,18 @@ export function migrarImagenTablero(paginas) {
   }
   return n;
 }
+/* Las imágenes vacías de la página «Montaje y tipo de anclaje» pasan a mostrar el dibujo predeterminado del proyecto
+   (js/detalles.js): esquema de montaje → estructura, foto del inversor → frente del tablero, detalle del anclaje → anclaje.
+   Si ya tienen una imagen subida, solo se marcan (la imagen subida sigue mandando). */
+const AUTO_DE = { 'Esquema de montaje': 'estructura', 'Foto del inversor': 'tablero', 'Detalle del anclaje': 'anclaje' };
+export function migrarDetallesAuto(paginas) {
+  let n = 0;
+  for (const pg of paginas || []) for (const b of pg.bloques || []) {
+    const a = b.tipo === 'imagen' && !b.auto && AUTO_DE[b.ayuda]; if (!a) continue;
+    b.auto = a; if (a === 'tablero' && !b.src) { b.ayuda = 'Frente del tablero'; b.ajuste = 'contener'; } n++;
+  }
+  return n;
+}
 const paramPanel = (x, y, w, h) => ({ tipo: 'tabla', x, y, w, h, titulo: 'PARÁMETROS PANEL FOTOVOLTAICO', tam: 5.5, anchos: '28', filas: [
   ['Pmáx.', '{MÓDULO Pmáx} [Wp]'], ['Imp', '{MÓDULO Imp} [A]'], ['Vmp', '{MÓDULO Vmp} [V]'], ['Isc', '{MÓDULO Isc} [A]'], ['Voc', '{MÓDULO Voc} [V]'], ['MARCA', '{MÓDULO Marca}'], ['MODELO', '{MÓDULO Modelo}']], mayusculas: true });
 const paramInversor = (x, y, w, h) => ({ tipo: 'tabla', x, y, w, h, titulo: 'PARÁMETROS INVERSOR', tam: 5.5, anchos: '50', filas: [
@@ -129,11 +141,11 @@ export const PLANTILLAS_INCLUIDAS = [
     ...encabezadoPropuesta(),
     titulo(66, 'Montaje'),
     parrafo(73, 14, 'Los paneles serán fijados sobre la cubierta del techo con piezas de anclaje de aluminio, que se instalarán perforadas con el debido sellante de poliuretano.'),
-    { tipo: 'imagen', x: 15, y: 92, w: 115, h: 68, src: null, ajuste: 'contener', borde: true, ayuda: 'Esquema de montaje' },
-    { tipo: 'imagen', x: 138, y: 92, w: 57, h: 68, src: null, ajuste: 'cubrir', borde: true, ayuda: 'Foto del inversor' },
+    { tipo: 'imagen', x: 15, y: 92, w: 115, h: 68, src: null, ajuste: 'contener', borde: true, ayuda: 'Esquema de montaje', auto: 'estructura' },
+    { tipo: 'imagen', x: 138, y: 92, w: 57, h: 68, src: null, ajuste: 'contener', borde: true, ayuda: 'Frente del tablero', auto: 'tablero' },
     titulo(168, 'Tipo de anclaje'),
     parrafo(175, 7, 'El anclaje a utilizar es el siguiente:'),
-    { tipo: 'imagen', x: 55, y: 184, w: 100, h: 64, src: null, ajuste: 'contener', borde: true, ayuda: 'Detalle del anclaje' },
+    { tipo: 'imagen', x: 55, y: 184, w: 100, h: 64, src: null, ajuste: 'contener', borde: true, ayuda: 'Detalle del anclaje', auto: 'anclaje' },
     T(18, 254, 177, 30, '• **Trabajos extra necesarios:** No se prevén trabajos extras necesarios.\n• **Trabajos a realizar por el cliente:** No se requiere.\n• **Tiempo estimado de obras civiles:** 5 días hábiles.', { tam: 10.5 })
   ]),
 

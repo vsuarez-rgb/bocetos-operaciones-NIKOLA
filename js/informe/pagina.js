@@ -10,6 +10,7 @@ import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { tableroSVG } from '../tablero.js';
 import { textoNotasObra } from '../notas-obra.js';
 import { anclajeSVG, cubiertaDe } from '../anclajes.js';
+import { detalleHTML } from '../detalles.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -107,6 +108,8 @@ async function interior(b, ctx) {
     }
     case 'imagen': {
       if (b.src) return `<img class="bq-img" src="${esc(b.src)}" alt="" style="object-fit:${b.ajuste === 'cubrir' ? 'cover' : 'contain'}">`;
+      // dibujo predeterminado según el proyecto (js/detalles.js), mientras no se suba una imagen propia
+      if (b.auto) { const R = calcular(p), d = detalleHTML(p, R, calcStrings(p, R), b); if (d) return d; }
       return editor ? `<div class="bq-vacio">Imagen${b.ayuda ? `<b>${rellenar(b.ayuda, datos, {})}</b>` : ''}<span>Doble clic para subir</span></div>` : '';
     }
     case 'vista': {
