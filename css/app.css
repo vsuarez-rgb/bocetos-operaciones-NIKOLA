@@ -110,7 +110,6 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .modo-editor .chk { font-size: 12px; }
 .modo-editor .chk input { width: 16px; height: 16px; }
 .modo-editor .mut { font-size: 11.5px; }
-@media (max-width: 1500px) { .paso.cfg span { display: none; } }
 .ed-top { background: var(--nk-azul); display: flex; align-items: center; gap: 10px; padding: 0 10px; color: #fff; }
 .ed-logo { height: 25px; display: block; flex: none; }
 .ed-title { display: flex; flex-direction: column; line-height: 1.15; border-left: 1px solid rgba(255,255,255,.2); padding-left: 10px; min-width: 0; }
@@ -122,12 +121,17 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 .ed-kpi b { color: var(--nk-amarillo); font-family: var(--f-disp); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .guard { font-size: 10.5px; color: #8FD3AE; min-width: 72px; }
 .guard.pend { color: var(--nk-amarillo); }
-.ribbon { display: flex; gap: 2px; background: var(--ed-bar); border-bottom: 1px solid var(--ed-line); padding: 3px 6px 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ed-line) transparent; }
-.paso { display: flex; align-items: center; gap: 5px; background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; color: var(--ed-mut); padding: 5px 8px 6px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
-.paso i { font-style: normal; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: var(--ed-bar2); border: 1px solid var(--ed-line); font-size: 9.5px; font-weight: 700; font-family: var(--f-disp); color: var(--ed-ink); }
-.paso.ok i { background: #1D7F55; border-color: #1D7F55; color: #fff; }
-.paso:hover { color: var(--ed-ink); }
-.paso[aria-pressed="true"] { background: var(--ed-bg); border-color: var(--ed-line); color: #fff; box-shadow: inset 0 2px 0 var(--nk-amarillo); }
+/* Riel de pasos (arriba, 30 px): punto de estado + número; el activo muestra su nombre y una línea amarilla abajo */
+.riel { display: flex; align-items: stretch; gap: 1px; height: 30px; background: var(--ed-bar); border-bottom: 1px solid var(--ed-line); padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+.paso { position: relative; display: flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--ed-mut); padding: 0 10px; font-size: 11.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.paso b { font: 700 11.5px var(--f-disp); font-variant-numeric: tabular-nums; }
+.paso span { color: #fff; font-weight: 600; }
+.paso-pt { width: 7px; height: 7px; border-radius: 50%; background: #5C6874; flex: none; }
+.paso.st-ok .paso-pt { background: #2FD06B; } .paso.st-warn .paso-pt { background: #F5A524; } .paso.st-crit .paso-pt { background: #FF4D4D; box-shadow: 0 0 0 2px rgba(255,77,77,.25); }
+.paso:hover { color: var(--ed-ink); background: rgba(255,255,255,.04); }
+.paso[aria-pressed="true"] { color: #fff; background: var(--ed-bg); box-shadow: inset 0 -2px 0 #FAB704; }
+.paso:focus-visible { outline: 2px solid #FAB704; outline-offset: -2px; }
+.riel .paso.cfg { margin-left: auto; padding: 0 8px; }
 .ed-body { --pw: 380px; position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) var(--pw); min-height: 0; min-width: 0; }
 .ed-body.es-lamina { --pw: 390px; grid-template-columns: minmax(0, 1fr) var(--pw); }
 /* Borde del panel derecho: se arrastra para cambiar su ancho */
@@ -610,7 +614,6 @@ input.in.uh-pick { width: 44px; height: 34px; }
 
 
 /* ---------- Configuración y normas ---------- */
-.ribbon .paso.cfg { margin-left: auto; }
 .dlg-cfg { width: min(720px, 96vw); max-height: 92vh; }
 .cfg-t { font: 600 12px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2, #5b6770); margin: 6px 0 4px; }
 .cfg-lista { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }

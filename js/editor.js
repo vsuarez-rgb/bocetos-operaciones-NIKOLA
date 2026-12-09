@@ -13,7 +13,7 @@ import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente } from './normas.js';
 import { paginaConfig, dialogoEquipo } from './config.js';
 import { nuevoTecho, guardar } from './store.js';
-import { vistaLamina, panelLamina, accionLamina } from './lamina.js';
+import { vistaLamina, panelLamina, accionLamina, faltantesUni } from './lamina.js';
 import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
@@ -51,7 +51,7 @@ export function abrirEditor(p, volver) {
     zonaK: 'obs', zonaForma: 'rect', lineaColor: '#FFFFFF', lineaDash: false, figK: 'linea', figCol: '#FFFFFF', figDash: false, figGr: 1, figRel: '', figForma: 'grid', figFC: { f: 2, c: 5 }, eqK: 'inv', rutaK: 'cc', blk: { f: 2, c: 4 }, strAct: p.strings[0]?.id || null, selPanels: new Set(), mouse: null, snap: null,
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
-  cargarNormas().then(n => { if (E) { E.normas = n; if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
+  cargarNormas().then(n => { if (E) { E.normas = n; refrescarRiel(); if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
   // la ficha (Campos Autocad) se carga una vez: al llegar, el unilineal, la barra y los avisos se vuelven a armar con sus datos
   if (!fichaCargada()) precargarFicha().then(d => { if (E && d) { E.DP = null; render(); } });
   cargarColoresUsuario().then(x => { if (E && x.length) render(); });
@@ -85,7 +85,7 @@ function anchoPanel() {
 /* ---------- Cambios, deshacer y guardado automático ---------- */
 const snap = () => JSON.stringify(E.proyecto, (k, v) => k === 'img' ? undefined : v);
 function antes() { E.hist.push(snap()); if (E.hist.length > 80) E.hist.shift(); E.fut = []; }
-function despues(redibujarPanel = true) { E.guardado = false; recalcular(); if (redibujarPanel) panel(); dibujarTodo(); estadoGuardado(); programarGuardado(); }
+function despues(redibujarPanel = true) { E.guardado = false; recalcular(); if (redibujarPanel) panel(); refrescarRiel(); dibujarTodo(); estadoGuardado(); programarGuardado(); }
 function restaurarDatos(json) {
   const P = E.proyecto, imgs = { _: P.img }; (P.hojas || []).forEach(h => { imgs[h.id] = h.img; });
   Object.keys(P).forEach(k => delete P[k]); Object.assign(P, JSON.parse(json), { img: imgs._ });
@@ -137,7 +137,7 @@ function render() {
     <span id="guardEstado" class="guard">Guardado</span>
     <button class="tb-btn" data-act="exportar" title="Exportar proyecto (.json)">${ic('download')}</button>
   </header>
-  <div class="ribbon-wrap"><nav class="ribbon" aria-label="Pasos">${pasosVisibles().map(([k, n, i], idx) => `<button class="paso ${pasoOk(k) ? 'ok' : ''}" data-act="paso" data-k="${k}" aria-pressed="${E.step === k}"><i>${pasoOk(k) ? ic('check', 13) : idx + 1}</i>${ic(i, 16)}<span>${nombrePaso(k, n)}</span></button>`).join('')}<button class="paso cfg" data-act="config" title="Configuración: normas y medidas de los equipos"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Configuración</span></button></nav>${barraPaso()}</div>
+  <div class="ribbon-wrap">${riel()}${barraPaso()}</div>
   <div class="ed-body ${esPagina() ? 'es-lamina' : ''}">
     ${esPagina() ? '' : `<aside class="tools" aria-label="Herramientas">${herramientas()}</aside>`}
     <main class="model" id="model">
@@ -301,6 +301,37 @@ function herramientas() {
   const a = (act, icono, n, tit) => `<button class="tool" data-act="${act}" title="${tit}">${ic(icono, 20)}<span>${n}</span></button>`;
   return t('sel', 'cursor', 'Seleccionar') + t('pan', 'hand', 'Encuadre', 'Encuadre (también la rueda del mouse o la barra espaciadora)') + a('zext', 'ext', 'Ajustar', 'Ver todo el dibujo (Z)') + `<hr>`
     + t('medir', 'ruler', 'Medir', 'Medir distancia (DIST): clic en dos puntos') + t('figura', 'shape', 'Figura', 'Línea, flecha, rectángulo, círculo o figura libre, en cualquier paso') + t('cortar', 'cut', 'Cortar', 'Cortar por tramos (CORTA): clic en un tramo de una línea quita solo ese tramo; Shift+clic la parte en dos en ese punto') + a('borrar', 'trash', 'Borrar', 'Borrar lo elegido (Supr)');
+}
+/* ---------- Riel de pasos (arriba) ----------
+   Punto de estado + número; el paso activo muestra además su nombre. El nombre de los demás va en su title. */
+const ICO_CFG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+const ESTADO_TXT = { ok: 'completo', warn: 'con avisos o datos por completar', crit: 'hay algo que no cumple la norma', vacio: 'sin empezar' };
+function riel() {
+  return `<nav class="riel" id="riel" aria-label="Pasos">${pasosVisibles().map(([k, n], i) => { const st = estadoPaso(k), act = E.step === k;
+    return `<button class="paso st-${st}" data-act="paso" data-k="${k}" aria-pressed="${act}" aria-label="Paso ${i + 1}: ${esc(n)} (${ESTADO_TXT[st]})" title="${i + 1} · ${esc(n)} — ${ESTADO_TXT[st]}"><i class="paso-pt" aria-hidden="true"></i><b>${i + 1}</b>${act ? `<span>· ${esc(nombrePaso(k, n))}</span>` : ''}</button>`; }).join('')}<button class="paso cfg" data-act="config" aria-label="Configuración" title="Configuración: normas y medidas de los equipos">${ICO_CFG}</button></nav>`;
+}
+/* Los estados cambian con cada edición: el riel se vuelve a armar sin redibujar toda la pantalla */
+function refrescarRiel() { const r = $('#riel'); if (r) r.outerHTML = riel(); }
+/* Avisos de norma no revisados de todas las hojas (la activa con sus datos en edición) */
+function normasPendientes() {
+  if (!E.normas) return []; const P = E.proyecto, ctx = contextoProyecto(P);
+  return [null, ...(P.hojas || []).map(h => h.id)].flatMap(id => revisarNormas(id === E.hojaId ? E.p : vistaHoja(P, id), E.normas, ctx).filter(a => !a.revisada).map(a => ({ ...a, hoja: id })));
+}
+/* Estado de un paso: 'ok' completo · 'warn' avisos o datos faltantes · 'crit' algo no cumple norma · 'vacio' sin empezar.
+   Parte de pasoOk(). TODO: ficha, elementos, paneles, etiquetas e informe todavía no tienen una regla clara para 'warn' (solo ok/vacío). */
+function estadoPaso(k) {
+  const p = E.p, ok = !!pasoOk(k);
+  if (k === 'equipos') {
+    if (normasPendientes().length) return 'crit';
+    if (ok && E.normas && p.suelo == null && (vistaEq(p) === 'elevacion' || p.equipos.some(x => esReal(p, x)))) return 'warn';   // sin nivel de piso no se revisan las alturas
+  }
+  if (k === 'escala' && p.ref && !p.ref.mm && !p.sinEscala) return 'warn';              // referencia trazada sin su medida
+  if (k === 'techos' && p.roofs.some(r => !r.closed && r.poly.length)) return 'warn';   // techo sin cerrar
+  if (k === 'strings' && !ok && p.strings.length) return 'warn';                         // paneles sin string o string fuera de rango
+  if (k === 'unilineal' && ok) {
+    try { const P = E.proyecto, R = E.RP || calcular(P), f = faltantesUni(P, R, !E.hojaId && E.SI ? E.SI : calcStrings(P, R)); if (f.length || (f.avisos || []).length) return 'warn'; } catch (e) { /* sin datos suficientes */ }
+  }
+  return ok ? 'ok' : 'vacio';
 }
 function pasoOk(k) {
   const p = E.p, R = E.R || calcular(p);
