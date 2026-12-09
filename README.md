@@ -50,7 +50,7 @@ js/util.js          Utilidades e íconos
 assets/             Logos y foto de dron de ejemplo
 data/catalogos/     Catálogos sacados de la plantilla "Campos Autocad" (se regeneran con scripts/)
 scripts/            Herramientas en Node (no se publican): leer la plantilla y generar data/
-docs/               Decisiones, datos del paso 0 y cruce de catálogos (no se publican)
+docs/               Pendientes, decisiones, normas, equipos y diccionario de campos (no se publican)
 ```
 
 ### Regenerar los catálogos (paso 0)

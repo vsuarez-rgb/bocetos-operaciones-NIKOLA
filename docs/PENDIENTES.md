@@ -1,18 +1,24 @@
 # Pendientes
 
-## En curso
+Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: tramos según la configuración, frente del tablero en el informe y en el DXF, notas de obra, detalle de anclaje e «IMPORTANTE» con flecha), commits b479e21 → a6b9ded. Las decisiones están en `docs/DECISIONES-PASO0.md`.
 
-- **Unilineal parte 2 · F6 hecha (07-12-2026).** F6a (04534b1): configuración del sistema (`js/tramos.js`, chips en el paso Unilineal), tramos según la configuración (3 a 7), migración de `inv-tg` / `tg-emp`, tramo asignado solo por los equipos que toca la ruta, equipo «Tablero de electromovilidad», filas `{TRAMO …}` en RESUMEN CANALIZACIÓN y DISTANCIAS, Lámina 02 con todos los tramos y la caída en rojo en pantalla, y los 3 arreglos de paso. F6b (3addf33): unilineal como el ON 909 (etiqueta de conductor completa en cada tramo CA, Empalme → SmartGuard GRID, BACKUP → TGyFV, TEV con su nota y los tramos TG – TEV y TEV – Cargador, cargador y batería con los datos de la ficha, el dibujo se achica solo si no cabe en el alto). F7a y F7b (7d9e135): frente del tablero dibujado en `js/tablero.js` y bloque «Frente del tablero» en el informe (reemplaza la imagen vacía «Layout del tablero»; textos con doble clic). F7c (9eb1744): los frentes en el DXF, capa TABLERO. F8a (eee8b41): notas de obra sugeridas (`js/notas-obra.js`, campo {NOTAS DE OBRA}, tipo de cubierta por techo). F8b (sin commit): bloques «Detalle de anclaje» (`js/anclajes.js`) e «IMPORTANTE» con flecha. Parte 2 terminada. Ver `docs/PLAN-UNILINEAL-PARTE2.md`.
-- **Editor (07-12-2026):** paneles sin inclinación (ni el panel ni el techo) ya no llevan la V de pendiente (sin commit). barra izquierda fija (no se desplaza; con poco alto quedan solo los iconos), panel derecho con ancho ajustable (se arrastra su borde; doble clic vuelve al normal), punta de la línea guía de las etiquetas movible (punto azul), norte como el de los planos (rosa roja y negra, aro y línea finos, también en el cajetín) y líneas del dibujo más finas.
-- **Fase 2 · Material en el rótulo de la canalización.** Material, diámetro y n.º de tubos por tramo (`rt.material`, `rt.diam`, `rt.nTubos`) con el catálogo `MATERIALES_DUCTO`; rótulo "Conduit EMT 1xø32mm"; curvas propuestas en giros de más de 30°; cajas de paso y de derivación que tocan la ruta; cubicación por material y diámetro, que también llena la tabla "Resumen canalización".
-- **Fase 3 · Frente del tablero automático.** Bloque de informe 'tablero' en SVG, armado desde el unilineal: caja con su medida, rieles DIN con las protecciones en orden y su ancho en módulos, barra repartidora y borneras, y notas en rojo. Reemplaza por defecto a la imagen "Layout del tablero" de la página con unilineal. Los anchos que falten en `equipos-emat.js` quedan configurables y marcados como pendientes. Referencia: los frentes de tablero de AutoCAD (Trifásico, Monofásico, con SAVE mono / tri).
-- **Bases de estructuras fijas y ajustables:** la primera versión (tipo de montaje con bases, anclajes y flecha "sube") se quitó por compleja. El usuario va a pensar cómo agregarlas; no retomar sin su diseño.
-- **Detalle de montaje** (corte lateral con el ángulo): queda para cuando se definan las bases.
-- **Normas y restricciones:** se revisan al final, todas juntas.
+## Por hacer
 
-## Después
+1. **Material en el rótulo de la canalización.** Material, diámetro y n.º de tubos por tramo (`rt.material`, `rt.diam`, `rt.nTubos`) con un catálogo `MATERIALES_DUCTO`; rótulo «Conduit EMT 1xø32mm»; curvas propuestas en giros de más de 30°; cajas de paso y de derivación que tocan la ruta; cubicación por material y diámetro, que también llena la tabla «Resumen canalización». Se cruza con los ductos A/B/C de cada tramo (`js/tramos.js`).
+2. **Botón «Acotar bloque».** Largo y ancho del bloque, distancia a los bloques vecinos y al borde del techo más cercano (como el plano ON 957).
+3. **Equipo «Reserva futura».** Rectángulo segmentado con texto (por ejemplo, «espacio para otra batería») y vista de frente de los equipos sobre rieles RUC (revisar `conjuntos.js`). La nota de obra «Considerar espacio para otra batería» ya existe, pero sin marcar.
+4. **Leyenda de colores en la planta impresa.** Armada solo con lo que se usa en la hoja: CA artefactos, CA canalización, CA subterránea, CA medidor, CA tablero, CC artefactos, CC canalización, CC subterránea (segmentada) y CC panel fotovoltaico. Hoy la leyenda «Colores» está solo en la barra del editor.
+5. **Letras de las páginas nuevas.** Que tomen lo último elegido en el menú «Aa Letras». Hoy parten blancas y con la letra AutoCAD.
 
-4. **Hecho (F8b, bloque «IMPORTANTE con flecha» del informe).** Texto "IMPORTANTE" en rojo con flecha (directriz) que apunta a un punto de la foto, en cualquier hoja.
-5. Botón "Acotar bloque": largo y ancho del bloque, distancia a los bloques vecinos y al borde del techo más cercano (como el plano ON 957).
-6. **Hecho (F8b, bloque «Detalle de anclaje», js/anclajes.js).** Biblioteca de anclajes ligada a `r.tipoTecho` (teja chilena, teja de cemento, mediterráneo, zinc, asfáltica, emballetado, losa): perno doble hilo, anclaje L, abrazadera SFS, anclaje químico o lastre en losa. Dibujos esquemáticos propios en SVG, no imágenes de fabricantes.7. Equipo "Reserva futura" (rectángulo segmentado con texto, ej. "espacio para otra batería") y vista de frente de equipos sobre rieles RUC (revisar `conjuntos.js`).
-8. Leyenda de colores en la planta, armada solo con lo que se usa en la hoja: CA artefactos, CA canalización, CA subterránea, CA medidor, CA tablero, CC artefactos, CC canalización, CC subterránea (segmentada) y CC panel fotovoltaico.
+## Esperan una decisión
+
+- **Bases de estructuras fijas y ajustables.** La primera versión (tipo de montaje con bases, anclajes y flecha «sube») se quitó por compleja. El usuario va a diseñarlas; no retomar sin su diseño. Dependen de esto: el **detalle de montaje** (corte lateral con el ángulo) y la nota de obra «Bases ajustables de 10°–15°».
+- **Líneas de Figuras a una capa de canalización:** sigue sin respuesta.
+- **Tablas CC:** hoy llevan solo el string más largo; falta decidir si se quiere una fila por MPPT.
+- **Medidas de caja de tablero** disponibles para sugerir la siguiente cuando las protecciones no caben (¿lista EMAT?).
+
+## Al final
+
+- **Normas y restricciones:** se revisan todas juntas (ver los pendientes de `docs/NORMAS.md`).
+- **Equipos:** completar los datos que faltan en `docs/EQUIPOS-EMAT.md` (espacios libres de 6 inversores, cargadores Wallbox, Tesla y EVA, tableros IP65 y fichas Canadian y M5).
+- **Pruebas:** falta el `.nikola.json` de ON 959 para probar las configuraciones.
