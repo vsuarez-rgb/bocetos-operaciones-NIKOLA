@@ -98,8 +98,9 @@ export const COLORES_DEFINIDOS = [
   { c: NARANJO, n: 'Naranjo', que: 'Rieles de montaje' },
   { c: '#2FD06B', n: 'Verde', que: 'Paneles' }
 ];
-/* Colores sin significado: para «Otra línea», figuras y notas. Ninguno se parece a los definidos. */
-export const COLORES_LIBRES = ['#FFFFFF', '#111111', '#B57BFF', '#FF6B9A', '#A0703C', '#00E5FF'];
+/* Colores para «Otra línea», figuras y notas: los libres y también los de los equipos (magenta de las cajas de derivación,
+   cian de las cajas de paso, amarillo de tableros…) para dibujar a mano, p. ej. en 3D. Más los básicos. */
+export const COLORES_LIBRES = ['#FFFFFF', '#111111', '#8C8782', '#B57BFF', '#FF6B9A', '#A0703C', '#00E5FF', '#FF3DFF', '#FFE14D', '#35D0FF', '#52C892', '#2BB3A3', '#FF2B2B', '#3D6BFF', '#FF9E3D', '#7CFF4D'];
 /* Colores que agrega el usuario con su significado ({ c, que }): sirven para «Otra línea» y figuras, y salen en la leyenda */
 export const COLORES_USUARIO = [];
 export async function cargarColoresUsuario() { const x = await leerAjuste('coloresUsuario'); COLORES_USUARIO.splice(0, COLORES_USUARIO.length, ...(Array.isArray(x) ? x : [])); return COLORES_USUARIO; }

@@ -6,7 +6,7 @@
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
-import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe } from './render.js';
+import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
@@ -190,7 +190,9 @@ function render() {
 /* «Otra línea» y figuras: solo colores libres (los definidos son de la canalización, la estructura y los paneles) */
 /* … más los colores que agregó el usuario con su significado (COLORES_USUARIO) */
 const coloresLibres = () => [...COLORES_LIBRES, ...COLORES_USUARIO.map(x => x.c)];
-const NOMBRE_LIBRE = { '#FFFFFF': 'Blanco (negro al imprimir)', '#111111': 'Negro', '#B57BFF': 'Violeta', '#FF6B9A': 'Rosado', '#A0703C': 'Café', '#00E5FF': 'Cian' };
+const NOMBRE_LIBRE = { '#FFFFFF': 'Blanco (negro al imprimir)', '#111111': 'Negro', '#B57BFF': 'Violeta', '#FF6B9A': 'Rosado', '#A0703C': 'Café', '#00E5FF': 'Cian (caja de paso)',
+  '#FF3DFF': 'Magenta (inversor, caja de derivación)', '#FFE14D': 'Amarillo (tableros)', '#35D0FF': 'Celeste (medidor)', '#52C892': 'Verde (cargador EV)', '#2BB3A3': 'Turquesa (bomba de calor)',
+  '#FF2B2B': 'Rojo', '#3D6BFF': 'Azul', '#FF9E3D': 'Naranjo', '#7CFF4D': 'Verde claro', '#8C8782': 'Gris' };
 const nombreColor = c => NOMBRE_LIBRE[c] || COLORES_USUARIO.find(x => x.c === c)?.que || c;
 /* Leyenda de colores: qué es cada color, los agregados por el usuario (con su significado) y cuáles están libres */
 const leyendaColores = () => `<details class="sb-dd"><summary class="sb-b" title="Qué significa cada color del dibujo">Colores ▾</summary><div class="sb-dd-p sb-ley">
@@ -652,6 +654,10 @@ function gripEn(q) {
   if (s.t === 'etq') { const ow = duenoEtq(s), h = (E.hits || []).find(x => x.t === 'etq' && x.of === s.of && x.id === s.id); if (ow && h && h.punta && !(ow.etq && ow.etq.fijo) && dist(h.punta, q) < d) return { etqPunta: (ow.etq ||= {}), ancla: h.anchor }; }
   if (s.t === 'det') { const b = (E.p.detalles || []).find(x => x.id === s.id); if (b && dist(b.c, q) < Math.max(d, radioBurbuja(b) / (b.z || 3))) return { obj: b, k: 'c' }; }
   if (s.t === 'cota') { const c = E.p.cotas.find(x => x.id === s.id); if (c) { if (dist(c.a, q) < d) return { obj: c, k: 'a' }; if (dist(c.b, q) < d) return { obj: c, k: 'b' }; } }
+  // medidor de medida real: cada esquina se mueve suelta (no tiene que ser un rectángulo)
+  if (s.t === 'equipo') { const e = E.p.equipos.find(x => x.id === s.id); if (e && e.k === 'med' && esReal(E.p, e)) { const Q = tamEquipoPx(E.p, e), a = (e.ang || 0) * Math.PI / 180;
+    const i = esquinasMed(e, Q.w, Q.h).findIndex(v => dist([e.x + v[0] * Math.cos(a) - v[1] * Math.sin(a), e.y + v[0] * Math.sin(a) + v[1] * Math.cos(a)], q) < d);
+    if (i >= 0) return { esqMed: e, i, w: Q.w, h: Q.h, a }; } }
   // ubicación propuesta y bandeja: cada esquina estira el rectángulo (la esquina opuesta queda fija)
   if (s.t === 'equipo') { const e = E.p.equipos.find(x => x.id === s.id); if (e && rectLibreE(e)) { const Q = tamEquipoPx(E.p, e), w = Q.w / 2, h = Q.h / 2;
     const i = [[-1, -1], [1, -1], [1, 1], [-1, 1]].findIndex(([sx, sy]) => dist([e.x + sx * w, e.y + sy * h], q) < d);
@@ -798,6 +804,10 @@ function move(ev) {
         const lado = Math.max(Math.abs(l[0]), Math.abs(l[1])), l2 = [Math.sign(l[0] || 1) * lado, Math.sign(l[1] || 1) * lado], c2 = Math.cos(g2.a), s2 = Math.sin(g2.a), w2 = [l2[0] * c2 - l2[1] * s2, l2[0] * s2 + l2[1] * c2];
         e.mw = e.mh = Math.max(40, Math.round(lado * g2.mmPx)); e.x = g2.fijo[0] + w2[0] / 2; e.y = g2.fijo[1] + w2[1] / 2;
       } else { e.mw = Math.max(20, Math.round(Math.abs(l[0]) * g2.mmPx)); e.mh = Math.max(20, Math.round(Math.abs(l[1]) * g2.mmPx)); e.x = g2.fijo[0] + v[0] / 2; e.y = g2.fijo[1] + v[1] / 2; } }
+    else if (D.kind === 'grip' && D.gr.esqMed) {            // esquina suelta del medidor: corrimiento en fracción del ancho / alto
+      const g2 = D.gr, e = g2.esqMed, v = [q[0] - e.x, q[1] - e.y], ca = Math.cos(-g2.a), sa = Math.sin(-g2.a), l = [v[0] * ca - v[1] * sa, v[0] * sa + v[1] * ca];
+      const [sx, sy] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][g2.i], esq = e.esq || [[0, 0], [0, 0], [0, 0], [0, 0]];
+      esq[g2.i] = [Math.round((l[0] - sx * g2.w / 2) / g2.w * 1000) / 1000, Math.round((l[1] - sy * g2.h / 2) / g2.h * 1000) / 1000]; e.esq = esq; }
     else if (D.kind === 'grip' && D.gr.etqPunta) { const qq = cursorFoto(); D.gr.etqPunta.ax = qq[0] - D.gr.ancla[0]; D.gr.etqPunta.ay = qq[1] - D.gr.ancla[1]; }
     else if (D.kind === 'grip' && D.gr.eq) { const e = D.gr.eq; e.f = Math.max(.1, Math.min(20, Math.round(D.gr.f0 * dist([e.x, e.y], q) / D.gr.d0 * 100) / 100)); }
     else if (D.kind === 'grip') { const qq = cursorFoto(); if (D.gr.arr) D.gr.arr[D.gr.i] = qq; else D.gr.obj[D.gr.k] = qq; recalcular(); }
@@ -1427,6 +1437,9 @@ function propsSel(s, { num, rango, seg }) {
         <p class="mut">Medida real de frente${rectLibreE(e) ? ' (también arrastrando sus esquinas)' : ''}. Vacío = la del ${e.modelo ? 'modelo' : 'símbolo'} (${fmt(base.w, 0)} × ${fmt(base.h, 0)} mm).</p>
         <label class="chk"><input type="checkbox" data-campo="eq.verMed" ${e.verMed === true || (e.verMed !== false && p.verMedidas) ? 'checked' : ''}> Mostrar sus medidas en el dibujo</label>
         ${escala(p) ? '' : rango('eq.f', Math.round((e.f || 1) * 100), 10, 500, 'Tamaño en el dibujo (sin escala)', ' %')}`; })()}
+      ${e.k === 'med' && esReal(p, e) ? `<p class="mut">Arrastra cada esquina para darle la forma que tiene en la foto (no tiene que ser rectángulo).</p>${e.esq ? '<button class="btn sm" data-act="eq-esq0">Volver a rectángulo</button>' : ''}` : ''}
+      ${e.k === 'inv' ? `<div class="f"><span>Cables de continua (CC)</span><span class="row">${stepper('eq.cc', e.cc || 0)} pares + / −</span></div>
+        ${e.cc ? `${seg('eq.ccLado', e.ccLado || 'abajo', [['abajo', 'Salen por abajo'], ['arriba', 'Por arriba']])}<label class="f mini"><span>Largo</span><span class="fi"><input class="in" data-campo="eq.ccL" value="${e.ccL || ''}" placeholder="300" inputmode="numeric"><em>mm</em></span></label>` : ''}` : ''}
       ${e.k === 'bat' ? `<div class="f"><span>Módulos de batería</span><span class="row">${stepper('eq.mods', e.mods || 3)} módulos (de frente se apilan)</span></div>` : ''}
       ${['tg', 'tfv', 'tev'].includes(e.k) ? `<div class="f"><span>Ubicación del tablero</span>${seg('eq.ubic', e.ubic || 'armario', [['armario', 'En armario'], ['intemperie', 'A la intemperie']])}</div>` : ''}
       <div class="f"><span>Relleno</span>${seg('eq.relleno', e.relleno || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>
@@ -1439,7 +1452,7 @@ function propsSel(s, { num, rango, seg }) {
     return `<label class="f"><span>Capa de la línea</span><span class="capa-l"><i style="background:${colR}"></i><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></span></label>
       <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (ver «Colores ▾» en la barra de arriba).</p>
       ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sug && sug !== r.tramo ? `<button class="btn sm" data-act="set" data-campo="ruta.tramo" data-v="${sug}">Usar «${esc(nombreTramo(sug))}» (según los equipos que toca)</button>` : ''}${!r.tramo && !CANAL[r.k]?.dc ? '<p class="mut">Sin tramo, su largo no pasa a las tablas. Se asigna solo si sus extremos tocan dos equipos.</p>' : ''}` : ''}
-      ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${coloresLibres().map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}"></button>`).join('')}</div></div>
+      ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${coloresLibres().map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</div></div>
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
       ${['riel', 'perfil'].includes(r.k) && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: r.k === 'perfil' ? 'Largo real del perfil' : 'Largo real del riel', u: 'm' }) : ''}
@@ -1466,7 +1479,7 @@ function propsSel(s, { num, rango, seg }) {
     const tipos = f.pts.length === 2 ? ['linea', 'flecha', 'rect', 'circ'] : ['linea', 'flecha', 'poly'];
     const med = !sc ? '' : f.f === 'circ' ? `<dt>Radio</dt><dd>${m(dist(f.pts[0], f.pts[1]))}</dd>` : f.f === 'rect' ? `<dt>Tamaño</dt><dd>${m(Math.abs(f.pts[1][0] - f.pts[0][0]))} × ${m(Math.abs(f.pts[1][1] - f.pts[0][1]))}</dd>` : `<dt>Largo</dt><dd>${fmt(largoM(p, esCerrada(f) ? [...f.pts, f.pts[0]] : f.pts), 2)} m</dd>`;
     return `<div class="f"><span>Forma</span>${seg('forma.f', f.f, tipos.map(k => [k, NOMBRE_FORMA[k]]))}</div>
-      <div class="f"><span>Color</span><div class="colores">${coloresFig().map(c => `<button data-act="set" data-campo="forma.col" data-v="${c}" aria-pressed="${(f.col || '#FFFFFF') === c}" style="--c:${c}" title="${c === '#FFFFFF' ? 'Blanco (negro al imprimir)' : c}"></button>`).join('')}</div></div>
+      <div class="f"><span>Color</span><div class="colores">${coloresFig().map(c => `<button data-act="set" data-campo="forma.col" data-v="${c}" aria-pressed="${(f.col || '#FFFFFF') === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</div></div>
       <div class="f"><span>Grosor</span>${seg('forma.gr', f.gr || 1, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</div>
       <label class="chk"><input type="checkbox" data-campo="forma.dash" ${f.dash ? 'checked' : ''}> Segmentada</label>
       ${esCerrada(f) ? `<div class="f"><span>Relleno</span>${seg('forma.rel', f.rel || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>` : ''}
@@ -1570,6 +1583,7 @@ document.addEventListener('click', ev => {
     case 'devolver': { const r = techoAct(); if (r) { antes(); r.off = []; despues(); } break; }
     case 'set': aplicar(b.dataset.campo, b.dataset.v); break;
     case 'stp': { const c = b.dataset.campo, d = +b.dataset.d;
+      if (c === 'eq.cc') { const e2 = p.equipos.find(x => E.sel && x.id === E.sel.id); if (e2) { antes(); e2.cc = Math.max(0, Math.min(8, (e2.cc || 0) + d)); if (!e2.cc) delete e2.cc; despues(); } break; }
       if (c === 'eq.mods') { const e2 = p.equipos.find(x => E.sel && x.id === E.sel.id); if (e2) { antes(); e2.mods = Math.max(1, Math.min(6, (e2.mods || 3) + d)); despues(); } break; }
       if (c === 'fig.nf' || c === 'fig.nc') { const k2 = c === 'fig.nf' ? 'f' : 'c'; E.figFC[k2] = Math.max(1, E.figFC[k2] + d); panel(); break; }
       if (c === 'fig.f' || c === 'fig.c') { const f = (p.figPaneles || []).find(x => E.sel && x.id === E.sel.id); if (f) aplicar(c, Math.max(1, (f[c.slice(4)] || 1) + d)); break; }
@@ -1607,6 +1621,7 @@ document.addEventListener('click', ev => {
     case 'etq-reset': { const ow = duenoEtq(E.sel); if (ow && ow.etq) { antes(); delete ow.etq.dx; delete ow.etq.dy; delete ow.etq.ax; delete ow.etq.ay; despues(); } break; }
     case 'etq-quitar': borrarSel(); break;
     case 'eq-guardar': guardarComoEquipo(); break;
+    case 'eq-esq0': { const e = E.sel && p.equipos.find(x => x.id === E.sel.id); if (e) { antes(); delete e.esq; despues(); } break; }
     case 'eq-tam0': { const e = E.sel && p.equipos.find(x => x.id === E.sel.id); if (e) { antes(); delete e.mw; delete e.mh; delete e.f; despues(); } break; }
     case 'cota-escala': { const c = E.sel && p.cotas.find(x => x.id === E.sel.id), m = c && parseNum(c.txt); if (!(m > 0)) break; antes(); p.ref = { a: [...c.a], b: [...c.b], mm: m * 1000 }; p.sinEscala = false; delete c.txt; log(`Escala desde la cota: 1 px = ${fmt(escala(p), 1)} mm`); despues(); render(); toast('La hoja ya tiene escala: ahora los equipos salen a su tamaño real'); break; }
     case 'str-new': antes(); nuevoString(); E.tool = 'str'; despues(); render(); break;
@@ -1661,6 +1676,8 @@ function aplicar(campo, v, desdeChange, vivo) {
     if (k === 'etqVer') { (e.etq ||= {}).oculta = !v; }
     else if (k === 'txt') { const t = String(v).trim(); if (t) e.txt = t; else delete e.txt; }
     else if (k === 'color') e.color = v;
+    else if (k === 'ccLado') e.ccLado = v;
+    else if (k === 'ccL') { if (n > 0) e.ccL = Math.round(n); else delete e.ccL; }
     else if (k === 'relleno') { if (v) e.relleno = v; else delete e.relleno; }
     else if (k === 'modo') { e.modo = v; delete e.mw; delete e.mh; delete e.f; }
     else if (k === 'mw' || k === 'mh') { if (n > 0) e[k] = Math.round(n); else delete e[k]; }
