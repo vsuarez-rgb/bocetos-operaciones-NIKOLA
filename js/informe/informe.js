@@ -14,7 +14,8 @@ import { listaHojas, TIPOS_HOJA, resolverHoja } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, avisosLamina, usarProyectoLamina } from '../lamina.js';
-import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero } from './modelo.js';
+import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero, migrarDetallesAuto } from './modelo.js';
+import { DETALLES, NOMBRE_AUTO, detalleDe } from '../detalles.js';
 import { tableroSVG } from '../tablero.js';
 import { notasSugeridas, marcada, CUBIERTAS, ANCLAJE } from '../notas-obra.js';
 import { cubiertaDe } from '../anclajes.js';
@@ -51,6 +52,8 @@ export async function vistaInforme(el, p, cb = {}) {
   migrarTablasTramos(informe().paginas); migrarTablasTramos(S.mias); migrarTablasTramos(Object.values(S.editadas));
   // las imágenes vacías «Layout del tablero» y «Detalle de anclaje» → el frente del tablero (F7) y el detalle de anclaje (F8)
   migrarImagenTablero(informe().paginas); migrarImagenTablero(S.mias); migrarImagenTablero(Object.values(S.editadas));
+  // las imágenes vacías de «Montaje y tipo de anclaje» → el dibujo predeterminado del proyecto (js/detalles.js)
+  migrarDetallesAuto(informe().paginas); migrarDetallesAuto(S.mias); migrarDetallesAuto(Object.values(S.editadas));
   if (!pagAct()) S.pag = informe().paginas[0]?.id || null;
   pintar();
 }
@@ -306,6 +309,11 @@ function propsBloque(b) {
   if (b.tipo === 'imagen') h += `<label class="btn sm">${ic('upload', 14)} ${b.src ? 'Cambiar imagen' : 'Subir imagen'}<input type="file" accept="image/*" data-in-img hidden></label>
     ${b.src ? '<button class="btn sm" data-act="in-img-quitar">Quitar imagen</button>' : ''}${sel('ajuste', 'Ajuste', [['contener', 'Completa (sin recortar)'], ['cubrir', 'Llenar el recuadro (recorta)']])}
     <label class="f"><span>Descripción (solo se ve mientras está vacía)</span><input class="in" data-in="b.ayuda" value="${esc(b.ayuda || '')}"></label>`;
+  if (b.tipo === 'imagen' && b.auto && DETALLES[b.auto]) {
+    const R = calcular(S.p), k = detalleDe(S.p, R, calcStrings(S.p, R), b.auto), nom = k ? DETALLES[b.auto][k] : 'ninguno: queda para subir una imagen';
+    h += sel('detalle', `Dibujo predeterminado · ${NOMBRE_AUTO[b.auto].toLowerCase()}`, [['', `Según el proyecto (${nom})`], ...Object.entries(DETALLES[b.auto]), ['ninguno', 'Ninguno (recuadro vacío)']])
+      + `<p class="mut">Dibujo de los planos de AutoCAD de Ops. ${b.auto === 'estructura' ? 'Sale solo si algún techo o bloque tiene paneles con inclinación propia (estructura).' : b.auto === 'tablero' ? 'Sale de la fase y del cargador EV (más de 7,4 kW = SAVE tri).' : 'Sale de la cubierta del paso Techos.'} Una imagen subida lo reemplaza.</p>`;
+  }
   if (b.tipo === 'vista') {
     const hs = listaHojas(S.p), ops = hs.map(x => [x.id || 'principal', x.nombre]);
     if (b.hoja && !ops.some(o => o[0] === b.hoja)) { const m = /^tipo:(\w+)(?:#(\d+))?$/.exec(b.hoja); ops.push([b.hoja, m ? `La ${m[2] || 1}ª de tipo «${TIPOS_HOJA[m[1]] || m[1]}»` : 'Hoja borrada']); }
