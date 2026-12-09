@@ -197,103 +197,67 @@ const leyendaColores = () => `<details class="sb-dd"><summary class="sb-b" title
     ${COLORES_USUARIO.length ? `<div class="sb-dd-t">Agregados</div>${COLORES_USUARIO.map(x => `<div class="sb-ley-i"><i style="background:${x.c}"></i><span>${esc(x.que)}</span><button class="sb-ley-x" data-act="color-quitar" data-v="${x.c}" title="Quitar este color">×</button></div>`).join('')}` : ''}
     <div class="sb-ley-n"><input type="color" id="colNuevo" value="#7CFFB2" title="Color"><input class="in" id="colNuevoQue" placeholder="Qué significa (p. ej. Bandeja portaconductores)"><button class="btn sm" data-act="color-agregar">Agregar</button></div>
     <div class="sb-dd-t">Libres (otra línea, figuras)</div><div class="sb-ley-i">${COLORES_LIBRES.map(c => `<i style="background:${c}" title="${esc(nombreColor(c))}"></i>`).join('')}</div></div></details>`;
-const sbTool = (k, txt, tit) => `<button class="sb-b" data-act="tool" data-k="${k}" aria-pressed="${E.tool === k}" title="${tit}">${txt}</button>`;
 const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-sep"></span>';
+/* ---------- Barra de opciones (bajo el riel, como la de Photoshop) ----------
+   A la izquierda la herramienta activa; a la derecha sus ajustes y las acciones del paso.
+   Si la herramienta no tiene ajustes, el texto de ayuda en gris. Las herramientas están en la barra lateral. */
+const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar' };
+function herrActiva() { return todosGrupos().flatMap(g => g.vs).find(esActiva) || { n: NOMBRE_HERR[E.tool] || E.tool, ico: ic('cursor', 20) }; }
 function barraPaso() {
-  if (E.tool === 'figura') return `<div class="subbar" id="subbar">${barraFigura()}</div>`;
-  const b = { escala: barraEscala, techos: barraTechos, elementos: barraElementos, paneles: barraPaneles, strings: barraStrings, equipos: barraLineas, etiquetas: barraEtiquetas }[E.step];
-  return b ? `<div class="subbar" id="subbar">${b()}</div>` : '<div id="subbar" hidden></div>';
+  if (esPagina()) return '<div id="subbar" hidden></div>';
+  const x = herrActiva(), op = opcionesHerr(), ac = accionesPaso();
+  return `<div class="opciones" id="subbar" role="toolbar" aria-label="Opciones de ${esc(x.n)}"><span class="op-herr">${x.ico}<b>${esc(x.n)}</b></span>${op ? `<span class="op-ctl">${op}</span><span class="op-sp"></span>` : `<span class="op-pista">${esc(textoPista())}</span>`}${ac ? `<span class="op-ctl">${ac}</span>` : ''}</div>`;
 }
-/* El panel y las herramientas cambian sin volver a dibujar toda la pantalla: la barra se refresca con el panel */
-function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); refrescarTools(); }
-function barraEscala() {
-  const p = E.p, s = escala(p), gsd = droneGSD(p);
-  return `${sbT('Escala')}${sbTool('ref', `${ic('ruler', 14)} ${p.ref ? 'Trazar de nuevo' : 'Trazar referencia'}`, 'Clic en los dos extremos de algo que mediste en terreno')}
-    ${!s && gsd ? `<button class="sb-b" data-act="usar-dron" title="Usa la altura de vuelo de la foto">Usar la escala del dron</button>` : ''}
-    ${!s ? `<label class="sb-b sb-chk" title="Hojas de canalización, equipos o cargador que no necesitan medidas"><input type="checkbox" data-campo="_sinEscala" ${p.sinEscala ? 'checked' : ''}> Sin escala</label>` : ''}
-    ${sbSep}<label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`;
+/* Ajustes de la herramienta activa */
+function opcionesHerr() {
+  const t = E.tool, { seg } = formu(), r = techoAct();
+  if (t === 'roof') return E.temp ? `<button class="sb-b" data-act="cerrar-techo" title="Cerrar el techo (Enter)">Cerrar techo</button>` : '';
+  if (t === 'zona') return `<span class="sb-seg">${seg('_zonaForma', E.zonaForma, [['rect', 'Rectángulo'], ['circ', 'Círculo']])}</span>`;
+  if (t === 'figpan' && E.figForma === 'grid') return `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span><span class="subbar-h">filas × col.</span>`;
+  if (t === 'sel' && E.step === 'paneles' && r && r.modo === 'manual') return `${sbT('Bloque nuevo')}<span class="sb-stp">${stepper('blk.f', E.blk.f)} × ${stepper('blk.c', E.blk.c)}</span><span class="subbar-h">filas × col. · clic en el techo</span>`;
+  if (t === 'ruta' && E.rutaK === 'otra') return `<details class="sb-dd"><summary class="sb-b" title="Color de la línea"><i class="sb-color" style="background:${E.lineaColor}"></i>Color ▾</summary><div class="sb-dd-p sb-dd-chico">
+      <span class="colores sb-cols">${coloresLibres().map(c => `<button data-act="linea-color" data-v="${c}" aria-pressed="${E.lineaColor === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span></div></details>
+    <button class="sb-b" data-act="linea-dash" aria-pressed="${!!E.lineaDash}">- - - Segmentada</button>`;
+  if (t === 'equipo') {
+    const Q = EQUIPOS[E.eqK] || {}; if (Q.soloReal || Q.soloRef) return `<span class="subbar-h">${Q.soloReal ? 'Con medida real (de frente)' : 'Símbolo de referencia'}</span>`;
+    const m = E.eqModo || 'ref'; return `<span class="sb-seg"><span class="seg">${[['real', 'Medida real'], ['ref', 'Símbolo de referencia']].map(([k, n]) => `<button data-act="eq-modo" data-k="${k}" aria-pressed="${m === k}">${n}</button>`).join('')}</span></span>`;
+  }
+  if (t === 'conjunto') { const cj = (E.conjuntos || []).find(x => x.id === E.conjunto); return cj ? `<button class="sb-b" data-act="conj-del" data-k="${cj.id}" title="Borrar este conjunto">${ic('trash', 13)} Borrar conjunto</button>` : ''; }
+  if (t === 'figura') return `<details class="sb-dd"><summary class="sb-b" title="Color de la figura"><i class="sb-color" style="background:${E.figCol}"></i>Color ▾</summary><div class="sb-dd-p sb-dd-chico">
+      <span class="colores sb-cols">${coloresFig().map(c => `<button data-act="set" data-campo="_figCol" data-v="${c}" aria-pressed="${E.figCol === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span></div></details>
+    <button class="sb-b" data-act="set" data-campo="_figDash" data-v="${E.figDash ? '' : '1'}" aria-pressed="${E.figDash}">- - - Segmentada</button>
+    <span class="sb-seg">${seg('_figGr', E.figGr, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</span>
+    ${['rect', 'circ', 'poly'].includes(E.figK) ? `${sbSep}${sbT('Relleno')}<span class="sb-seg">${seg('_figRel', E.figRel, [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</span>` : ''}`;
+  return '';
 }
-function barraTechos() {
-  const p = E.p;
-  return `${sbT('Dibujar')}${sbTool('roof', `${ic('roof', 14)} Techo`, 'Clic en cada esquina · Enter o clic en la primera cierra · escribe metros para un largo exacto')}
-    ${E.temp && E.tool === 'roof' ? `<button class="sb-b" data-act="cerrar-techo" title="Cerrar el techo (Enter)">Cerrar</button>` : ''}
-    ${sbSep}<label class="sb-b sb-chk" title="Fuera del paso Techos"><input type="checkbox" data-campo="hoja.contornos" ${!p.ocultarContornos ? 'checked' : ''}> Mostrar contornos</label>`;
+/* Acciones y ajustes del paso (no son herramientas): van a la derecha, con cualquier herramienta */
+function accionesPaso() {
+  const p = E.p, s = escala(p);
+  switch (E.step) {
+    case 'escala': { const gsd = droneGSD(p);
+      return `${!s && gsd ? `<button class="sb-b" data-act="usar-dron" title="Usa la altura de vuelo de la foto">Usar la escala del dron</button>` : ''}
+        ${!s ? `<label class="sb-b sb-chk" title="Hojas de canalización, equipos o cargador que no necesitan medidas"><input type="checkbox" data-campo="_sinEscala" ${p.sinEscala ? 'checked' : ''}> Sin escala</label>` : ''}
+        <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
+    case 'techos': return `<label class="sb-b sb-chk" title="Fuera del paso Techos"><input type="checkbox" data-campo="hoja.contornos" ${!p.ocultarContornos ? 'checked' : ''}> Mostrar contornos</label>`;
+    case 'elementos': return !p.zonas.length ? `<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : '';
+    case 'paneles': return leyendaColores();
+    case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
+      ${p.strings.length ? `${sbSep}<span class="op-strs">${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}</span>` : ''}`;
+    case 'equipos': return `${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
+    case 'etiquetas': return `${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
+      ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
+  }
+  return '';
 }
-function barraElementos() {
-  const p = E.p, { seg } = formu();
-  return `${sbT('Marcar')}${Object.entries(ZONAS).map(([k, Z]) => `<button class="sb-b" data-act="zonaK" data-k="${k}" aria-pressed="${E.tool === 'zona' && E.zonaK === k}" title="${esc(Z.d)}"><i class="sb-sw" style="border-color:${Z.c};background:${Z.c}33"></i>${esc(Z.corto)}</button>`).join('')}
-    ${sbSep}<span class="sb-seg">${seg('_zonaForma', E.zonaForma, [['rect', 'Rectángulo'], ['circ', 'Círculo']])}</span>
-    ${!p.zonas.length ? `${sbSep}<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : ''}`;
-}
-function barraPaneles() {
-  const act = k => E.tool === 'ruta' && E.rutaK === k, r = techoAct(), { seg } = formu();
-  return `${r && r.modo === 'manual' ? `${sbT('Bloque nuevo')}<span class="sb-stp">${stepper('blk.f', E.blk.f)} × ${stepper('blk.c', E.blk.c)}</span><span class="subbar-h">filas × col. · clic en el techo</span>${sbSep}` : ''}
-    ${sbT('Dibujar a mano')}
-    <button class="sb-b" data-act="rutaK" data-k="riel" aria-pressed="${act('riel')}" title="Riel a mano: clic en cada punto, Enter o doble clic termina"><i style="border-top:3px solid ${CANAL.riel.c}"></i>Riel</button>
-    <button class="sb-b" data-act="rutaK" data-k="perfil" aria-pressed="${act('perfil')}" title="Perfil a mano: clic en cada punto, Enter o doble clic termina (se dibuja como rectángulo)"><i class="sb-perfil"></i>Perfil</button>
-    ${sbTool('figpan', `${ic('grid', 14)} Paneles a mano`, 'Paneles dibujados a mano (hojas sin escala o en perspectiva)')}
-    ${sbTool('norte', `${ic('north', 14)} Norte`, E.p.norte ? 'Clic donde va el norte (clic en el norte del dibujo para girarlo o cambiar su tamaño)' : 'Clic donde va el norte: de él salen la pendiente y la sombra de los paneles inclinados')}
-    ${E.tool === 'figpan' ? `<span class="sb-seg">${seg('_figForma', E.figForma, [['grid', 'Cuadrícula'], ['poly', 'Figura libre']])}</span>${E.figForma === 'grid' ? `<span class="sb-stp">${stepper('fig.nf', E.figFC.f)} × ${stepper('fig.nc', E.figFC.c)}</span>` : ''}` : ''}
-    ${sbSep}${leyendaColores()}`;
-}
-function barraStrings() {
-  const p = E.p;
-  return `${sbT('Strings')}<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button>
-    ${sbTool('str', `${ic('string', 14)} Asignar paneles`, 'Clic en un panel lo agrega o quita del string activo · ventana para varios')}
-    <button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
-    ${p.strings.length ? `${sbSep}${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}` : ''}`;
-}
-/* Equipos y canalización: insertar equipos o conjuntos (menú), trazar canalizaciones y rellenar */
-function barraLineas() {
-  const act = k => E.tool === 'ruta' && E.rutaK === k, p = E.p;
-  const eqBtn = m => ([k, Q]) => `<button class="sb-dd-i" data-act="eqK" data-k="${k}" data-m="${m}" aria-pressed="${E.tool === 'equipo' && E.eqK === k && (E.eqModo || 'ref') === m}"><i class="sb-sw" style="border-color:${Q.c}"></i>${esc(Q.n)}</button>`;
-  const insertar = `<details class="sb-dd"><summary class="sb-b" aria-pressed="${['equipo', 'conjunto'].includes(E.tool)}">${ic('inverter', 14)} Insertar ▾</summary><div class="sb-dd-p">
-      <div class="sb-dd-t">Con medida real (de frente)</div><div class="sb-dd-g">${Object.entries(EQUIPOS).filter(([, Q]) => !Q.soloRef).map(eqBtn('real')).join('')}</div>
-      <div class="sb-dd-t">Símbolo de referencia</div><div class="sb-dd-g">${Object.entries(EQUIPOS).filter(([, Q]) => !Q.soloReal).map(eqBtn('ref')).join('')}</div>
-      <div class="sb-dd-t">Conjuntos</div><div class="sb-dd-g">${[...CONJUNTOS_INCLUIDOS, ...(E.conjuntos || [])].map(cj => `<span class="sb-dd-cj"><button class="sb-dd-i" data-act="conj" data-k="${cj.id}" title="${esc(cj.detalle || '')}">${esc(cj.nombre)}</button>${cj.id.startsWith('cj-') ? '' : `<button class="sb-dd-x" data-act="conj-del" data-k="${cj.id}" title="Borrar este conjunto">${ic('trash', 12)}</button>`}</span>`).join('')}</div>
-      <button class="sb-dd-i" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'}>${ic('save', 13)} Guardar los equipos de esta hoja como conjunto</button></div></details>`;
-  return `${insertar}${sbSep}${sbT('Trazar')}
-    ${Object.entries(CANAL).filter(([k, C]) => !C.riel && !C.libre).map(([k, C]) => `<button class="sb-b" data-act="rutaK" data-k="${k}" aria-pressed="${act(k)}" title="${esc(C.n)}"><i style="border-top:3px ${C.dash.length ? 'dashed' : 'solid'} ${C.c}"></i>${esc(C.corto)}</button>`).join('')}
-    ${(() => { const caja = E.tool === 'equipo' && ['cp', 'cdj'].includes(E.eqK) ? E.eqK : null;
-      return `<details class="sb-dd"><summary class="sb-b" aria-pressed="${!!caja}" title="Caja de paso o de derivación (medida real, clic donde va; se estira desde sus esquinas)"><i class="${caja === 'cdj' ? 'sb-cdj' : 'sb-cp'}"></i>${caja === 'cdj' ? 'Caja de derivación' : caja === 'cp' ? 'Caja de paso' : 'Caja'} ▾</summary><div class="sb-dd-p sb-dd-chico">
-        <button class="sb-dd-i" data-act="eqK" data-k="cp" data-m="real" aria-pressed="${caja === 'cp'}"><i class="sb-cp"></i>Caja de paso</button>
-        <button class="sb-dd-i" data-act="eqK" data-k="cdj" data-m="real" aria-pressed="${caja === 'cdj'}"><i class="sb-cdj"></i>Caja de derivación</button></div></details>`; })()}
-    ${sbSep}
-    <button class="sb-b" data-act="rutaK" data-k="otra" aria-pressed="${act('otra')}" title="Una línea cualquiera con el color que elijas"><i style="border-top:3px ${E.lineaDash ? 'dashed' : 'solid'} ${E.lineaColor}"></i>Otra línea</button>
-    <details class="sb-dd"><summary class="sb-b" title="Color y tipo de la otra línea"><i class="sb-color" style="background:${E.lineaColor}"></i>▾</summary><div class="sb-dd-p sb-dd-chico">
-      <span class="colores sb-cols">${coloresLibres().map(c => `<button data-act="linea-color" data-v="${c}" aria-pressed="${E.lineaColor === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span>
-      <button class="sb-dd-i" data-act="linea-dash" aria-pressed="${!!E.lineaDash}">- - - Segmentada</button></div></details>
-    ${leyendaColores()}
-    ${sbSep}${sbT('Rellenar')}
-    ${[['solido', 'Pintar el área con su color (tarro de pintura)', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l7-7 8 8-7 7z" fill="currentColor" fill-opacity=".35"/><path d="M11 4L8.5 1.5"/><path d="M20 15c0 1.5 1 2.5 1 3.5a1.5 1.5 0 0 1-3 0c0-1 1-2 2-3.5z" fill="currentColor"/></svg>'], ['diag', 'Achurado diagonal (sombreado, como el Hatch de AutoCAD)', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/></svg>'], ['cruz', 'Achurado cruzado', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/></svg>'], ['horiz', 'Achurado horizontal', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 5h13M1.5 8h13M1.5 11h13"/></svg>'], ['quitar', 'Quitar el relleno o el achurado', '✕']].map(([k, t, i]) => `<button class="sb-b sb-ico" data-act="relleno" data-k="${k}" aria-pressed="${E.tool === 'relleno' && E.rellenoK === k}" title="${t}">${i}</button>`).join('')}`;
-}
-/* Figura (barra izquierda): forma, color, trazo, grosor y relleno */
+/* Figura: colores libres, formas para la barra lateral */
 const coloresFig = coloresLibres;
 const ICONO_FORMA = {
   linea: '<path d="M3 13L15 3"/>', flecha: '<path d="M3 13L14 4M9 4h5v5"/>', rect: '<rect x="2.5" y="3.5" width="13" height="9"/>',
   circ: '<circle cx="9" cy="8" r="5.5"/>', poly: '<path d="M3 12L5 3l7 1.5 3.5 6-6 3.5z"/>'
 };
-const icForma = k => `<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">${ICONO_FORMA[k]}</svg>`;
-function barraFigura() {
-  const { seg } = formu();
-  return `${sbT('Figura')}${Object.keys(NOMBRE_FORMA).map(k => `<button class="sb-b" data-act="set" data-campo="_figK" data-v="${k}" aria-pressed="${E.figK === k}">${icForma(k)}${NOMBRE_FORMA[k]}</button>`).join('')}
-    ${sbSep}<details class="sb-dd"><summary class="sb-b" title="Color de la figura"><i class="sb-color" style="background:${E.figCol}"></i>Color ▾</summary><div class="sb-dd-p sb-dd-chico">
-      <span class="colores sb-cols">${coloresFig().map(c => `<button data-act="set" data-campo="_figCol" data-v="${c}" aria-pressed="${E.figCol === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span></div></details>
-    <button class="sb-b" data-act="set" data-campo="_figDash" data-v="${E.figDash ? '' : '1'}" aria-pressed="${E.figDash}">- - - Segmentada</button>
-    <span class="sb-seg">${seg('_figGr', E.figGr, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</span>
-    ${['rect', 'circ', 'poly'].includes(E.figK) ? `${sbSep}${sbT('Relleno')}<span class="sb-seg">${seg('_figRel', E.figRel, [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</span>` : ''}
-    ${sbSep}<button class="sb-b" data-act="tool" data-k="sel" title="Dejar de dibujar figuras (Esc)">Terminar</button>`;
-}
-/* Cotas, etiquetas y textos */
-function barraEtiquetas() {
-  return `${sbT('Agregar')}
-    ${sbTool('cota', `${ic('dim', 14)} Cota`, 'Cota: clic en dos puntos')}
-    ${sbTool('texto', `${ic('text', 14)} Texto`, 'Texto suelto')}
-    ${sbTool('guia', `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="2.5" cy="11.5" r="1.6" fill="currentColor"/><path d="M2.5 11.5L8 4h9"/></svg> Texto con línea`, 'Clic en el elemento (una línea, un equipo…) y después donde va el texto')}
-    ${sbTool('detalle', `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="3" cy="10" r="2"/><circle cx="12.5" cy="6.5" r="5"/><path d="M4.6 8.9L8 7.6"/></svg> Detalle`, 'Burbuja de detalle: clic en lo que quieres ampliar y después donde va el círculo')}
-    ${sbSep}${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
-    ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
-}
+const icForma = k => `<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">${ICONO_FORMA[k]}</svg>`;
+/* El panel y las herramientas cambian sin volver a dibujar toda la pantalla: la barra se refresca con el panel */
+function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); refrescarTools(); }
 /* Capas (como el administrador de capas): lista flotante sobre la barra de estado */
 const capasHtml = () => `<div class="capas">${CAPAS.map(c => `<div class="capa"><button data-act="capa" data-k="${c.id}" aria-pressed="${E.capas.has(c.id)}" title="${E.capas.has(c.id) ? 'Ocultar' : 'Mostrar'}">${ic(E.capas.has(c.id) ? 'eye' : 'eyeoff', 15)}</button><i style="background:${c.c}"></i><span>${c.n}</span></div>`).join('')}</div>`;
 /* ---------- Barra lateral (como Photoshop) ----------
@@ -1156,10 +1120,9 @@ function borrarSel() {
 
 /* ---------- Pasos ---------- */
 function irPaso(k) { cerrarRapido(); E.step = k; E.tool = HERR_DEF[k]; E.temp = null; E.D = null; if (k !== 'paneles' && E.sel && E.sel.t === 'bloque') E.sel = null; if (!['techos', 'paneles'].includes(k) && E.sel && E.sel.t === 'roof') E.sel = null; render(); pista(); programarGuardado(); }
-function pista() {
-  const h = $('#hint'); if (!h) return;
+function textoPista() {
   const p = E.p, t = E.tool;
-  const txt = {
+  return {
     ref: p.ref ? 'Clic en dos puntos para trazar otra referencia' : 'Clic en los dos extremos de algo que mediste (un borde del techo)',
     roof: 'Clic en cada esquina · Enter o clic en la primera esquina cierra · escribe metros para un largo exacto',
     zona: E.zonaForma === 'circ' ? 'Arrastra desde el centro para un círculo · clic en una zona para editarla' : 'Arrastra para marcar la zona · clic en una zona para editarla',
@@ -1169,6 +1132,9 @@ function pista() {
     cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde' : 'Clic en una esquina y después en la opuesta') : 'Clic en cada punto · Enter o doble clic termina · escribe metros para un largo exacto', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
     sel: E.step === 'etiquetas' ? 'Clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
   }[t] || '';
+}
+function pista() {
+  const h = $('#hint'), txt = textoPista(), op = $('.op-pista'); if (op) op.textContent = txt; if (!h) return;
   h.textContent = txt; h.hidden = !txt;
 }
 
@@ -1560,6 +1526,7 @@ document.addEventListener('click', ev => {
   switch (a) {
     case 'salir': guardarYa().then(() => { cerrarEditor(); alSalir && alSalir(); }); break;
     case 'paso': irPaso(k); break;
+    case 'eq-modo': E.eqModo = k; refrescarBarra(); break;
     case 'grp': { if (saltarClic) { saltarClic = false; break; } const g = grupoPorId(k); if (g) usarVariante(varianteDe(g)); break; }
     case 'grp-var': { const g = grupoPorId(b.dataset.g), x = g && g.vs.find(v => v.id === k); cerrarFlyout(); if (x) { recordar(g, x); usarVariante(x); } break; }
     case 'ir-norma': centrarNorma(k); break;
@@ -1608,7 +1575,7 @@ document.addEventListener('click', ev => {
     case 'borrar': borrarSel(); break;
     case 'pop-cerrar': E.sel = null; panel(); dibujarTodo(); break;
     case 'conj': E.conjunto = k; E.tool = 'conjunto'; E.temp = null; render(); pista(); break;
-    case 'conj-del': { const cj = (E.conjuntos || []).find(x => x.id === k); if (cj && confirm(`¿Borrar el conjunto «${cj.nombre}»?`)) { E.conjuntos = E.conjuntos.filter(x => x !== cj); guardarAjuste('conjuntosEquipos', E.conjuntos); panel(); } break; }
+    case 'conj-del': { const cj = (E.conjuntos || []).find(x => x.id === k); if (cj && confirm(`¿Borrar el conjunto «${cj.nombre}»?`)) { E.conjuntos = E.conjuntos.filter(x => x !== cj); guardarAjuste('conjuntosEquipos', E.conjuntos); if (E.tool === 'conjunto' && E.conjunto === k) E.tool = 'sel'; render(); } break; }
     case 'conj-guardar': { const n = (window.prompt('Nombre del conjunto (queda guardado en este navegador para otros proyectos):', 'Mi zona de equipos') || '').trim(); if (!n) break; const cj = conjuntoDeHoja(p, n); if (!cj) break; E.conjuntos = [...(E.conjuntos || []), cj]; guardarAjuste('conjuntosEquipos', E.conjuntos); toast(`Conjunto «${n}» guardado`); panel(); break; }
     case 'linea-color': E.lineaColor = b.dataset.v; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
     case 'linea-dash': E.lineaDash = !E.lineaDash; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;

@@ -575,7 +575,20 @@ input.in.uh-pick { width: 44px; height: 34px; }
 
 /* ---------- Barra bajo los pasos (Equipos y canalización) ---------- */
 .ribbon-wrap { display: flex; flex-direction: column; min-width: 0; }
-.subbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 5px 10px; background: var(--ed-bar2, #1C2228); border-bottom: 1px solid var(--ed-line); font-size: 12px; }
+/* Barra de opciones (30 px): herramienta activa a la izquierda, sus ajustes y las acciones del paso a la derecha */
+.opciones { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: var(--ed-bar2, #1C2228); border-bottom: 1px solid var(--ed-line); font-size: 12px; white-space: nowrap; min-width: 0; }
+.op-herr { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 20px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--ed-line); color: #FAB704; }
+.op-herr svg { width: 17px; height: 17px; display: block; }
+.op-herr b { font-weight: 600; }
+.op-ctl { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.op-sp { flex: 1; }
+.op-pista { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ed-mut); }
+.op-strs { display: inline-flex; gap: 3px; }
+.opciones .op-ctl:last-child .sb-dd-p { left: auto; right: 0; }
+.opciones .sb-b { height: 22px; padding: 0 8px; border-radius: 6px; }
+.opciones .seg button { padding: 2px 9px; }
+.opciones .stp button { width: 20px; height: 20px; font-size: 14px; }
+.opciones .sb-sep { height: 16px; }
 .subbar-t { color: var(--ed-mut); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; margin-right: 4px; }
 .sb-b { display: inline-flex; align-items: center; gap: 6px; background: var(--ed-bar); border: 1px solid var(--ed-line); color: var(--ed-ink); border-radius: 7px; padding: 4px 9px; font: 12px var(--f-body); cursor: pointer; }
 .sb-b i { width: 18px; display: inline-block; }
@@ -592,17 +605,10 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .sb-dd { position: relative; } .sb-dd > summary { list-style: none; } .sb-dd > summary::-webkit-details-marker { display: none; }
 .sb-dd-p { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: 460px; max-height: 70vh; overflow-y: auto; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
 .sb-dd-t { font: 600 10px var(--f-disp); letter-spacing: .06em; text-transform: uppercase; color: var(--ed-mut); margin: 4px 2px 0; }
-.sb-dd-g { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.sb-dd-i { display: flex; align-items: center; gap: 6px; text-align: left; background: #1C2228; border: 1px solid var(--ed-line); color: var(--ed-ink); border-radius: 6px; padding: 5px 8px; font: 11.5px var(--f-body); cursor: pointer; }
-.sb-dd-i:hover { border-color: var(--ed-mut); } .sb-dd-i[aria-pressed="true"] { border-color: var(--nk-amarillo); } .sb-dd-i:disabled { opacity: .5; cursor: default; }
-.sb-dd-i i.sb-sw { width: 11px; height: 11px; border: 2px solid; border-radius: 3px; flex: none; }
 .sb-dd-p.sb-dd-chico { width: auto; min-width: 190px; }
 .sb-dd-p .sb-cols { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px; }
-.sb-b i.sb-color, .sb-dd-i i.sb-cdj, .sb-b i.sb-cdj, .sb-dd-i i.sb-cp { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.sb-b i.sb-color { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .sb-b i.sb-color { border: 1px solid rgba(255,255,255,.35); }
-.sb-b i.sb-cdj, .sb-dd-i i.sb-cdj { border: 2px solid #FF3DFF; background: rgba(255,61,255,.28); border-radius: 2px; }
-.sb-dd-i i.sb-cp { border: 2px solid #00E5FF; background: rgba(0,229,255,.32); border-radius: 2px; }
-.sb-dd-cj { display: flex; gap: 3px; } .sb-dd-cj .sb-dd-i { flex: 1; } .sb-dd-x { background: none; border: 1px solid var(--ed-line); border-radius: 6px; color: #FF8A8A; cursor: pointer; }
 /* Panel derecho: secciones fijas (resumen del paso y propiedades de lo elegido) */
 .pp-fijo > .pp-h { padding: 8px 14px; font: 600 10.5px var(--f-disp); letter-spacing: .06em; text-transform: uppercase; color: var(--ed-ink); background: var(--ed-bar2); }
 .pp-prop > .pp-h { color: var(--nk-amarillo); }
@@ -645,10 +651,7 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .norma em { display: block; font-style: normal; color: var(--ed-mut); font-size: 11.5px; margin-top: 2px; }
 .norma.ok { border-color: var(--ed-line); background: none; color: var(--ed-mut); }
 .norma input { margin-top: 2px; }
-.sb-b i.sb-cp { width: 12px; height: 12px; border: 2px solid #00E5FF; background: rgba(0,229,255,.32); border-radius: 2px; }
 
-.sb-ico { padding: 4px 7px; } .sb-ico svg { display: block; }
-.sb-b i.sb-perfil { width: 18px; height: 5px; border-top: 1.5px solid #FF3B3B; border-bottom: 1.5px solid #FF3B3B; }
 
 /* ---------- Configuración: normas y equipos ---------- */
 .cf-main { max-width: 1180px; }
