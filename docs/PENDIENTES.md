@@ -15,6 +15,10 @@ Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: 
    - **Área** y **Ángulo** como variantes de Medir.
    - **Bloquear capas** desde la lista de Capas (`E.bloqueadas` ya existe en el estado del editor y no se usa).
    - TODO de `estadoPaso()`: definir cuándo van en ámbar Ficha, Elementos, Paneles, Etiquetas e Informe (hoy solo verde o gris).
+7. **Paso 10 rediseñado** (rama `ui/paso10-informe`), lo que quedó afuera:
+   - Miniatura real de cada página en la lista (hoy es un rectángulo con la proporción de la hoja).
+   - En una de cuatro corridas de la prueba automática la pestaña se colgó (hilo principal ocupado) mientras se achicaban y movían 13 bloques seguidos en una A1; no se repitió. Revisar si vuelve a pasar con ON 969.
+   - Probar con un proyecto real (ON 969) en el navegador de siempre: la prueba se hizo con el proyecto de ejemplo.
 
 ## Esperan una decisión
 
