@@ -10,10 +10,10 @@
    ========================================================================== */
 import { esc, ic, toast, uid } from '../util.js';
 import { leerAjuste, guardarAjuste } from '../ajustes.js';
-import { listaHojas, TIPOS_HOJA } from '../hojas.js';
+import { listaHojas, TIPOS_HOJA, resolverHoja } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
-import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1 } from '../lamina.js';
+import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, avisosLamina, usarProyectoLamina } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero } from './modelo.js';
 import { tableroSVG } from '../tablero.js';
 import { notasSugeridas, marcada, CUBIERTAS, ANCLAJE } from '../notas-obra.js';
@@ -22,7 +22,9 @@ import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, en
 
 /* plantilla: { pg, id, mia } cuando se está editando una plantilla (no una página del proyecto) */
 /* editPl: «Editar plantilla» encendido (el cajetín de las láminas se puede elegir y mover); al editar una plantilla guardada, siempre */
-const S = { p: null, el: null, cb: {}, pag: null, sel: null, zoom: null, datos: null, mias: [], editadas: {}, plantilla: null, gen: 0, ventanas: {}, encuadre: null, editPl: false, let: { abierto: false, alc: 'todas', pags: [] } };
+/* tab: pestaña del panel derecho ('prop' | 'lam' | 'notas'); ab: subsecciones abiertas de «Datos lámina» ({ cajetin: true });
+   izq: pestaña del panel de páginas ('pags' | 'pls'); plg: secciones plegadas de la lista ({ planos: true }) */
+const S = { p: null, el: null, cb: {}, pag: null, sel: null, zoom: null, datos: null, mias: [], editadas: {}, plantilla: null, gen: 0, ventanas: {}, encuadre: null, editPl: false, let: { abierto: false, alc: 'todas', pags: [] }, tab: 'prop', ab: {}, izq: 'pags', plg: {} };
 const plantillaAbierta = () => { abrirPlantilla(S.editPl || !!S.plantilla); if (S.sel && bloqueAct() && bloqueado(bloqueAct())) S.sel = null; };
 const informe = () => (S.p.informe ||= { paginas: [] });
 const pagAct = () => S.plantilla ? S.plantilla.pg : informe().paginas.find(x => x.id === S.pag) || null;
@@ -65,24 +67,16 @@ async function pintar() {
   const I = informe(), pg = pagAct(), gen = ++S.gen;
   const scPrev = S.el.querySelector('.inf-scroll'), scroll = scPrev && S.pagPintada === (S.plantilla ? 'pl:' + S.plantilla.id : S.pag) ? [scPrev.scrollLeft, scPrev.scrollTop] : null;
   S.pagPintada = S.plantilla ? 'pl:' + S.plantilla.id : S.pag;
-  const grupo = sec => { const ps = I.paginas.filter(x => seccionDe(x) === sec); return `<div class="inf-grupo" data-sec="${sec}"><div class="inf-pags-t">${SECCIONES[sec]} <em>${ps.length}</em><button class="inf-mas" data-act="in-nueva" data-k="${sec}" title="Agregar página a ${SECCIONES[sec].toLowerCase()}">${ic('plus', 13)}</button></div>
-      ${ps.map(x => `<button class="inf-pag" draggable="true" data-act="in-pag" data-id="${x.id}" aria-pressed="${!S.plantilla && x.id === S.pag}" title="Arrastra para cambiar el orden (también a la otra sección)"><b>${I.paginas.indexOf(x) + 1}</b><span>${esc(x.nombre || 'Página')}</span><em>${esc(x.tamano)} ${x.orientacion === 'horizontal' ? '↔' : '↕'}</em></button>`).join('') || `<p class="inf-sin">Sin páginas · arrastra una aquí</p>`}</div>`; };
   S.el.innerHTML = `<div class="inf">
-    <aside class="inf-pags" aria-label="Páginas">${S.plantilla ? `<div class="inf-pl-ed">${ic('sheet', 15)}<div><b>Editando una plantilla</b><span>${esc(S.plantilla.pg.nombre)}</span></div>
-        <p>Los cambios se guardan solos en la plantilla y se usan en las páginas nuevas que se armen con ella. Las páginas que ya están en los proyectos no cambian.</p>
-        <button class="btn sm pri" data-act="in-pl-salir">Terminar</button>${!S.plantilla.mia && (S.editadas[S.plantilla.id] || S.plantilla.sucio) ? '<button class="btn sm" data-act="in-pl-original">Volver a la original</button>' : ''}</div>` : ''}${grupo('informe')}${grupo('planos')}</aside>
+    <aside class="inf-pags" aria-label="Páginas y plantillas">
+      <div class="inf-tabs" role="tablist">${[['pags', 'Páginas'], ['pls', 'Plantillas']].map(([k, n]) => `<button role="tab" data-act="in-izq" data-k="${k}" aria-selected="${S.izq === k}">${n}</button>`).join('')}</div>
+      <div class="inf-pags-l">${S.izq === 'pls' ? listaPlantillas() : listaPaginas(I)}</div></aside>
     <section class="inf-lienzo">
-      ${pg ? `<div class="inf-bar">
-          <span class="inf-bar-t">${S.plantilla ? 'Plantilla: ' : ''}${esc(pg.nombre || 'Página')} · ${esc(pg.tamano)} ${pg.orientacion}</span><span class="tb-sp"></span>
-          ${seccionDe(pg) === 'planos' && !S.plantilla ? `<button class="inf-btn${S.editPl ? ' on' : ''}" data-act="in-editar-pl" aria-pressed="${S.editPl}" title="${S.editPl ? 'Terminar: el marco y el cajetín vuelven a quedar bloqueados' : 'El marco, el título y el cajetín de la lámina están bloqueados; actívalo para elegirlos, moverlos o cambiarlos'}">${ic(S.editPl ? 'unlock' : 'lock', 13)} ${S.editPl ? 'Terminar plantilla' : 'Editar plantilla'}</button>` : ''}<span class="inf-add">Agregar:</span>${Object.entries(TIPOS_BLOQUE).map(([k, n]) => `<button class="inf-btn" data-act="in-add" data-k="${k}" title="Agregar ${n.toLowerCase()}">${n.replace(' de hoja de diseño', '').replace(' (modo plano)', '')}</button>`).join('')}
-          ${menuLetras(pg)}
-          <span class="inf-zoom" title="Ctrl + rueda del mouse también hace zoom"><button data-act="in-zoom" data-k="-1" title="Alejar">−</button><button data-act="in-zoom" data-k="0" title="Ajustar la página a la pantalla" id="infZ">Ajustar</button><button data-act="in-zoom" data-k="1" title="Acercar">+</button></span>
-        </div>
-        <div class="inf-scroll"><div class="inf-hoja"><div class="pg-esc"><div class="inf-gen">Generando la página…</div></div></div></div>
+      ${pg ? `<div class="inf-scroll"><div class="inf-hoja"><div class="pg-esc"><div class="inf-gen">Generando la página…</div></div></div></div>
         <div class="inf-ayuda" hidden></div>`
       : bienvenida()}
-    </section></div>`;
-  panel();
+    </section><div id="infLetras"></div></div>`;
+  panel(); refrescarLetras();
   if (!pg) return;
   S.ventanas = {};
   const html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, ventanas: S.ventanas, paginas: informe().paginas });
@@ -98,14 +92,151 @@ function bienvenida() {
     <div class="inf-vacio-g"><div><h3>Informe</h3><div class="inf-paq">${paq('informe')}</div></div><div><h3>Láminas y planos</h3><div class="inf-paq">${paq('planos')}</div></div></div>
     <button class="btn" data-act="in-nueva">${ic('plus', 14)} Agregar una página</button></div>`;
 }
+
+/* ---------- Panel de páginas (izquierda): pestañas «Páginas» y «Plantillas» ---------- */
+const NOMBRE_SEC = { informe: 'Informe A4', planos: 'Planos A1' };
+/* Miniatura: un rectángulo con la proporción de la hoja (cabe en 24 × 24 px) */
+function mini(x) { const [W, H] = medida(x), k = 24 / Math.max(W, H); return `<i class="inf-mini" style="width:${Math.max(6, Math.round(W * k))}px;height:${Math.max(6, Math.round(H * k))}px" aria-hidden="true"></i>`; }
+/* Avisos de una página que se ven sin dibujarla: vistas de hojas de diseño que ya no existen */
+function avisosPagina(pg) {
+  return pg.bloques.filter(b => b.tipo === 'vista').map(b => resolverHoja(S.p, b.hoja)).filter(h => !h.existe).map(h => `Falta la hoja «${h.falta}»`);
+}
+function listaPaginas(I) {
+  const grupo = sec => {
+    const ps = I.paginas.filter(x => seccionDe(x) === sec), plg = !!S.plg[sec];
+    return `<div class="inf-grupo" data-sec="${sec}"><div class="inf-pags-t"><button class="inf-plg" data-act="in-plegar" data-k="${sec}" aria-expanded="${!plg}" title="${plg ? 'Mostrar' : 'Ocultar'} las páginas">${NOMBRE_SEC[sec]}</button><em>${ps.length}</em><button class="inf-mas" data-act="in-nueva" data-k="${sec}" title="Agregar página a ${SECCIONES[sec].toLowerCase()}">${ic('plus', 13)}</button></div>
+      ${plg ? '' : ps.map(x => { const av = avisosPagina(x);
+        return `<button class="inf-pag" draggable="true" data-act="in-pag" data-id="${x.id}" aria-pressed="${!S.plantilla && x.id === S.pag}" title="${esc(x.nombre || 'Página')} · arrastra para cambiar el orden (también a la otra sección) · clic derecho: más opciones${av.length ? '\n' + esc(av.join('\n')) : ''}">${mini(x)}<b>${I.paginas.indexOf(x) + 1}</b><span>${esc(x.nombre || 'Página')}</span><em>${esc(x.tamano)}${x.orientacion === 'horizontal' ? ' ↔' : ' ↕'}</em>${av.length ? '<i class="inf-pt" aria-label="Con avisos"></i>' : ''}</button>`; }).join('') || `<p class="inf-sin">Sin páginas · arrastra una aquí</p>`}</div>`;
+  };
+  return grupo('informe') + grupo('planos');
+}
+function listaPlantillas() {
+  const fila = (m, mia) => `<button class="inf-pag inf-pl" data-act="in-pl-editar" data-id="${m.id}" ${mia ? 'data-mia="1"' : ''} aria-pressed="${S.plantilla?.id === m.id}" title="${esc(m.nombre)} · clic para editarla · clic derecho: más opciones">${mini(m)}<span>${esc(m.nombre)}</span><em>${esc(m.tamano)}${m.orientacion === 'horizontal' ? ' ↔' : ' ↕'}${!mia && S.editadas[m.id] ? ' · editada' : ''}</em></button>`;
+  const grupos = {}; for (const x of PLANTILLAS_INCLUIDAS) (grupos[x.grupo] ||= []).push(incluida(x.id));
+  return `<p class="inf-sin">Edita lo que traen las plantillas: se abren aquí mismo, con los datos de este proyecto.</p>
+    <div class="inf-grupo"><div class="inf-pags-t"><span>Mis plantillas</span><em>${S.mias.length}</em></div>${S.mias.map(m => fila(m, true)).join('') || '<p class="inf-sin">Guarda una página como plantilla con clic derecho en ella.</p>'}</div>
+    ${Object.entries(grupos).map(([g, xs]) => `<div class="inf-grupo"><div class="inf-pags-t"><span>Incluidas · ${esc(g)}</span><em>${xs.length}</em></div>${xs.map(m => fila(m, false)).join('')}</div>`).join('')}`;
+}
+/* Menú del clic derecho en una página o plantilla de la lista (las mismas acciones in-*) */
+function cerrarMenu() { document.getElementById('infMenu')?.remove(); }
+function abrirMenu(x, y, items) {
+  cerrarMenu(); const d = document.createElement('div'); d.id = 'infMenu'; d.className = 'flyout inf-menu'; d.setAttribute('role', 'menu');
+  d.innerHTML = items.filter(Boolean).map(it => it === '-' ? '<hr>' : `<button class="fly-i" role="menuitem" data-act="${it.act}"${it.k != null ? ` data-k="${esc(it.k)}"` : ''}${it.id ? ` data-id="${esc(it.id)}"` : ''}${it.mia ? ' data-mia="1"' : ''}${it.dis ? ` disabled title="${esc(it.dis)}"` : ''}><span class="fly-ic"></span><span class="fly-n">${esc(it.n)}</span><kbd></kbd></button>`).join('');
+  document.body.appendChild(d);
+  d.style.left = Math.min(x, innerWidth - d.offsetWidth - 8) + 'px'; d.style.top = Math.min(y, innerHeight - d.offsetHeight - 8) + 'px';
+  d.querySelector('.fly-i:not([disabled])')?.focus();
+  d.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrarMenu(); } });
+}
+document.addEventListener('contextmenu', ev => {
+  if (!activo()) return;
+  const fp = ev.target.closest?.('.inf-pags .inf-pag:not(.inf-pl)'), fl = ev.target.closest?.('.inf-pags .inf-pl');
+  if (!fp && !fl) return;
+  ev.preventDefault();
+  if (fl) { const mia = !!fl.dataset.mia; abrirMenu(ev.clientX, ev.clientY, [{ act: 'in-pl-editar', id: fl.dataset.id, mia, n: 'Editar' }, mia && { act: 'in-mia-del', id: fl.dataset.id, n: 'Borrar' }]); return; }
+  const id = fp.dataset.id, I = informe();
+  if (S.plantilla || S.pag !== id) accionInforme('in-pag', fp);           // las acciones de página trabajan sobre la página elegida
+  const pg = I.paginas.find(x => x.id === id); if (!pg) return;
+  const sec = seccionDe(pg), mismas = I.paginas.filter(x => seccionDe(x) === sec), i = mismas.indexOf(pg), otra = sec === 'planos' ? 'informe' : 'planos';
+  const conPl = pg.desde && (S.mias.some(x => x.id === pg.desde) || PLANTILLAS_INCLUIDAS.some(x => x.id === pg.desde));
+  abrirMenu(ev.clientX, ev.clientY, [{ act: 'in-pg-dup', n: 'Duplicar' }, { act: 'in-pg-plantilla', n: 'Guardar como plantilla' }, conPl && { act: 'in-pg-a-plantilla', n: 'Actualizar su plantilla con esta página' }, '-',
+    { act: 'in-pg-mover', k: -1, n: 'Subir', dis: i <= 0 && 'Ya es la primera de su sección' }, { act: 'in-pg-mover', k: 1, n: 'Bajar', dis: i >= mismas.length - 1 && 'Ya es la última de su sección' },
+    { act: 'in-pg-sec', k: otra, n: `Mover a ${NOMBRE_SEC[otra]}` }, '-', { act: 'in-pg-del', n: 'Borrar' }]);
+});
+document.addEventListener('pointerdown', ev => { const m = document.getElementById('infMenu'); if (m && !m.contains(ev.target)) cerrarMenu(); }, true);
+document.addEventListener('click', ev => {
+  if (ev.target.closest?.('#infMenu [data-act]')) setTimeout(cerrarMenu, 0);
+  const ex = ev.target.closest?.('.inf-exp-p [data-act]'); if (ex) { const d = ex.closest('details'); if (d) d.open = false; }
+});
+
+/* ---------- Barra izquierda (la misma de los otros pasos): herramientas de inserción ----------
+   Grupos con variantes, como en editor.js; cada variante llama a in-add con su tipo de bloque. */
+const svgT = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO_BLOQUE = {
+  texto: svgT('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
+  importante: svgT('<rect x="2.5" y="4" width="11" height="6" rx="1" stroke="#FF6B6B"/><path d="M8 10l9 8M17 18v-4M17 18h-4" stroke="#FF6B6B"/>'),
+  notas: svgT('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
+  imagen: svgT('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>'),
+  vista: svgT('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M6 16l4-5 3 3 2-2 3 4"/><path d="M3 8h18"/>'),
+  anclaje: svgT('<path d="M3 9l9-5 9 5"/><path d="M7 9v4h10V9M10 13v7M14 13v7M8 20h8"/>'),
+  tablero: svgT('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7v4M12 7v4M15 7v4M8 15h8"/>'),
+  tabla: svgT('<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 14.5h18M9 5v14"/>'),
+  cuadro: svgT('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 8h18M3 12h18M3 16h18M8 8v12M14 8v12"/>'),
+  simbologia: svgT('<circle cx="6" cy="7" r="2"/><rect x="4" y="15" width="4" height="4"/><path d="M11 7h9M11 17h9"/>'),
+  unilineal: svgT('<path d="M12 2v5M8 7h8v4H8zM12 11v4M9 15l3 3 3-3M12 18v4M6 22h12"/>'),
+  lamina: svgT('<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M14 15h8M14 15v4M17 15v4"/><rect x="4.5" y="7.5" width="7" height="5"/>'),
+  cajetin: svgT('<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M13 13h9M13 13v6M13 16h9M17.5 13v6"/>'),
+  recuadro: svgT('<rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2"/>')
+};
+const AYUDA_BLOQUE = {
+  texto: 'Texto libre; {Campo} pone un dato del proyecto', importante: 'Texto rojo con una flecha que apunta a algo de la página', notas: 'Las notas de las láminas (se escriben en «Datos lámina › Notas»)',
+  imagen: 'Foto o imagen subida', vista: 'Una hoja de diseño, encuadrada con el mouse', anclaje: 'Corte esquemático de cómo se fija la estructura', tablero: 'Frente del tablero, de la configuración del sistema',
+  tabla: 'Tabla que se escribe en la misma página', cuadro: 'Cuadro de carga (CC, CA o caída de tensión)', simbologia: 'Simbología de las láminas',
+  unilineal: 'El unilineal del proyecto', lamina: 'Lámina A1 antigua de un solo bloque (se puede separar en bloques)', cajetin: 'Marco y cajetín de la lámina (queda como plantilla)', recuadro: 'Recuadro con marco y título'
+};
+export function gruposInforme() {
+  const add = k => ({ id: 'in-add:' + k, act: 'in-add', k, n: TIPOS_BLOQUE[k].replace(' de hoja de diseño', ' de una hoja').replace(' (modo plano)', ''), ico: ICO_BLOQUE[k], cmd: '', ayuda: AYUDA_BLOQUE[k] });
+  const g = (id, ks) => ({ id, vs: ks.map(add) });
+  return [
+    { id: 'in-sel', on: true, vs: [{ id: 'in-sel', act: 'in-sel', n: 'Seleccionar', ico: ic('cursor', 20), cmd: 'Esc', ayuda: 'Clic en un bloque para elegirlo; arrástralo para moverlo y usa la esquina para el tamaño' }] },
+    g('in-texto', ['texto', 'importante', 'notas']), g('in-imagen', ['imagen']), g('in-vista', ['vista', 'anclaje', 'tablero']),
+    g('in-tabla', ['tabla', 'cuadro', 'simbologia']), g('in-uni', ['unilineal']), g('in-marco', ['lamina', 'cajetin', 'recuadro'])];
+}
+/* Botón «Letras del dibujo» (abre el menú Aa Letras como flyout) */
+export function botonLetras() {
+  const no = S.plantilla ? 'No se usa al editar una plantilla' : !S.p || !paginasConDibujo().length ? 'Ninguna página tiene vistas del dibujo' : '';
+  return `<div class="tool-w"><button class="tool" data-act="in-letras" aria-pressed="${!!S.let.abierto}" aria-expanded="${!!S.let.abierto}" ${no ? `disabled title="${no}"` : ''} aria-label="Letras del dibujo" data-tip-n="Letras del dibujo" data-tip-a="" data-tip-h="${no || 'Letra y color de los textos del dibujo en las vistas (etiquetas, cotas, notas)'}">${svgT('<path d="M3 19l5-14 5 14M5 14h6"/><path d="M15 12.5c1-1 4-1.5 4 1V19M19 16c-3-.5-5 .2-5 1.6 0 1.5 2.5 1.8 5 0"/>')}</button></div>`;
+}
+
+/* ---------- Barra de opciones (arriba del lienzo) ---------- */
+export function barraInforme() {
+  if (!S.p) return '<div class="opciones" id="subbar"></div>';
+  const I = informe(), pg = pagAct(), b = bloqueAct(), n = s => I.paginas.filter(x => seccionDe(x) === s).length;
+  const num = (k, l, t) => `<label class="op-num" title="${t}"><span>${l}</span><input class="in" type="number" step="1" data-in="b.${k}" value="${b[k] ?? ''}"></label>`;
+  let izq = '';
+  if (S.plantilla) izq += `<span class="op-pl">Editando plantilla · <b title="${esc(S.plantilla.pg.nombre)}">${esc(S.plantilla.pg.nombre)}</b></span><button class="sb-b" data-act="in-pl-salir">Terminar</button>${!S.plantilla.mia && (S.editadas[S.plantilla.id] || S.plantilla.sucio) ? '<button class="sb-b" data-act="in-pl-original" title="Vuelve la plantilla a como venía incluida">Volver a la original</button>' : ''}<span class="sb-sep"></span>`;
+  if (pg && b) {
+    const V = b.tipo === 'vista' && S.ventanas[b.id], esc1 = V && V.escala ? Math.round(V.bw * V.escala / b.w) : null;
+    izq += `<span class="op-herr">${ICO_BLOQUE[b.tipo] || ''}<b>${esc(TIPOS_BLOQUE[b.tipo] || b.tipo)}</b></span>
+      ${num('x', 'X', 'Posición X (mm)')}${num('y', 'Y', 'Posición Y (mm)')}${num('w', 'An', 'Ancho (mm)')}${num('h', 'Al', 'Alto (mm)')}<span class="op-u">mm</span>
+      ${esc1 ? `<label class="op-num op-esc" title="Escala de la vista: escribe el número"><span>1 :</span><input class="in" data-in-escala value="${esc1}" inputmode="numeric"></label>` : ''}
+      <label class="sb-b sb-chk" title="Fijo en la página: el mouse no lo mueve"><input type="checkbox" data-in="b.fijo" ${esFijo(b) ? 'checked' : ''}> Fijo</label>`;
+  } else if (pg) {
+    izq += `${S.plantilla ? '' : `<span class="op-herr">${ic('sheet', 17)}<b class="op-nom" title="${esc(pg.nombre || 'Página')}">${esc(pg.nombre || 'Página')}</b></span>`}
+      <select class="in op-sel" data-in="pg.tamano" title="Tamaño de la hoja">${Object.keys(TAMANOS).map(k => `<option ${k === pg.tamano ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <select class="in op-sel" data-in="pg.orientacion" title="Orientación"><option value="vertical" ${pg.orientacion !== 'horizontal' ? 'selected' : ''}>Vertical</option><option value="horizontal" ${pg.orientacion === 'horizontal' ? 'selected' : ''}>Horizontal</option></select>
+      ${seccionDe(pg) === 'planos' && !S.plantilla ? `<button class="sb-b" data-act="in-editar-pl" aria-pressed="${S.editPl}" title="${S.editPl ? 'Clic para bloquear otra vez el marco, el título y el cajetín' : 'El marco, el título y el cajetín de la lámina están bloqueados: clic para elegirlos, moverlos o cambiarlos'}">${ic(S.editPl ? 'unlock' : 'lock', 13)} ${S.editPl ? 'Marco desbloqueado' : 'Marco bloqueado'}</button>` : ''}`;
+  } else izq += `<span class="op-pista">Agrega una página con «+» en la lista de la izquierda o elige un conjunto.</span>`;
+  const sinPag = s => n(s) ? '' : ` disabled title="No hay páginas de ${s === 'planos' ? 'planos' : 'informe'}: agrégalas con «+» en la lista"`;
+  const exp = `<details class="sb-dd inf-exp"><summary class="sb-b inf-exp-b">${ic('download', 13)} Exportar ▾</summary><div class="sb-dd-p sb-dd-chico inf-exp-p">
+      <div class="inf-exp-av">Revisando el diseño…</div>
+      <button class="fly-i" data-act="in-pdf" data-k="informe"${sinPag('informe')}><span class="fly-ic">${ic('print', 16)}</span><span class="fly-n">PDF informe</span><kbd>${n('informe')} pág.</kbd></button>
+      <button class="fly-i" data-act="in-pdf" data-k="planos"${sinPag('planos')}><span class="fly-ic">${ic('print', 16)}</span><span class="fly-n">PDF planos</span><kbd>${n('planos')} pág.</kbd></button>
+      <hr>
+      <button class="fly-i" data-act="lam-dxf" title="El dibujo del proyecto y los frentes de los tableros, en mm (no las páginas)"><span class="fly-ic">${ic('download', 16)}</span><span class="fly-n">Dibujo en DXF (AutoCAD)</span><kbd></kbd></button>
+      <button class="fly-i" data-act="lam-svg" title="La Lámina 01 que arma el programa solo (no las páginas)"><span class="fly-ic">${ic('download', 16)}</span><span class="fly-n">Lámina 01 automática (SVG)</span><kbd></kbd></button>
+      <button class="fly-i" data-act="lam-pdf" title="Las láminas 01 y 02 que arma el programa solo (no las páginas)"><span class="fly-ic">${ic('print', 16)}</span><span class="fly-n">Láminas automáticas 01+02 (PDF A1)</span><kbd></kbd></button>
+    </div></details>`;
+  return `<div class="opciones inf-op" id="subbar" role="toolbar" aria-label="Opciones de la página">${izq}<span class="op-sp"></span>
+    <span class="op-ctl">${pg ? `<span class="inf-zoom" title="Ctrl + rueda del mouse también hace zoom"><button data-act="in-zoom" data-k="-1" title="Alejar">−</button><button data-act="in-zoom" data-k="0" title="Ajustar la página a la pantalla" id="infZ">${textoZoom()}</button><button data-act="in-zoom" data-k="1" title="Acercar">+</button></span>` : ''}${exp}</span></div>`;
+}
+/* Al abrir Exportar ▾: avisos del diseño (los de «Datos lámina») y de las páginas («Falta la hoja…»). Solo avisan. */
+document.addEventListener('toggle', ev => {
+  const d = ev.target; if (!activo() || !d.matches?.('.inf-exp') || !d.open) return;
+  const R = calcular(S.p), av = avisosLamina(S.p, R, calcStrings(S.p, R));
+  informe().paginas.forEach((x, i) => avisosPagina(x).forEach(a => av.push(`Página ${i + 1} (${x.nombre || 'Página'}): ${a}`)));
+  const el = d.querySelector('.inf-exp-av'); if (!el) return;
+  el.classList.toggle('ok', !av.length);
+  el.innerHTML = av.length ? av.map(esc).join('<br>') : 'Diseño completo y sin observaciones.';
+}, true);
 function ajustarZoom() {
   const pg = pagAct(), sc = S.el.querySelector('.inf-scroll'), hoja = S.el.querySelector('.inf-hoja'), cont = S.el.querySelector('.pg-esc'); if (!pg || !sc || !cont) return;
   const [W, H] = medida(pg);
   const fit = Math.max(.1, Math.min((sc.clientWidth - 26) / (W * MM), (sc.clientHeight - 26) / (H * MM))), z = S.zoom || fit;
   cont.style.transform = `scale(${z})`; hoja.style.width = `${W * MM * z}px`; hoja.style.height = `${H * MM * z}px`;
-  S.z = z;
-  const bz = S.el.querySelector('#infZ'); if (bz) bz.textContent = S.zoom ? `${Math.round(S.zoom / fit * 100)} %` : 'Ajustar';
+  S.z = z; S.fit = fit;
+  const bz = document.getElementById('infZ'); if (bz) bz.textContent = textoZoom();
 }
+const textoZoom = () => S.zoom && S.fit ? `${Math.round(S.zoom / S.fit * 100)} %` : 'Ajustar';
 /* Zoom de la página: la hoja queda fija en su lugar (no se arrastra ni se recorta); se recorre con las barras.
    (sx, sy) = punto de la pantalla que se queda quieto al hacer zoom. */
 function zoomPagina(z, sx, sy) {
@@ -129,47 +260,37 @@ window.addEventListener('resize', () => { if (activo() && !S.zoom) ajustarZoom()
 export function panelInforme(p) {
   if (!S.p) return '';
   const I = informe(), pg = pagAct(), b = bloqueAct();
-  const sec = (t, c, abierto = true) => `<details class="pp" ${abierto ? 'open' : ''}><summary>${t}</summary><div class="pp-b">${c}</div></details>`;
-  const n = s => I.paginas.filter(x => seccionDe(x) === s).length;
-  const filaPl = (m, mia) => `<div class="row in-mia${S.plantilla && S.plantilla.id === m.id ? ' on' : ''}"><span>${esc(m.nombre)} <em>${esc(m.tamano)} ${m.orientacion === 'horizontal' ? '↔' : '↕'}${!mia && S.editadas[m.id] ? ' · editada' : ''}</em></span>
-    <button class="btn sm" data-act="in-pl-editar" data-id="${m.id}" ${mia ? 'data-mia="1"' : ''} title="Editar el contenido de esta plantilla">Editar</button>${mia ? `<button class="btn sm del" data-act="in-mia-del" data-id="${m.id}" title="Borrar plantilla">${ic('trash', 14)}</button>` : ''}</div>`;
-  const grupos = {}; for (const x of PLANTILLAS_INCLUIDAS) (grupos[x.grupo] ||= []).push(incluida(x.id));
-  const plantillas = `${S.mias.length ? `<div class="sub">Mis plantillas</div>${S.mias.map(m => filaPl(m, true)).join('')}` : ''}
-    ${Object.entries(grupos).map(([g, xs]) => `<div class="sub">${esc(g)}</div>${xs.map(m => filaPl(m, false)).join('')}`).join('')}`;
+  const hayLam = !S.plantilla && I.paginas.some(x => seccionDe(x) === 'planos' || x.bloques.some(y => ['lamina', 'cajetin'].includes(y.tipo)));
+  const notasObra = S.plantilla ? null : notasSugeridas(S.p), nm = notasObra ? notasObra.notas.filter(n => marcada(S.p, n)).length : 0;
+  if ((S.tab === 'lam' && !hayLam) || (S.tab === 'notas' && !notasObra)) S.tab = 'prop';
+  const tabs = [['prop', 'Propiedades'], hayLam && ['lam', 'Datos lámina'], notasObra && ['notas', `Notas obra <em>${nm}/${notasObra.notas.length}</em>`]].filter(Boolean);
+  const ruta = `<div class="in-ruta">${pg ? `<span title="${esc(pg.nombre || 'Página')}">${S.plantilla ? 'Plantilla · ' : ''}${esc(pg.nombre || 'Página')}</span>${b && S.tab === 'prop' ? ` › <b>${esc(TIPOS_BLOQUE[b.tipo] || b.tipo)}</b>` : ''}` : 'Sin páginas'}</div>`;
   let h = '';
-  if (!S.plantilla) h += sec('Informe y planos', `<p class="mut">${n('informe')} páginas de informe y ${n('planos')} de láminas y planos. Arrastra las páginas de la lista para cambiar su orden. Guarda como plantilla las páginas que quieras reutilizar.</p>
-    <div class="row wrap"><button class="btn pri" data-act="in-pdf" data-k="informe" ${n('informe') ? '' : 'disabled'}>${ic('print')} PDF informe</button><button class="btn pri" data-act="in-pdf" data-k="planos" ${n('planos') ? '' : 'disabled'}>${ic('print')} PDF planos</button></div>
-    <button class="btn" data-act="in-nueva">${ic('plus')} Agregar página</button>`, !b);
-  h += sec(S.plantilla ? 'Plantillas · editando' : 'Plantillas de página', `<p class="mut">Edita lo que traen las plantillas (textos, tablas, vistas, imágenes): se abren aquí mismo, con los datos de este proyecto de muestra.</p><div class="in-pls">${plantillas}</div>`, !!S.plantilla && !b);
-  if (b) h += sec(`Bloque · ${TIPOS_BLOQUE[b.tipo]}`, propsBloque(b));
-  if (pg && S.plantilla) h += sec('Página de la plantilla', `
-    <label class="f"><span>Nombre</span><input class="in" data-in="pg.nombre" value="${esc(pg.nombre || '')}"></label>
-    <div class="row"><label class="f"><span>Tamaño</span><select class="in" data-in="pg.tamano">${Object.keys(TAMANOS).map(k => `<option ${k === pg.tamano ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-    <label class="f"><span>Orientación</span><select class="in" data-in="pg.orientacion"><option value="vertical" ${pg.orientacion !== 'horizontal' ? 'selected' : ''}>Vertical</option><option value="horizontal" ${pg.orientacion === 'horizontal' ? 'selected' : ''}>Horizontal</option></select></label></div>
-    <label class="f"><span>Sección</span><select class="in" data-in="pg.seccion">${Object.entries(SECCIONES).map(([k, v]) => `<option value="${k}" ${seccionDe(pg) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <button class="btn sm pri" data-act="in-pl-salir">Terminar de editar la plantilla</button>`, !b);
-  if (pg && !S.plantilla) h += sec('Página', `
-    <label class="f"><span>Nombre</span><input class="in" data-in="pg.nombre" value="${esc(pg.nombre || '')}"></label>
-    <div class="row"><label class="f"><span>Tamaño</span><select class="in" data-in="pg.tamano">${Object.keys(TAMANOS).map(k => `<option ${k === pg.tamano ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-    <label class="f"><span>Orientación</span><select class="in" data-in="pg.orientacion"><option value="vertical" ${pg.orientacion !== 'horizontal' ? 'selected' : ''}>Vertical</option><option value="horizontal" ${pg.orientacion === 'horizontal' ? 'selected' : ''}>Horizontal</option></select></label></div>
-    <label class="f"><span>Sección</span><select class="in" data-in="pg.seccion">${Object.entries(SECCIONES).map(([k, v]) => `<option value="${k}" ${seccionDe(pg) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <div class="row wrap"><button class="btn sm" data-act="in-pg-plantilla">${ic('save', 14)} Guardar como plantilla</button><button class="btn sm" data-act="in-pg-dup">${ic('copy', 14)} Duplicar</button></div>
-    ${pg.desde && (S.mias.some(x => x.id === pg.desde) || PLANTILLAS_INCLUIDAS.some(x => x.id === pg.desde)) ? `<button class="btn sm" data-act="in-pg-a-plantilla" title="La plantilla de la que salió esta página queda igual a como está ahora">${ic('save', 14)} Actualizar su plantilla con esta página</button>` : ''}
-    <div class="row wrap"><button class="btn sm" data-act="in-pg-mover" data-k="-1">↑ Subir</button><button class="btn sm" data-act="in-pg-mover" data-k="1">↓ Bajar</button><button class="btn sm del" data-act="in-pg-del">${ic('trash', 14)} Borrar página</button></div>
-    <p class="mut">Clic en un bloque para editarlo; arrástralo para moverlo y usa la esquina para el tamaño (Mayús = de a 5 mm). Los bloques no se salen de la hoja; solo los marcados «Fijo» no se mueven. Ctrl + rueda = zoom. Doble clic en una tabla para escribir en sus celdas y en una vista para encuadrarla. Supr borra.</p>`, !b);
-  if (!S.plantilla) {
-    const { notas, avisos } = notasSugeridas(S.p), nm = notas.filter(n => marcada(S.p, n)).length;
-    h += sec(`Notas de obra · ${nm} de ${notas.length}`, `<p class="mut">Sugeridas con los datos del proyecto. Solo las marcadas se imprimen, donde un texto tenga el campo {NOTAS DE OBRA} (la página «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE»).</p>
-      ${notas.map(n => `<label class="chk nota-obra" title="${esc(n.por)}"><input type="checkbox" data-nota="${esc(n.id)}" ${marcada(S.p, n) ? 'checked' : ''}> <span>${esc(n.texto)}<em>${esc(n.por)}</em></span></label>`).join('') || '<p class="mut">Sin notas para este proyecto.</p>'}
-      ${avisos.map(a => `<p class="aviso warn">${esc(a)}</p>`).join('')}`, false);
+  if (S.tab === 'prop') {
+    if (b) h += `<div class="pp-b">${propsBloque(b)}</div>`;
+    else if (pg) h += `<div class="pp-b">
+      <label class="f"><span>Nombre</span><input class="in" data-in="pg.nombre" value="${esc(pg.nombre || '')}"></label>
+      <label class="f"><span>Sección</span><select class="in" data-in="pg.seccion">${Object.entries(SECCIONES).map(([k, v]) => `<option value="${k}" ${seccionDe(pg) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <p class="mut">Tamaño y orientación, en la barra de arriba.</p>
+      ${S.plantilla ? `<p class="mut">Los cambios se guardan solos en la plantilla y se usan en las páginas nuevas que se armen con ella. Las páginas que ya están en los proyectos no cambian.</p>
+        <button class="btn sm pri" data-act="in-pl-salir">Terminar de editar la plantilla</button>` : `
+        <div class="row wrap"><button class="btn sm" data-act="in-pg-plantilla">${ic('save', 14)} Guardar como plantilla</button><button class="btn sm" data-act="in-pg-dup">${ic('copy', 14)} Duplicar</button></div>
+        ${pg.desde && (S.mias.some(x => x.id === pg.desde) || PLANTILLAS_INCLUIDAS.some(x => x.id === pg.desde)) ? `<button class="btn sm" data-act="in-pg-a-plantilla" title="La plantilla de la que salió esta página queda igual a como está ahora">${ic('save', 14)} Actualizar su plantilla con esta página</button>` : ''}
+        <div class="row wrap"><button class="btn sm" data-act="in-pg-mover" data-k="-1">↑ Subir</button><button class="btn sm" data-act="in-pg-mover" data-k="1">↓ Bajar</button><button class="btn sm del" data-act="in-pg-del">${ic('trash', 14)} Borrar página</button></div>`}
+      <p class="mut">Inserta bloques con la barra de la izquierda. Clic en un bloque para editarlo; arrástralo para moverlo y usa la esquina para el tamaño (Mayús = de a 5 mm). Los bloques no se salen de la hoja; solo los marcados «Fijo» no se mueven. Ctrl + rueda = zoom. Doble clic en una tabla para escribir en sus celdas y en una vista para encuadrarla. Supr borra. Clic derecho en una página de la lista: duplicar, mover, borrar…</p></div>`;
+    else h += `<div class="pp-b"><p class="mut">${I.paginas.length ? '' : 'Todavía no hay páginas. '}Agrega una con «+» en la lista de la izquierda o elige un conjunto completo en el centro.</p></div>`;
   }
-  // Láminas A1: los datos del cajetín, revisiones, notas y protecciones (antes era el paso "Lámina")
-  const hayLamina = I.paginas.some(x => x.bloques.some(y => ['lamina', 'cajetin'].includes(y.tipo)));
-  if (pg && !S.plantilla && (seccionDe(pg) === 'planos' || hayLamina)) {
+  if (S.tab === 'lam') {
     const R = calcular(S.p), SI = calcStrings(S.p, R);
-    h += `<div class="in-lam"><div class="in-lam-t">Datos de las láminas A1 (cajetín, firmas, notas)</div>${panelLamina(S.p, R, SI, { cambio, rerender: panel, repintar: repintarPagina }).replace(/<details class="pp" open>/g, '<details class="pp">')}</div>`;
+    h += panelLamina(S.p, R, SI, { cambio, rerender: panel, repintar: repintarPagina, informe: true, abierta: (k, def) => S.ab[k] ?? def });
   }
-  return h;
+  if (S.tab === 'notas') {
+    const { notas, avisos } = notasObra;
+    h += `<div class="pp-b"><p class="mut">Sugeridas con los datos del proyecto. Solo las marcadas se imprimen, donde un texto tenga el campo {NOTAS DE OBRA} (la página «Canalización y detalles» lo trae en «INFORMACIÓN IMPORTANTE»).</p>
+      ${notas.map(n => `<label class="chk nota-obra" title="${esc(n.por)}"><input type="checkbox" data-nota="${esc(n.id)}" ${marcada(S.p, n) ? 'checked' : ''}> <span>${esc(n.texto)}<em>${esc(n.por)}</em></span></label>`).join('') || '<p class="mut">Sin notas para este proyecto.</p>'}
+      ${avisos.map(a => `<p class="aviso warn">${esc(a)}</p>`).join('')}</div>`;
+  }
+  return `<div class="in-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-act="in-tab" data-k="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>${ruta}<div class="in-tab-c">${h}</div>`;
 }
 function propsBloque(b) {
   const num = (k, l, paso = 1) => `<label class="f"><span>${l}</span><input class="in" type="number" step="${paso}" data-in="b.${k}" value="${b[k] ?? ''}"></label>`;
@@ -188,11 +309,11 @@ function propsBloque(b) {
   if (b.tipo === 'vista') {
     const hs = listaHojas(S.p), ops = hs.map(x => [x.id || 'principal', x.nombre]);
     if (b.hoja && !ops.some(o => o[0] === b.hoja)) { const m = /^tipo:(\w+)(?:#(\d+))?$/.exec(b.hoja); ops.push([b.hoja, m ? `La ${m[2] || 1}ª de tipo «${TIPOS_HOJA[m[1]] || m[1]}»` : 'Hoja borrada']); }
-    const V = S.ventanas[b.id], esc1 = V && V.escala ? Math.round(V.bw * V.escala / b.w) : null;
+    const V = S.ventanas[b.id];
     h += `${sel('hoja', 'Hoja de diseño', ops)}
       <label class="f"><span>Encuadre</span><select class="in" data-in-encuadre><option value="dibujo" ${!b.ventana && b.encuadre !== 'foto' ? 'selected' : ''}>Ajustado a lo dibujado</option><option value="foto" ${!b.ventana && b.encuadre === 'foto' ? 'selected' : ''}>Foto completa</option><option value="propio" ${b.ventana ? 'selected' : ''}>Propio (encuadrado con el mouse)</option></select></label>
       <button class="btn sm ${S.encuadre === b.id ? 'pri' : ''}" data-act="in-encuadrar">${ic('ext', 14)} ${S.encuadre === b.id ? 'Terminar encuadre' : 'Encuadrar con el mouse'}</button>
-      ${V && V.escala ? `<label class="f"><span>Escala de la vista: 1 : (escribe el número)</span><input class="in" data-in-escala value="${esc1}" inputmode="numeric"></label>` : '<p class="mut">La hoja no tiene referencia de escala: la vista se encuadra libre.</p>'}
+      ${V && V.escala ? '<p class="mut">La escala de la vista (1 : …) se escribe en la barra de arriba.</p>' : '<p class="mut">La hoja no tiene referencia de escala: la vista se encuadra libre.</p>'}
       <label class="f"><span>Foto (opacidad)</span><span class="fr"><input type="range" min="0" max="100" data-in="b.foto" value="${b.foto ?? 100}"><output>${b.foto ?? 100}%</output></span></label>
       ${chk('bn', 'Blanco y negro (todo el dibujo en negro, como un plot monocromo)')}
       ${b.bn ? '' : sel('textos', 'Textos y cotas del dibujo', [['', 'Blancos sobre la foto (como AutoCAD)'], ['negro', 'Negros']])}
@@ -216,14 +337,14 @@ function propsBloque(b) {
         + grupo('planta', 'Recuadro de la planta (foto)')
         + `<div class="row wrap"><button class="btn sm ${S.encSub && S.encuadre === b.id ? 'pri' : ''}" data-act="in-encuadrar-planta">${ic('ext', 14)} ${S.encSub && S.encuadre === b.id ? 'Terminar encuadre' : 'Encuadrar la planta'}</button>${C.planta.ventana ? '<button class="btn sm" data-act="in-planta-auto">Encuadre automático</button>' : ''}</div><p class="mut">O doble clic en la planta: arrastrar = mover la foto, rueda = zoom.</p>` + `<p class="mut">Medidas en la hoja A1 (841 × 594 mm). También se arrastran en la página y se agrandan desde su esquina.</p>${b.cajas ? '<button class="btn sm" data-act="in-cajas-reset">Volver los recuadros a su lugar</button>' : ''}`;
     }
-    h += '<p class="mut">El cajetín, las firmas y las notas se completan abajo, en «Datos de las láminas A1».</p>';
+    h += `<p class="mut">El cajetín, las firmas y las notas se completan en «Datos lámina».</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="cajetin">Abrir Datos lámina →</button>`;
   }
   if (b.tipo === 'cajetin') h += `<label class="f"><span>Título (vacío = nombre de la página, código, cliente y comuna)</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
     <label class="f"><span>Escala (vacío = la de «Cajetín y firmas»)</span><input class="in" data-in="b.escala" value="${esc(b.escala || '')}" placeholder="1:100 · NO A ESCALA"></label>
     ${chk('int', 'Con los parámetros de los interruptores (lámina del unilineal)')}
-    <p class="mut">El n° de lámina («01 DE 04») y el cuadro resumen salen solos de las páginas con cajetín, en su orden. Los datos del cajetín (firmas, versiones, croquis) están abajo, en «Datos de las láminas».</p>`;
+    <p class="mut">El n° de lámina («01 DE 04») y el cuadro resumen salen solos de las páginas con cajetín, en su orden. Los datos del cajetín (firmas, versiones, croquis) están en «Datos lámina».</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="cajetin">Abrir Datos lámina →</button>`;
   if (b.tipo === 'cuadro') h += sel('cuadro', 'Cuadro', [['cc', 'Generación CC (strings)'], ['ca', 'Generación CA (inversor)'], ['caida', 'Caída de tensión del alimentador']]);
-  if (b.tipo === 'notas') h += '<p class="mut">Las notas se escriben abajo, en «Datos de las láminas › Notas». Las de cantidad de módulos y potencias se agregan solas.</p>';
+  if (b.tipo === 'notas') h += `<p class="mut">Las notas se escriben en «Datos lámina › Notas». Las de cantidad de módulos y potencias se agregan solas.</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="notas">Abrir Datos lámina →</button>`;
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
   if (b.tipo === 'anclaje') {
     const k = cubiertaDe(S.p, ''), nom = CUBIERTAS.find(c => c[0] === k)?.[1];
@@ -245,28 +366,42 @@ function propsBloque(b) {
       + (n ? `<button class="btn sm" data-act="in-tab-textos">${n > 1 ? `Volver los ${n} textos cambiados a los automáticos` : 'Volver el texto cambiado al automático'}</button>` : '');
   }
   if (b.tipo === 'unilineal') h += sel('parte', 'Qué parte', [['', 'Todo el unilineal'], ['ac', 'Solo lado AC (empalme, tableros, inversor)'], ['dc', 'Solo lado DC (inversor, strings, batería)']]) + (b.parte ? '' : chk('llenar', 'Llenar el recuadro (el unilineal toma su forma)')) + '<p class="mut">Es el unilineal del proyecto, el mismo de la lámina A1. Se edita en la pestaña «Unilineal» (datos, partes y cualquier texto con un clic). En proyectos grandes el juego de láminas lo separa en AC y DC.</p>';
-  h += `<div class="row">${num('x', 'X (mm)')}${num('y', 'Y (mm)')}</div><div class="row">${num('w', 'Ancho (mm)')}${num('h', 'Alto (mm)')}</div>
-    ${b.tipo !== 'lamina' ? chk('borde', 'Con marco') + (b.borde ? `<div class="row"><label class="f"><span>Color del marco</span><input class="in" type="color" data-in="b.bordeColor" value="${esc(b.bordeColor || '#111111')}"></label>${num('bordeGrosor', 'Grosor (mm)', .05).replace('value=""', 'value="0.3"')}</div>
+  h += `${b.tipo !== 'lamina' ? chk('borde', 'Con marco') + (b.borde ? `<div class="row"><label class="f"><span>Color del marco</span><input class="in" type="color" data-in="b.bordeColor" value="${esc(b.bordeColor || '#111111')}"></label>${num('bordeGrosor', 'Grosor (mm)', .05).replace('value=""', 'value="0.3"')}</div>
       <div class="row">${sel('bordeLinea', 'Línea', [['', 'Continua'], ['punteada', 'Punteada']])}${num('margen', 'Margen adentro (mm)', .5)}</div>
       <label class="f"><span>Título del marco (ej. LÍMITES DEL PROYECTO)</span><input class="in" data-in="b.bordeTitulo" value="${esc(b.bordeTitulo || '')}"></label>
       ${b.bordeTitulo ? num('bordeTam', 'Letra del título (mm)', .2).replace('value=""', 'value="2.6"') : ''}` : '') : ''}
-    <label class="chk"><input type="checkbox" data-in="b.fijo" ${esFijo(b) ? 'checked' : ''}> Fijo en la página (el mouse no lo mueve)</label>
-    <div class="row wrap"><button class="btn sm" data-act="in-b-orden" data-k="1">Al frente</button><button class="btn sm" data-act="in-b-orden" data-k="-1">Atrás</button><button class="btn sm" data-act="in-b-dup">${ic('copy', 14)} Duplicar</button><button class="btn sm del" data-act="in-b-del">${ic('trash', 14)} Borrar</button></div>`;
-  return h;
+`;
+  /* Posición y tamaño (X, Y, ancho, alto) están en la barra de opciones */
+  return `<div class="row wrap in-b-acc"><button class="btn sm" data-act="in-b-dup">${ic('copy', 14)} Duplicar</button>
+    <details class="sb-dd in-orden"><summary class="btn sm">Orden ▾</summary><div class="sb-dd-p sb-dd-chico"><button class="fly-i" data-act="in-b-orden" data-k="1"><span class="fly-ic"></span><span class="fly-n">Al frente</span><kbd></kbd></button><button class="fly-i" data-act="in-b-orden" data-k="-1"><span class="fly-ic"></span><span class="fly-n">Atrás</span><kbd></kbd></button></div></details>
+    <label class="chk" title="Fijo en la página: el mouse no lo mueve"><input type="checkbox" data-in="b.fijo" ${esFijo(b) ? 'checked' : ''}> Fijo</label>
+    <button class="btn sm del" data-act="in-b-del">${ic('trash', 14)} Borrar</button></div>${h}`;
 }
 
 /* ---------- Acciones ---------- */
+/* Cajetín, lámina o notas elegidos: se abre «Datos lámina» en su subsección (si la pestaña existe) */
+function abrirDatosDe(b) {
+  const sub = { cajetin: 'cajetin', lamina: 'cajetin', notas: 'notas' }[b?.tipo]; if (!sub || S.plantilla) return;
+  const I = informe(); if (!I.paginas.some(x => seccionDe(x) === 'planos' || x.bloques.some(y => ['lamina', 'cajetin'].includes(y.tipo)))) return;
+  S.tab = 'lam'; S.ab[sub] = true;
+}
 export function accionInforme(a, el) {
+  if (['lam-dxf', 'lam-svg', 'lam-pdf'].includes(a) && S.p) { const R = calcular(S.p); usarProyectoLamina(S.p, R, calcStrings(S.p, R)); return false; }   // las hace lamina.js
   if (!a.startsWith('in-')) return false;
   const I = informe(), pg = pagAct(), b = bloqueAct();
   const repintar = () => { cambio(); pintar(); };
   switch (a) {
     case 'in-pag': if (S.arrastro) break; salirEncuadre(false); if (S.plantilla) { clearTimeout(tPlantilla); guardarPlantillaEditada(); S.plantilla = null; } S.pag = el.dataset.id; S.sel = null; S.zoom = null; pintar(); break;
+    case 'in-izq': S.izq = el.dataset.k; pintar(); break;
+    case 'in-plegar': S.plg[el.dataset.k] = !S.plg[el.dataset.k]; pintar(); break;
+    case 'in-tab': S.tab = el.dataset.k; if (el.dataset.sub) S.ab[el.dataset.sub] = true; panel(); break;
+    case 'in-sel': if (S.encuadre) salirEncuadre(true); if (S.sel) { S.sel = null; seleccionarVisual(); panel(); } break;
+    case 'in-pg-sec': if (!pg || S.plantilla) break; pg.seccion = el.dataset.k; repintar(); break;
     case 'in-imp-flecha': if (!b) break; if (b.px == null) { b.px = b.w + 15; b.py = b.h + 15; } else { delete b.px; delete b.py; } repintar(); panel(); break;
     case 'in-tab-textos': if (S.p.tablero) delete S.p.tablero.textos; cambio(); repintarPagina().then(panel); break;
     case 'in-nueva': dialogoNueva(el.dataset.k || (pg ? seccionDe(pg) : 'informe')); break;
     case 'in-paquete': agregarPaquete(el.dataset.k); break;
-    case 'in-add': { const [W, H] = medida(pg), nb = nuevoBloque(el.dataset.k, 20, 20); if (['lamina', 'cajetin'].includes(nb.tipo)) { nb.w = W; nb.h = H; nb.x = 0; nb.y = 0; } nb.x = Math.max(0, Math.round((W - nb.w) / 2)); nb.y = Math.max(0, Math.round((H - nb.h) / 2)); if (nb.tipo === 'cajetin') pg.bloques.unshift(nb); else pg.bloques.push(nb); S.sel = nb.id; repintar(); break; }
+    case 'in-add': { if (!pg) { toast('Primero agrega una página'); break; } const [W, H] = medida(pg), nb = nuevoBloque(el.dataset.k, 20, 20); if (['lamina', 'cajetin'].includes(nb.tipo)) { nb.w = W; nb.h = H; nb.x = 0; nb.y = 0; } nb.x = Math.max(0, Math.round((W - nb.w) / 2)); nb.y = Math.max(0, Math.round((H - nb.h) / 2)); if (nb.tipo === 'cajetin') pg.bloques.unshift(nb); else pg.bloques.push(nb); S.sel = nb.id; abrirDatosDe(nb); if (!['cajetin', 'lamina', 'notas'].includes(nb.tipo)) S.tab = 'prop'; repintar(); break; }
     case 'in-zoom': { const k = +el.dataset.k; if (k === 0) { S.zoom = null; ajustarZoom(); } else zoomPagina(Math.max(.1, Math.min(8, (S.zoom || S.z || 1) * (k > 0 ? 1.25 : .8)))); break; }
     case 'in-pl-editar': editarPlantilla(el.dataset.id, !!el.dataset.mia); break;
     case 'in-pl-salir': salirPlantilla(); break;
@@ -277,7 +412,7 @@ export function accionInforme(a, el) {
       const nueva = { ...JSON.parse(JSON.stringify(pg)), id, nombre: base.nombre, grupo: base.grupo, incluida: !mia, seccion: base.seccion }; delete nueva.desde;
       if (mia) { S.mias = S.mias.map(x => x.id === id ? { ...nueva, guardada: new Date().toISOString() } : x); guardarAjuste('plantillasPagina', S.mias); }
       else { S.editadas[id] = nueva; guardarAjuste('plantillasEditadas', S.editadas); }
-      toast('Plantilla actualizada'); panel(); break;
+      toast('Plantilla actualizada'); pintar(); break;
     }
     case 'in-pdf': imprimir(el.dataset.k); break;
     case 'in-letras': S.let.abierto = !S.let.abierto; if (S.let.abierto) S.let.color = null; refrescarLetras(); break;
@@ -290,7 +425,7 @@ export function accionInforme(a, el) {
     case 'in-pg-mover': { const mismas = I.paginas.filter(x => seccionDe(x) === seccionDe(pg)), i = mismas.indexOf(pg), otra = mismas[i + +el.dataset.k]; if (!otra) break; const a1 = I.paginas.indexOf(pg), a2 = I.paginas.indexOf(otra); I.paginas[a1] = otra; I.paginas[a2] = pg; repintar(); break; }
     case 'in-pg-del': { if (!confirm(`¿Borrar la página «${pg.nombre}»?`)) break; const i = I.paginas.indexOf(pg); I.paginas.splice(i, 1); S.pag = I.paginas[Math.max(0, i - 1)]?.id || null; S.sel = null; repintar(); break; }
     case 'in-pg-plantilla': guardarPlantilla(pg); break;
-    case 'in-mia-del': { const m = S.mias.find(x => x.id === el.dataset.id); if (m && confirm(`¿Borrar la plantilla «${m.nombre}»? Las páginas que ya la usan no cambian.`)) { S.mias = S.mias.filter(x => x !== m); guardarAjuste('plantillasPagina', S.mias); if (S.plantilla?.id === m.id) { clearTimeout(tPlantilla); S.plantilla = null; S.sel = null; pintar(); } else panel(); } break; }
+    case 'in-mia-del': { const m = S.mias.find(x => x.id === el.dataset.id); if (m && confirm(`¿Borrar la plantilla «${m.nombre}»? Las páginas que ya la usan no cambian.`)) { S.mias = S.mias.filter(x => x !== m); guardarAjuste('plantillasPagina', S.mias); if (S.plantilla?.id === m.id) { clearTimeout(tPlantilla); S.plantilla = null; S.sel = null; } pintar(); } break; }
     case 'in-b-del': borrarBloque(); break;
     case 'in-b-dup': { const c = { ...JSON.parse(JSON.stringify(b)), id: uid('b'), x: b.x + 5, y: b.y + 5 }; pg.bloques.push(c); S.sel = c.id; repintar(); break; }
     case 'in-b-orden': { const i = pg.bloques.indexOf(b); pg.bloques.splice(i, 1); if (+el.dataset.k > 0) pg.bloques.push(b); else pg.bloques.unshift(b); repintar(); break; }
@@ -378,7 +513,7 @@ async function guardarPlantilla(pg) {
   const pl = copiarPagina(pg, { id: uid('pl'), nombre: nombre.trim(), grupo: 'Mis plantillas', incluida: false, guardada: new Date().toISOString() });
   delete pl.desde;
   S.mias = [...S.mias, pl]; await guardarAjuste('plantillasPagina', S.mias);
-  toast('Plantilla guardada en este navegador'); panel();
+  toast('Plantilla guardada en este navegador'); pintar();
 }
 
 /* ---------- Menú «Letras» (barra de arriba): letra y color de los textos del dibujo en las vistas y láminas ----------
@@ -387,22 +522,29 @@ async function guardarPlantilla(pg) {
 const conDibujo = b => b.tipo === 'vista' || (b.tipo === 'lamina' && b.lamina !== '02');
 const paginasConDibujo = () => informe().paginas.filter(x => x.bloques.some(conDibujo));
 function menuLetras(pg) {
-  if (S.plantilla || !paginasConDibujo().length) return '';
+  if (S.plantilla || !paginasConDibujo().length || !S.let.abierto) return '';
   const L = S.let;
-  if (L.abierto && !L.color) { const b = pg.bloques.find(conDibujo) || paginasConDibujo()[0].bloques.find(conDibujo); L.color = b?.textos === 'negro' ? 'negro' : 'blanco'; L.letra = b?.letra || 'cad'; }
+  if (!L.color) { const b = pg?.bloques.find(conDibujo) || paginasConDibujo()[0].bloques.find(conDibujo); L.color = b?.textos === 'negro' ? 'negro' : 'blanco'; L.letra = b?.letra || 'cad'; }
   const bt = (act, k, txt, on) => `<button class="inf-btn${on ? ' on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${!!on}">${txt}</button>`;
   const alc = [['todas', 'Todas las páginas'], ['planos', 'Solo los planos'], ['esta', 'Solo esta página'], ['elegir', 'Elegir páginas']];
   const I = informe();
-  return `<span class="inf-let"><button class="inf-btn${L.abierto ? ' on' : ''}" data-act="in-letras" aria-expanded="${L.abierto}" title="Letra y color de los textos del dibujo en las vistas (etiquetas, cotas, notas)">Aa Letras ▾</button>
-    ${L.abierto ? `<div class="inf-let-pop" role="dialog" aria-label="Letras del dibujo">
+  return `<div class="inf-let-pop" role="dialog" aria-label="Letras del dibujo"><b class="inf-let-tit">Letras del dibujo</b>
       <div class="inf-let-f"><span>Color</span>${bt('in-let-color', 'blanco', '<i class="inf-let-m bl">Aa</i> Blancas', L.color === 'blanco')}${bt('in-let-color', 'negro', '<i class="inf-let-m ng">Aa</i> Negras', L.color === 'negro')}</div>
       <label class="inf-let-f"><span>Letra</span><select class="in" data-let-letra>${Object.entries(LETRAS).map(([k, n]) => `<option value="${k}" ${L.letra === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="inf-let-f wrap"><span>Aplicar a</span>${alc.map(([k, n]) => bt('in-let-alc', k, n, L.alc === k)).join('')}</div>
       ${L.alc === 'elegir' ? `<div class="inf-let-pags">${paginasConDibujo().map(x => `<label class="chk"><input type="checkbox" data-let-pag="${x.id}" ${L.pags.includes(x.id) ? 'checked' : ''}> ${I.paginas.indexOf(x) + 1}. ${esc(x.nombre || 'Página')}</label>`).join('')}</div>` : ''}
       <div class="inf-let-f"><button class="btn sm pri" data-act="in-let-aplicar">Aplicar</button><button class="btn sm" data-act="in-letras">Cerrar</button></div>
-      <p class="mut">Blancas sobre la foto, como en AutoCAD; en blanco y negro salen negras igual. Cada vista se puede cambiar después en su panel.</p></div>` : ''}</span>`;
+      <p class="mut">Blancas sobre la foto, como en AutoCAD; en blanco y negro salen negras igual. Cada vista se puede cambiar después en su panel.</p></div>`;
 }
-function refrescarLetras() { const el = S.el?.querySelector('.inf-let'); const pg = pagAct(); if (el && pg) el.outerHTML = menuLetras(pg); }
+/* El menú va como flyout a la derecha del botón «Letras del dibujo» de la barra izquierda */
+function refrescarLetras() {
+  const el = document.getElementById('infLetras'), bt = document.querySelector('#tools [data-act="in-letras"]'); if (!el) return;
+  if (S.let.abierto && (!bt || bt.disabled)) S.let.abierto = false;
+  el.innerHTML = menuLetras(pagAct());
+  if (bt) { bt.setAttribute('aria-pressed', !!S.let.abierto); bt.setAttribute('aria-expanded', !!S.let.abierto); }
+  const pop = el.firstElementChild; if (!pop || !bt) return;
+  const r = bt.getBoundingClientRect(); pop.style.left = r.right + 6 + 'px'; pop.style.top = Math.max(8, Math.min(r.top, innerHeight - pop.offsetHeight - 8)) + 'px';
+}
 function aplicarLetras() {
   const L = S.let, pg = pagAct();
   const pags = paginasConDibujo().filter(x => L.alc === 'todas' || (L.alc === 'planos' && seccionDe(x) === 'planos') || (L.alc === 'esta' && x === pg) || (L.alc === 'elegir' && L.pags.includes(x.id)));
@@ -437,7 +579,7 @@ function ponerCaja(b, c, v) {
 }
 let tTexto = null;
 document.addEventListener('input', ev => {
-  const t = ev.target; if (!activo() || !t.matches?.('#props [data-in]')) return;
+  const t = ev.target; if (!activo() || !t.matches?.('#props [data-in], #subbar [data-in]')) return;
   if (t.type === 'range') { const o = t.parentElement.querySelector('output'); if (o) o.textContent = t.value + '%'; }
   if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['checkbox', 'number', 'range'].includes(t.type))) { clearTimeout(tTexto); tTexto = setTimeout(() => aplicarSinPanel(t), 350); }
 });
@@ -453,10 +595,12 @@ async function repintarPagina() {
   const gen = ++S.gen, ventanas = {}, html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, ventanas, paginas: informe().paginas }); if (gen !== S.gen) return;
   S.ventanas = ventanas; cont.innerHTML = html; ajustarZoom(); marcarEncuadre();
   const lista = S.el.querySelector(`.inf-pag[data-id="${pg.id}"] span`); if (lista) lista.textContent = pg.nombre || 'Página';
+  const nom = document.querySelector('#subbar .op-nom'), ruta = document.querySelector('#props .in-ruta span');   // el nombre también en la barra y la ruta
+  if (nom) { nom.textContent = pg.nombre || 'Página'; nom.title = nom.textContent; } if (ruta) ruta.textContent = (S.plantilla ? 'Plantilla · ' : '') + (pg.nombre || 'Página');
 }
 document.addEventListener('change', ev => {
   const t = ev.target; if (!activo()) return;
-  if (t.matches?.('#props [data-in]')) { clearTimeout(tTexto); aplicar(t); }
+  if (t.matches?.('#props [data-in], #subbar [data-in]')) { clearTimeout(tTexto); aplicar(t); }
   if (t.matches?.('#props [data-nota]')) {
     S.p.notasObra ||= {}; S.p.notasObra[t.dataset.nota] = t.checked; cambio();
     datosInforme(S.p).then(d => { S.datos = d; repintarPagina(); panel(); });
@@ -474,7 +618,7 @@ document.addEventListener('change', ev => {
     if (t.value === 'propio') { entrarEncuadre(b); return; }
     delete b.ventana; b.encuadre = t.value; cambio(); pintar();
   }
-  if (t.matches?.('#props [data-in-escala]')) fijarEscala(t.value);
+  if (t.matches?.('#props [data-in-escala], #subbar [data-in-escala]')) fijarEscala(t.value);
 });
 async function subirImagen(f) {
   const b = bloqueAct(); if (!b) return;
@@ -616,14 +760,14 @@ document.addEventListener('pointerdown', ev => {
       D = { b, el: bq, modo: 'pan', sx: ev.clientX, sy: ev.clientY, v: { ...vEnc(b) }, asp: aspEnc(b), r: zona.getBoundingClientRect(), movio: false };
       return;
     }
-    if (!ev.target.closest('#props')) salirEncuadre(true);
+    if (!ev.target.closest('#props, #subbar')) salirEncuadre(true);
     if (!pgEl) return;
   }
   if (!pgEl) return;
   if (!bq) { if (S.sel) { S.sel = null; seleccionarVisual(); panel(); } return; }
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   ev.preventDefault();
-  if (S.sel !== b.id) { S.sel = b.id; seleccionarVisual(); panel(); }
+  if (S.sel !== b.id) { S.sel = b.id; if (['cajetin', 'lamina', 'notas'].includes(b.tipo)) abrirDatosDe(b); else S.tab = 'prop'; seleccionarVisual(); panel(); }
   const sub = ev.target.closest('.bq-sub');
   if (sub && b.tipo === 'lamina') {
     const k = sub.dataset.sub, c = cajasL01(b.cajas)[k], [esc0, ox, oy] = encajeA1(b);
@@ -670,9 +814,15 @@ document.addEventListener('pointerup', () => {
   }
 });
 document.addEventListener('dblclick', ev => {
-  if (!activo()) return; const bq = ev.target.closest('.inf-lienzo .bq'); if (!bq) return;
+  if (!activo()) return; const bq = ev.target.closest('.inf-lienzo .bq');
+  if (!bq) {                                       // doble clic en la hoja con el cajetín bloqueado: sus datos
+    const pg = pagAct(); if (ev.target.closest('.inf-lienzo .pg') && pg?.bloques.some(x => x.tipo === 'cajetin')) { abrirDatosDe({ tipo: 'cajetin' }); panel(); }
+    return;
+  }
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   S.sel = b.id; seleccionarVisual();
+  if (b.tipo === 'cajetin' || b.tipo === 'notas' || (b.tipo === 'lamina' && !ev.target.closest('.bq-sub[data-sub="planta"]'))) { abrirDatosDe(b); panel(); return; }
+  S.tab = 'prop';
   if (b.tipo === 'tabla') { const td = ev.target.closest('[data-celda]'); if (td) { editarCelda(td, b); panel(); return; } }
   if (b.tipo === 'tablero') { const tx = ev.target.closest('[data-t]'); if (tx) { editarTextoTablero(tx); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }

@@ -733,39 +733,50 @@ export async function vistaLamina(el, p, R, SI) {
   const svg = cur.hoja === 1 ? await lamina01(p, R, SI) : await lamina02(p, R, SI);
   const pap = el.querySelector('.lam-papel'); if (pap) pap.innerHTML = svg;
 }
-export function panelLamina(p, R, SI, cb = {}) {
-  cur = { ...cur, p, R, SI, cambio: cb.cambio || cur.cambio, rerender: cb.rerender || cur.rerender, repintar: cb.repintar || null }; const L = p.lamina, D = datos(p, R, SI);
-  const f = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-lam="${k}" value="${esc(L[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
-  const fp = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-pro="${k}" value="${esc(p[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+/* Avisos del diseño para las láminas (también los muestra el menú Exportar del paso Informe) */
+export function avisosLamina(p, R, SI) {
   const av = [];
   if (!escala(p)) av.push('Falta la escala (paso 1).'); if (!R.n) av.push('No hay paneles (paso 4).');
   if (SI.sinString) av.push(`${SI.sinString} paneles sin string (paso 5).`); SI.lista.filter(x => !x.ok).forEach(x => av.push(`String ${x.idx + 1}: ${x.av.join('; ')}`));
   if (!p.equipos.some(e => e.k === 'inv')) av.push('No se ubicó el inversor (paso 6).');
-  return `<details class="pp"><summary>Lámina</summary><div class="pp-b">
-    <div class="kpis"><div><b>${D.nMod}</b><span>módulos</span></div><div><b>${fmt(D.kwp, 2)}</b><span>kWp</span></div><div><b>${fmt(D.kwn, 0)}</b><span>kW nom.</span></div></div>
-    ${av.length ? `<div class="aviso warn">${ic('alert', 16)}<span>${av.map(esc).join('<br>')}</span></div>` : `<div class="aviso ok">${ic('check', 16)}<span>Diseño completo y sin observaciones.</span></div>`}
+  return av;
+}
+/* Proyecto con el que trabajan lam-dxf, lam-svg y lam-pdf cuando se exporta sin haber pintado este panel */
+export function usarProyectoLamina(p, R, SI) { cur = { ...cur, p, R, SI }; }
+/* cb.informe: dentro del paso Informe (pestaña «Datos lámina»): resumen arriba sin los botones de exportar (están en
+   Exportar ▾) y secciones con data-isec, abiertas según cb.abierta(clave, porDefecto) */
+export function panelLamina(p, R, SI, cb = {}) {
+  cur = { ...cur, p, R, SI, cambio: cb.cambio || cur.cambio, rerender: cb.rerender || cur.rerender, repintar: cb.repintar || null }; const L = p.lamina, D = datos(p, R, SI);
+  const f = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-lam="${k}" value="${esc(L[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+  const fp = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-pro="${k}" value="${esc(p[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+  const av = avisosLamina(p, R, SI);
+  const sec = (k, t, def) => `<details class="pp"${cb.informe ? ` data-isec="${k}"` : ''}${(cb.abierta ? cb.abierta(k, def) : def) ? ' open' : ''}><summary>${t}</summary><div class="pp-b">`;
+  const resumen = `<div class="kpis"><div><b>${D.nMod}</b><span>módulos</span></div><div><b>${fmt(D.kwp, 2)}</b><span>kWp</span></div><div><b>${fmt(D.kwn, 0)}</b><span>kW nom.</span></div></div>
+    ${av.length ? `<div class="aviso warn">${ic('alert', 16)}<span>${av.map(esc).join('<br>')}</span></div>` : `<div class="aviso ok">${ic('check', 16)}<span>Diseño completo y sin observaciones.</span></div>`}`;
+  return `${cb.informe ? `<div class="pp-b in-lam-res">${resumen}</div>` : `${sec('lamina', 'Lámina', false)}
+    ${resumen}
     <button class="btn pri" data-act="lam-pdf">${ic('print')} Imprimir / guardar PDF (A1)</button>
     <button class="btn" data-act="lam-dxf">${ic('download')} Exportar DXF para AutoCAD</button>
     <button class="btn" data-act="lam-svg">${ic('download')} Descargar lámina (SVG)</button>
-  </div></details>
-  <details class="pp" open><summary>Proyecto</summary><div class="pp-b">
+  </div></details>`}
+  ${sec('proyecto', 'Proyecto', true)}
     ${fp('codigo', 'Código', 'ON 921')}${fp('cliente', 'Cliente', 'Nombre del cliente')}${fp('direccion', 'Dirección')}${fp('comuna', 'Comuna')}${fp('region', 'Región')}${fp('distrib', 'Distribuidora', 'ENEL, CGE…')}
     ${f('propietario', 'Propietario')}${f('rutProp', 'RUT propietario')}${f('latlon', 'Latitud y longitud', '-35.82 ; -71.57')}
     <div class="f"><span>Croquis de ubicación</span><div class="row wrap"><button class="btn sm" data-act="lam-croquis">${L.croquis ? 'Volver a generar' : 'Generar con las coordenadas'}</button><label class="btn sm">Subir imagen<input type="file" accept="image/*" data-lam-croquis hidden></label>${L.croquis ? '<button class="btn sm" data-act="lam-croquis-del">Quitar</button>' : ''}</div>
       ${L.croquis ? `<img src="${L.croquis}" alt="" style="width:110px;height:110px;object-fit:cover;border-radius:50%;margin-top:6px">` : ''}<p class="mut">Se genera con el mapa de OpenStreetMap (necesita internet; al servicio de mapas solo se le piden las calles de esa zona). Queda guardado en el proyecto.</p></div>
   </div></details>
-  <details class="pp"><summary>Cajetín y firmas</summary><div class="pp-b">
+  ${sec('cajetin', 'Cajetín y firmas', false)}
     ${f('jefe', 'Jefe de proyecto')}${f('ingeniero', 'Ingeniero en terreno')}${f('proyectista', 'Proyectista')}${f('instalador', 'Instalador')}${f('rutInst', 'RUT instalador')}
     ${f('escala', 'Escala de la lámina 01', '1:100')}${f('fechaLamina', 'Fecha', hoy())}
     <div class="sub">Revisiones</div>
     ${(L.revs || []).map((r, i) => `<div class="row rev"><input class="in" data-rev="${i}" data-k="v" value="${esc(r.v)}" style="width:44px"><input class="in" data-rev="${i}" data-k="fecha" value="${esc(r.fecha)}" style="width:96px"><input class="in" data-rev="${i}" data-k="desc" value="${esc(r.desc)}"><button class="btn sm del" data-act="lam-rev-del" data-i="${i}" title="Quitar">${ic('trash', 14)}</button></div>`).join('')}
     <button class="btn sm" data-act="lam-rev-add">${ic('plus', 14)} Nueva revisión</button>
   </div></details>
-  <details class="pp"><summary>Protecciones y tierra</summary><div class="pp-b">
+  ${sec('prot', 'Protecciones y tierra', false)}
     ${f('disyuntor', 'Disyuntor', disyDef(D))}${f('marcaDisy', 'Marca del disyuntor', 'Schneider')}${f('diferencial', 'Diferencial', difDef(D))}${f('marcaDif', 'Marca del diferencial', 'CHINT')}${f('tierraR', 'Resistencia de tierra (Ω)', '18,3')}
     ${D.ca.tramos.map(t => f('largo_' + t.id, `Largo ${t.nombre} (m)`, `${fmt(t.auto, 0)} según el dibujo`)).join('')}
   </div></details>
-  <details class="pp"><summary>Notas</summary><div class="pp-b">
+  ${sec('notas', 'Notas', false)}
     <textarea class="in" rows="9" data-lam="notas">${esc((L.notas || []).join('\n'))}</textarea>
     <p class="mut">Una nota por línea. Las de cantidad de módulos, strings y potencias se agregan solas.</p>
   </div></details>`;

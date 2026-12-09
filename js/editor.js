@@ -17,7 +17,7 @@ import { vistaLamina, panelLamina, accionLamina, faltantesUni } from './lamina.j
 import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
-import { vistaInforme, panelInforme, accionInforme, repintarInforme } from './informe/informe.js';
+import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
 
@@ -64,6 +64,7 @@ export function abrirEditor(p, volver) {
 }
 export function cerrarEditor() { window.removeEventListener('keydown', teclas); window.removeEventListener('resize', onResize); E = null; }
 const esPagina = () => E && (E.step === 'lamina' || E.step === 'ficha' || E.step === 'informe' || E.step === 'unilineal');   // pasos sin canvas
+const conTools = () => E && (!esPagina() || E.step === 'informe');   // la barra izquierda: los pasos con canvas y el informe (herramientas de inserción)
 const onResize = () => { if (E && !esPagina()) { dibujarTodo(); } };
 /* Ancho del panel derecho: se arrastra su borde izquierdo (queda guardado en este navegador; doble clic vuelve al normal) */
 const PW_MIN = 260, PW_MAX = 820;
@@ -138,8 +139,8 @@ function render() {
     <button class="tb-btn" data-act="exportar" title="Exportar proyecto (.json)">${ic('download')}</button>
   </header>
   <div class="ribbon-wrap">${riel()}${barraPaso()}</div>
-  <div class="ed-body ${esPagina() ? 'es-lamina' : ''}">
-    ${esPagina() ? '' : `<aside class="tools" id="tools" aria-label="Herramientas">${herramientas()}</aside>`}
+  <div class="ed-body ${conTools() ? '' : 'es-lamina'}">
+    ${conTools() ? `<aside class="tools" id="tools" aria-label="Herramientas">${herramientas()}</aside>` : ''}
     <main class="model" id="model">
       ${E.step === 'lamina' ? `<div id="laminaWrap" class="lamina-wrap"></div>` : E.step === 'ficha' ? `<div id="fichaWrap" class="ficha-wrap"></div>` : E.step === 'informe' ? `<div id="informeWrap" class="informe-wrap"></div>` : E.step === 'unilineal' ? `<div id="uniWrap" class="informe-wrap"></div>` : `<canvas id="cv" tabindex="0" aria-label="Espacio modelo"></canvas>
       <div class="ucs">${ic('move', 14)}<span>X</span></div>
@@ -204,6 +205,7 @@ const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-
 const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar' };
 function herrActiva() { return todosGrupos().flatMap(g => g.vs).find(esActiva) || { n: NOMBRE_HERR[E.tool] || E.tool, ico: ic('cursor', 20) }; }
 function barraPaso() {
+  if (E.step === 'informe') return barraInforme();
   if (esPagina()) return '<div id="subbar" hidden></div>';
   const x = herrActiva(), op = opcionesHerr(), ac = accionesPaso();
   return `<div class="opciones" id="subbar" role="toolbar" aria-label="Opciones de ${esc(x.n)}"><span class="op-herr">${x.ico}<b>${esc(x.n)}</b></span>${op ? `<span class="op-ctl">${op}</span><span class="op-sp"></span>` : `<span class="op-pista">${esc(textoPista())}</span>`}${ac ? `<span class="op-ctl">${ac}</span>` : ''}</div>`;
@@ -317,7 +319,7 @@ function gruposPaso() {
   }
   return [];
 }
-const todosGrupos = () => [...grNav(), ...gruposPaso(), ...grEdit()];
+const todosGrupos = () => E.step === 'informe' ? gruposInforme() : [...grNav(), ...gruposPaso(), ...grEdit()];
 const grupoPorId = id => todosGrupos().find(g => g.id === id);
 const esActiva = x => !x.act && E.tool === x.tool && Object.entries(x.set || {}).every(([k, v]) => E[k] === v);
 function ultimas() { if (!E.grupoUlt) { let u = {}; try { u = JSON.parse(localStorage.getItem('nk-grupo-ult') || '{}') || {}; } catch (e) { /* sin almacenamiento */ } E.grupoUlt = u; } return E.grupoUlt; }
@@ -325,10 +327,11 @@ function recordar(g, x) { ultimas()[g.id] = x.id; try { localStorage.setItem('nk
 const varianteDe = g => g.vs.find(esActiva) || g.vs.find(x => x.id === ultimas()[g.id]) || g.vs[0];
 const atajoDe = (g, x) => [x.cmd, g.tecla ? `Shift+${g.tecla}` : ''].filter(Boolean).join(' · ');
 function btnGrupo(g) {
-  const x = varianteDe(g), on = g.vs.some(esActiva), varias = g.vs.length > 1;
+  const x = varianteDe(g), on = g.on ?? g.vs.some(esActiva), varias = g.vs.length > 1;
   return `<div class="tool-w"><button class="tool${varias ? ' tool-g' : ''}" data-act="grp" data-k="${g.id}" aria-pressed="${on}" aria-label="${esc(x.n)}${varias ? ' · más opciones con clic sostenido o clic derecho' : ''}"${varias ? ' aria-haspopup="menu"' : ''} data-tip-n="${esc(x.n)}" data-tip-a="${esc(atajoDe(g, x))}" data-tip-h="${esc(x.ayuda || '')}">${x.ico}</button>${g.alerta ? `<button class="tool-al" data-act="ir-norma" data-k="${g.id}" aria-label="${g.alerta} elemento(s) no cumplen una norma: centrar la vista" data-tip-n="${g.alerta} no cumple${g.alerta > 1 ? 'n' : ''} una norma" data-tip-h="Clic: centra la vista en el siguiente"></button>` : ''}</div>`;
 }
 function herramientas() {
+  if (E.step === 'informe') return `${gruposInforme().map((g, i) => (i === 1 ? '<hr>' : '') + btnGrupo(g)).join('')}<hr>${botonLetras()}`;
   const z = gs => gs.map(btnGrupo).join(''), paso = gruposPaso();
   return `${z(grNav())}<hr>${paso.length ? `${z(paso)}<hr>` : ''}${z(grEdit())}
     <div class="tools-vista"><hr>
@@ -338,6 +341,7 @@ function herramientas() {
 function refrescarTools() { const t = $('#tools'); if (t) t.innerHTML = herramientas(); }
 /* Activa una variante: herramienta con sus ajustes, o la acción */
 function usarVariante(x) {
+  if (x.act && x.act.startsWith('in-')) { accionInforme(x.act, { dataset: { k: x.k } }); refrescarTools(); return; }   // paso Informe: insertar bloques
   if (x.act === 'zext') { ajustarVista(); dibujarTodo(); return; }
   if (x.act === 'borrar') { borrarSel(); return; }
   Object.assign(E, x.set || {}); E.tool = x.tool; E.temp = null; E.D = null;
@@ -1242,7 +1246,7 @@ function dialogoHoja(h) {
 function panel() {
   const el = $('#props'); if (!el || !E) return;
   if (E.step === 'ficha') { el.innerHTML = panelFicha(E.proyecto); return; }
-  if (E.step === 'informe') { el.innerHTML = panelInforme(E.proyecto); return; }
+  if (E.step === 'informe') { el.innerHTML = panelInforme(E.proyecto); refrescarBarra(); return; }
   if (E.step === 'unilineal') { el.innerHTML = panelUnilineal(E.proyecto); return; }
   if (E.step === 'lamina') { el.innerHTML = panelLamina(E.proyecto, E.R, E.SI, { cambio: cambioPagina, rerender: () => panel() }); return; }
   const p = E.p, R = E.R, s = escala(p);
