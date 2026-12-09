@@ -481,6 +481,9 @@ export function panelDibujo(g, pts, { plot, u = 1, sel } = {}) {
    W = ventana { x0, y0, bw } en px de la foto; wmm × hmm = tamaño en la hoja; PX = ancho en px.
    GROSOR: grosor de línea por mm de hoja (líneas finas, como un plot de AutoCAD). */
 export const GROSOR = .22;
+/* Vistas grandes (láminas A1): el trazo crece con el ancho de la vista desde 300 mm (×2,3 a 430 mm, tope ×2,5), para que el dibujo
+   se vea tan marcado como en una hoja A4; las vistas de las hojas A4 quedan igual */
+const grosorVista = wmm => GROSOR * Math.min(2.5, Math.max(1, 1 + (wmm - 300) / 100));
 /* Blanco y negro: todo lo dibujado pasa a negro (lo blanco queda blanco), sin tocar la transparencia */
 function monocromo(c) {
   const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
@@ -489,7 +492,7 @@ function monocromo(c) {
 }
 export function vistaNitida(p, W, wmm, hmm, PX, { R, SI, fotoAlpha = 1, borrador, bn, textoBlanco, letra } = {}) {
   const asp = wmm / hmm, k = PX / W.bw, V = { k, ox: W.x0 * k, oy: W.y0 * k }, H = Math.round(PX / asp);
-  const o = { plot: true, R, SI, u: PX / wmm * GROSOR, step: 'lamina', fotoAlpha, bn: !!bn, textoBlanco: !!textoBlanco && !bn && !!imgDe(p.img) && fotoAlpha >= .3, letra, mmPx: wmm / PX };
+  const o = { plot: true, R, SI, u: PX / wmm * grosorVista(wmm), step: 'lamina', fotoAlpha, bn: !!bn, textoBlanco: !!textoBlanco && !bn && !!imgDe(p.img) && fotoAlpha >= .3, letra, mmPx: wmm / PX };
   const c = document.createElement('canvas'); c.width = PX; c.height = H;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PX, H);
   if (borrador) { dibujar(g, p, V, o); return { foto: c.toDataURL('image/jpeg', .75), capa: null }; }
