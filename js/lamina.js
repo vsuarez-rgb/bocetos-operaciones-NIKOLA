@@ -287,20 +287,21 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const pGral = protFicha(D, 'PROT GRAL', polos) || disyDef(D), pFV = L.disyuntor || protFicha(D, 'PROT AUT FV', polos) || disyDef(D), dFV = L.diferencial || difFicha(D, 'PROT DIF FV', polos) || difDef(D);
   const pSave = U.extras.evProt || protFicha(D, 'PROT AUT SAVE', polos), dSave = U.extras.evDif || difFicha(D, 'PROT DIF SAVE', polos);
   const ln = (x1, y1, x2, y2, c = C.cond, o = {}) => Ln(x1, y1, x2, y2, { st: c, sw: c === C.cond ? LWC : LW, ...o });
-  const cx = x0 + w * .46;
+  const cx = x0 + w * .46, xg = !X.sg && !B.soloEV && !soloDC ? cx - 12 : cx;   // xg: eje de la acometida y del interruptor general
   let s = '', yMax = 0;   // yMax: lo más bajo dibujado fuera del eje (cargador del TEV)
   /* Si con todos los tramos el dibujo no cabe en el alto de la hoja, se achica entero (centrado arriba) y los límites del proyecto lo encierran */
   const fin = (t, yB) => { yB = Math.max(yB, yMax); const yl = Math.max(y0 + h - 1, yB + 1); t = t.replace('__YB__', yl); const k = Math.min(1, h / (yl + 1 - y0));
     return k < .999 ? `<g transform="translate(${((x0 + w / 2) * (1 - k)).toFixed(3)} ${(y0 * (1 - k)).toFixed(3)}) scale(${k.toFixed(4)})">${t}</g>` : t; };
 
   /* Barra de tierra de protección (azul, dos puntos) y lazo de tierra/neutro punteado por arriba y por abajo del tablero */
-  const barraT = (x, y, tw, th, k) => { const bx = x + 4, by = y + th * .32, d = `fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="2.4 1.2"`;
-    return TU(k + '.bt1', bx - 1, by - 2.4, 'Barra tierra de', .95) + TU(k + '.bt2', bx - 1, by - 1.2, 'protección', .95) + Ln(bx - 1, by, bx + 7, by, { st: C.barra, sw: LW }) +
-      `<circle cx="${bx + 1}" cy="${by}" r=".35" fill="${C.barra}"/><circle cx="${bx + 5}" cy="${by}" r=".35" fill="${C.barra}"/>` +
-      `<path d="M${bx + 5} ${by}V${y + 3.5}Q${bx + 5} ${y + 2} ${bx + 6.5} ${y + 2}H${x + tw - 3}" ${d}/><path d="M${bx + 1} ${by}V${y + th - 3.5}Q${bx + 1} ${y + th - 2} ${bx + 2.5} ${y + th - 2}H${x + tw - 3}" ${d}/>`; };
+  const barraT = (x, y, tw, th, k) => { const bx = x + 4, by = y + Math.min(th * .32, 9), d = `fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="2.4 1.2"`;
+    const rx = x + tw - 4, pt = (cx2) => `<circle cx="${cx2}" cy="${by}" r=".35" fill="${C.barra}"/>`;
+    return TU(k + '.bt1', bx - 1, by - 2.4, 'Barra tierra de', .95) + TU(k + '.bt2', bx - 1, by - 1.2, 'protección', .95) + Ln(bx - 1, by, bx + 7, by, { st: C.barra, sw: LW }) + pt(bx + 1) + pt(bx + 5) +
+      TU(k + '.bs1', rx + 1, by - 2.4, 'Barra tierra de', .95, { a: 'end' }) + TU(k + '.bs2', rx + 1, by - 1.2, 'servicio', .95, { a: 'end' }) + Ln(rx - 7, by, rx + 1, by, { st: C.barra, sw: LW }) + pt(rx - 5) + pt(rx - 1) +
+      `<path d="M${bx + 5} ${by}V${y + 3.5}Q${bx + 5} ${y + 2} ${bx + 6.5} ${y + 2}H${rx - 6.5}Q${rx - 5} ${y + 2} ${rx - 5} ${y + 3.5}V${by}" ${d}/><path d="M${bx + 1} ${by}V${y + th - 3.5}Q${bx + 1} ${y + th - 2} ${bx + 2.5} ${y + th - 2}H${rx - 2.5}Q${rx - 1} ${y + th - 2} ${rx - 1} ${y + th - 3.5}V${by}" ${d}/>`; };
   /* Tablero: contorno amarillo trazo-punto, título serif negrita cursiva, barra de tierra y nota de 3 líneas con guía */
   const tablero = (x, y, tw, th, k, titulo, nota = true) => {
-    let t = Rc(x, y, tw, th, { st: C.tab, sw: LW, dash: '3 .8 .4 .8' }) + TU(k + '.titulo', x + tw / 2, y - 2, titulo, FT, { a: 'middle', b: true, ff: FSERIF }) + barraT(x, y, tw, th, k);
+    let t = Rc(x, y, tw, th, { st: C.tab, sw: LW }) + TU(k + '.titulo', x + tw / 2, y - 2, titulo, FT, { a: 'middle', b: true, ff: FSERIF }) + barraT(x, y, tw, th, k);
     if (nota) { const sg = nota === 'izq' ? -1 : 1, nx = sg < 0 ? x : x + tw, ny = y + th * .4, o = sg < 0 ? { it: false, a: 'end' } : { it: false };   // la del tablero general va a la izquierda, como en los planos
       // material, grado IP y medidas del tablero, de la ficha (TG … / TFV …): «Tablero metálico / Grado protección IP65 / 500mm x 400mm x 200mm»
       const sf = k === 'tg' ? 'TG' : 'TFV', mat = dt('mat' + sf), ip = dt('ip' + sf);
@@ -322,8 +323,8 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     return { v: `Barra repartidora de cobre ${t.v === RAYA ? RAYA : t.v.toLowerCase()} ${n.v} puntos ${c.v}A (${/tetra|tri/i.test(t.v) || polos === '4' ? '3F+N' : 'F+N'})`, falta: t.falta || n.falta || c.falta }; };
   // en dos renglones sobre la barra, a la derecha (así no se cruza con el rótulo del interruptor general)
   const barra = (y, yt) => { const b = barraTxt(), m = /^(.*?\bde cobre(?: \S+)?) (.+)$/.exec(b.v), l1 = m ? m[1] : b.v, l2 = m ? m[2] : '';
-    return ln(tx + 8, y, tx + tw - 8, y, C.barra) + TU('tg.barra', tx + tw - 9, yt - (l2 ? 1.45 * KT * 1.15 : 0), l1, 1.3, { a: 'end', falta: b.falta }) + (l2 ? TU('tg.barra2', tx + tw - 9, yt, l2, 1.3, { a: 'end', falta: b.falta }) : ''); };
-  const circuito = (Xc, yb, yfin, k, def, izq, num) => ln(Xc, yb, Xc, yb + 2) + breaker(Xc, yb + 6) + ln(Xc, yb + 10, Xc, yfin) +
+    return ln(tx + 8, y, tx + tw - 8, y, C.barra) + TU('tg.barra', tx + tw - 16, yt - (l2 ? 1.45 * KT * 1.15 : 0), l1, 1.3, { a: 'end', falta: b.falta }) + (l2 ? TU('tg.barra2', tx + tw - 16, yt, l2, 1.3, { a: 'end', falta: b.falta }) : ''); };
+  const circuito = (Xc, yb, yfin, k, def, izq, num, pDef) => ln(Xc, yb, Xc, yb + 2) + (pDef ? prot(Xc, yb + 6, k + '.p', pDef, 'gral') : breaker(Xc, yb + 6)) + ln(Xc, yb + 10, Xc, yfin) +
     `<circle cx="${Xc}" cy="${yfin + 1.6}" r="1.6" fill="none" stroke="#111" stroke-width="${LW}"/>` + (num ? T(Xc, yfin + 2.25, num, 1.95, { a: 'middle', it: false, ff: FSERIF }) : TU(k, Xc + (izq ? -2.6 : 2.6), yfin + 2.2, def, FU, izq ? { a: 'end' } : {}));
   /* Circuito del cargador EV dentro del tablero general: interruptor + diferencial 30 mA Tipo A-SI y el cargador bajo el tablero */
   // solo con la casilla «Circuito del cargador EV» (no se dibuja por traer la ficha marca/modelo por defecto); protecciones de PROT AUT / DIF SAVE
@@ -344,13 +345,15 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     const efa = dt('empFase'), eFase = efa.falta ? fase : efa.v;   // la fase del empalme sale de la ficha (EMPALME Tipo)
     s += TU('emp.titulo', ex + ew / 2, ey + 3.4, `EMPALME ${eFase.toUpperCase()}`, 1.5, { a: 'middle', b: true, it: false, ff: FSERIF }) + TU('emp.tipo', ex + ew / 2, ey + 6.4, dt('empTipo').v, 1.4, { a: 'middle', b: true, it: false, ff: FSERIF, falta: dt('empTipo').falta });
     s += Rc(ex + 4, yE - 4, 7, 8, { st: C.med, sw: LW }) + T(ex + 7.5, yE + 1.5, 'M', 4.2, { a: 'middle', it: false, b: true, fill: C.med, ff: FSERIF });
-    s += TU('emp.med1', ex + 7.5, yE + 7, 'MEDIDOR', 1.15, { a: 'middle', it: false }) + TU('emp.med2', ex + 7.5, yE + 9.2, B.soloEV ? '' : 'BIDIRECCIONAL', 1.15, { a: 'middle', it: false }) + TU('emp.dist', ex + ew / 2, yE + 15, dt('distrib').v.toUpperCase(), 1.15, { a: 'middle', it: false, falta: dt('distrib').falta });
+    s += TU('emp.med1', ex + 7.5, yE + 7, 'MEDIDOR', 1.15, { a: 'middle', it: false }) + TU('emp.med2', ex + 7.5, yE + 9.2, B.soloEV ? '' : 'BIDIRECCIONAL', 1.15, { a: 'middle', it: false }) + (() => { const di = dt('distrib'), v = di.v.toUpperCase(); if (U.textos['emp.dist'] != null || di.falta) return TU('emp.dist', ex + 7.5, yE + 11.4, v, 1.15, { a: 'middle', it: false, falta: di.falta });
+      const ls = []; v.split(/\s+/).forEach(p => { if (ls.length && (ls[ls.length - 1] + ' ' + p).length <= 13) ls[ls.length - 1] += ' ' + p; else ls.push(p); });
+      return ls.slice(0, 3).map((l, i) => T(ex + 7.5, yE + 11.4 + i * 1.6 * KT, l, 1.15 * KT, { a: 'middle', it: false })).join(''); })();
     s += ln(ex - 10, yE, ex + 4, yE) + ln(ex + 11, yE, ex + 17, yE) + `<g transform="rotate(-90 ${ex + 21} ${yE})">${breaker(ex + 21, yE)}</g>` + ln(ex + 25, yE, ex + ew, yE);
     const kE = dt('kAEmp');
     const eP = dt('empProt'), eC = dt('empCurva'), eTri = /tri/i.test(eFase);
     s += [['emp.int1', dt('marcaEmp')], ['emp.int2', (() => { // si la ficha trae los polos («2x40») se respetan; monofásico con 2 polos queda con aviso para verificar
       const m = !eP.falta && /^s*(d)s*[xX×]s*(d+(?:[.,]d+)?)/.exec(eP.v); if (m && !eTri && m[1] === '2' && !D.avisos.includes(AV_EMP2)) D.avisos.push(AV_EMP2);
-      return m ? `${m[1]}x${m[2]}A` : `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : String(eP.v).replace(/s*A$/i, '')}A`; })()], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'C' : eC.v}`]]
+      return m ? `${m[1]}x${m[2]}A` : `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : String(eP.v).replace(/s*A$/i, '')}A`; })()], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'B' : eC.v}`]]
       .map(([k, d], i) => TU(k, ex + 21, yE + 4.6 + i * 1.75 * KT, d.v ?? d, 1.3, { a: 'middle', falta: d.falta })).join('');
     // tarifa y N° de cliente, a la izquierda de la acometida (como en los planos)
     const tar = dt('tarifa');
@@ -360,14 +363,8 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     if (!B.soloEV) { const eK = dt('empPot'), eV = dt('empV'); s += TU('emp.pot', ex + ew + 3, yE - 1.2, `${eK.v} kW / ${eV.v} V`, FU, { falta: eK.falta || eV.falta }); }
     // límites: todo menos el empalme (con un escalón), rótulo arriba a la derecha
     const xa = ex + ew + 6, xb = x0 + w - 2, ya = y0 + 1, yb = y0 + h - 1, yc = ey + eh + 4, xl = x0 + 2;
-    s += `<path d="M${xa} ${ya}H${xb}V__YB__H${xl}V${yc}H${xa}Z" fill="none" stroke="${C.guia}" stroke-width="${LW}"/>` + TU('limites', xb - 3, ya + 5, 'LÍMITES DEL PROYECTO', 2.4, { a: 'end' });
+    s += `<path d="M${xa} ${ya}H${xb}V__YB__H${xl}V${yc}H${xa}Z" fill="none" stroke="${C.guia}" stroke-width="${LW}"/>` + TU('limites', xa + 3, ya + 5, 'LÍMITES DEL PROYECTO', 2.4);
   } else if (!soloDC) s += TU('og.titulo', cx, ey + 4, 'SISTEMA AISLADO (OFF GRID) · SIN CONEXIÓN A LA RED', 2.4, { a: 'middle', b: true, ff: FSERIF });
-  // tierra de servicio y protección: punto en el conductor, guía segmentada hasta los símbolos
-  if (U.tierra !== false && !B.offgrid && !soloDC) { const tx0 = cx, ty0 = yE + 7, gx = cx + 28;
-    s += `<circle cx="${tx0}" cy="${ty0}" r=".55" fill="#111"/>` + Ln(tx0, ty0, gx + 7, ty0, { st: '#111', sw: LW, dash: '3 1.2' }) + tierraP(gx, ty0) + tierra(gx + 7, ty0);
-    // tipo (Barra Cooper), conductor, largo, resistencia y método, de la ficha (Puesta a tierra …)
-    const lt = [['tierra.1', 'Tierra de servicio y protección'], ['tierra.2', 'existente'], ['tierra.2b', dt('tierraTipo')], ['tierra.3', dt('tierraCond')], ['tierra.4', { v: `L = ${dt('tierraL').v} m`, falta: dt('tierraL').falta }], ['tierra.5', { v: `R = ${dt('tierraR').v} Ω`, falta: dt('tierraR').falta }], ['tierra.6', L.tierraMet || 'Método de pinza ETCR 2000A+']];
-    s += lt.map(([k, d], i) => TU(k, gx + 9, ty0 + 9 + i * 2.1 * KT, d.v ?? d, FU, { a: 'end', falta: d.falta })).join(''); }
 
   /* ---- Alturas: bloques fijos y huecos repartidos (el dibujo llena la hoja) ---- */
   const conTFV = !!TP.tfv;
@@ -376,7 +373,18 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const gap = Math.max(22, Math.min(40, (h - hArr - hTG - (conTFV ? hTFV : 0) - (B.soloEV ? 30 : hInv + hStr)) / nGap));
   const tw = Math.min(w * .42, 120), tx = cx - tw / 2;
   const ty = y0 + hArr + gap;
-  if (!B.offgrid && !soloDC && !X.sg) s += codo(ex + ew, yE, cx, ty) + cond(cx, ty - Math.max(24, gap * .72), D.tramo(ca.de('emp')), I, 'c2', TU, -1);
+  /* Tierra de servicio y protección (estándar común): sale a la IZQUIERDA, justo sobre el tablero; punto en la acometida,
+     guía segmentada hasta los símbolos y texto a su izquierda. «existente» solo con Smart Guard (allí suele serlo). */
+  if (U.tierra !== false && !B.offgrid && !soloDC && X.sg) { const tx0 = cx, ty0 = yE + 7, gx = cx + 28;   // con Smart Guard (como el ON 909): a la derecha, junto a la acometida
+    s += `<circle cx="${tx0}" cy="${ty0}" r=".55" fill="#111"/>` + Ln(tx0, ty0, gx + 7, ty0, { st: '#111', sw: LW, dash: '3 1.2' }) + tierraP(gx, ty0) + tierra(gx + 7, ty0);
+    const lt = [['tierra.1', 'Tierra de servicio y protección'], ['tierra.2', 'existente'], ['tierra.2b', dt('tierraTipo')], ['tierra.3', dt('tierraCond')], ['tierra.4', { v: `L = ${dt('tierraL').v} m`, falta: dt('tierraL').falta }], ['tierra.5', { v: `R = ${dt('tierraR').v} Ω`, falta: dt('tierraR').falta }], ['tierra.6', L.tierraMet || 'Método de pinza ETCR 2000A+']];
+    s += lt.map(([k, d], i) => TU(k, gx + 9, ty0 + 9 + i * 2.1 * KT, d.v ?? d, FU, { a: 'end', falta: d.falta })).join(''); }
+  else if (U.tierra !== false && !B.offgrid && !soloDC) { const xT = xg, yT = ty - 10, yL = ty - 14, gx = Math.min(tx - 10, xT - 30);
+    s += `<circle cx="${xT}" cy="${yT}" r=".55" fill="#111"/>` + `<path d="M${xT} ${yT}L${xT - 4} ${yL}H${gx - 7}" fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="3 1.2"/>` + tierraP(gx - 7, yL) + tierra(gx, yL);
+    const lt = [['tierra.1', 'Tierra de servicio y protección'], ...(X.bat ? [['tierra.2', 'existente']] : []), ['tierra.2b', dt('tierraTipo')], ['tierra.3', dt('tierraCond')], ['tierra.4', { v: `L = ${dt('tierraL').v} m`, falta: dt('tierraL').falta }], ['tierra.5', { v: `R = ${dt('tierraR').v} Ω`, falta: dt('tierraR').falta }], ['tierra.6', L.tierraMet || 'Método de pinza ETCR 2000A+']];
+    s += lt.map(([k, d], i) => TU(k, gx - 11, yL - 1 + i * 2.1 * KT, d.v ?? d, FU, { a: 'end', falta: d.falta })).join(''); }
+  if (!B.offgrid && !soloDC && !X.sg) { const xr = Math.min(xg - 8, Math.max(xg - 26, ex + ew + 50)), arriba = xr - 2.6 - 46 > ex + ew + 2;
+    s += codo(ex + ew, yE, xg, ty) + cond(xr, arriba ? yE + 9 : ey + eh + 4, D.tramo(ca.de('emp')), I, 'c2', TU, -1, [Math.min(xg - 4, xr + 6), yE]); }
   if (!B.offgrid && !soloDC && X.sg) { const tSE = trm('sg-emp'), tTS = trm('tg-sg');
     if (tSE) s += cond(ex + ew + 4, ey + eh + 8, tSE, I, 'c2', TU, -1, [ex + ew + 6, yE]);
     if (tTS) s += cond(cx, ty - Math.max(24, gap * .72), tTS, I, 'csg', TU, -1); }
@@ -384,11 +392,11 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   /* ---- Solo cargador (electromovilidad, sin fotovoltaico) ---- */
   if (B.soloEV) {
     const E = B.soloEV;
-    s += tablero(tx, ty, tw, hTG, 'tg', B.enFV ? 'TABLERO GENERAL y FOTOVOLTAICO (TGyFV)' : 'TABLERO GENERAL (TG)', 'izq');
+    s += tablero(tx, ty, tw, hTG, 'tg', B.enFV ? 'TABLERO GENERAL y FOTOVOLTAICO (TGyFV)' : 'TABLERO GENERAL (TG)');
     s += ln(cx, ty, cx, ty + 4) + prot(cx, ty + 8, 'tg.disy', `${L.disyuntor || pGral}`, 'gral') + ln(cx, ty + 12, cx, ty + 16);
     s += barra(ty + 16, ty + 15.2);
     s += ln(cx, ty + 16, cx, ty + 18) + prot(cx, ty + 22, 'ev.prot', `${pSave || E.prot}`, 'save') + ln(cx, ty + 26, cx, ty + 31) + difer(cx, ty + 31, 'tg.dif', `${L.diferencial || dSave || '2x40 A 30 mA Tipo A'}`, 'save');
-    if (U.consumo !== false) s += circuito(cx + tw * .3, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx - 36, ty + hTG - 10, 'tg.consumo', '1', 'Consumo');
+    if (U.consumo !== false) s += circuito(cx + tw * .3, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (B.enFV) s += circuito(cx - tw * .3, ty + 16, ty + hTG + 6, 'tg.fv', 'Circuito FV existente', true);
     const cy = ty + hTG + gap; s += ln(cx, ty + 34, cx, cy) + TU('evc.0', cx - 2.6, ty + hTG + 8, `Conductor ${polos}x6 mm² + T`, FU, { a: 'end' }) + TU('evc.1', cx - 2.6, ty + hTG + 11, 'Tub. EMT Ø25mm', FU, { a: 'end' });
     return s + cargador(cx, cy, 'ev.cg', E.marca, E.kw, false);
@@ -400,20 +408,20 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     yFin = y0 + 13;
     s += Rc(cx - 24, y0 + 3, 48, 10, { st: C.cond, sw: LW }) + TU('dc.hacia1', cx, y0 + 7.2, conTFV ? 'HACIA TABLERO FOTOVOLTAICO' : 'HACIA TABLERO GENERAL Y FV', FU, { a: 'middle', it: false }) + TU('dc.hacia2', cx, y0 + 10.4, '(ver unilineal AC)', 1.4, { a: 'middle' });
   } else if (!conTFV) {
-    s += tablero(tx, ty, tw, hTG, 'tg', B.offgrid ? 'TABLERO GENERAL (TG)' : 'TABLERO GENERAL y FOTOVOLTAICO (TGyFV)', 'izq');
-    s += ln(cx, ty, cx, ty + 4) + prot(cx, ty + 8, 'tg.disy', pGral, 'gral') + ln(cx, ty + 12, cx, ty + 16);
+    s += tablero(tx, ty, tw, hTG, 'tg', B.offgrid ? 'TABLERO GENERAL (TG)' : 'TABLERO GENERAL y FOTOVOLTAICO (TGyFV)');
+    s += ln(xg, ty, xg, ty + 4) + prot(xg, ty + 8, 'tg.disy', pGral, 'gral') + ln(xg, ty + 12, xg, ty + 16);
     s += barra(ty + 16, ty + 15.2);
     s += ln(cx, ty + 16, cx, ty + 18) + prot(cx, ty + 22, 'tg.fvp', pFV) + ln(cx, ty + 26, cx, ty + 31) + difer(cx, ty + 31, 'tg.dif', dFV);
-    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx - 36, ty + hTG - 10, 'tg.consumo', '1', 'Consumo');
+    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 16, ty + hTG);
     if (X.tev) s += tableroEV(ty + 16, ty);
     yFin = ty + 34; yTab = ty + hTG;
   } else {
-    s += tablero(tx, ty, tw, hTG, 'tg', 'TABLERO GENERAL (TG)', 'izq');
-    s += ln(cx, ty, cx, ty + 3) + prot(cx, ty + 7, 'tg.gral', pGral, 'gral') + ln(cx, ty + 11, cx, ty + 14);
+    s += tablero(tx, ty, tw, hTG, 'tg', 'TABLERO GENERAL (TG)');
+    s += ln(xg, ty, xg, ty + 3) + prot(xg, ty + 7, 'tg.gral', pGral, 'gral') + ln(xg, ty + 11, xg, ty + 14);
     s += barra(ty + 14, ty + 13.2);
     s += ln(cx, ty + 14, cx, ty + 16) + prot(cx, ty + 20, 'tg.alim', pFV);
-    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx - 36, ty + hTG - 10, 'tg.consumo', '1', 'Consumo');
+    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 14, ty + hTG);
     if (X.tev) s += tableroEV(ty + 14, ty);
     const t2 = ty + hTG + Math.max(gap, 28), tw2 = Math.min(tw * .6, 70), tTG = trm('tfv-tg');
