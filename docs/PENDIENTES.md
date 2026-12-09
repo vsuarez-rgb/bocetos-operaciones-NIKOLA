@@ -9,6 +9,12 @@ Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: 
 3. **Equipo «Reserva futura».** Rectángulo segmentado con texto (por ejemplo, «espacio para otra batería») y vista de frente de los equipos sobre rieles RUC (revisar `conjuntos.js`). La nota de obra «Considerar espacio para otra batería» ya existe, pero sin marcar.
 4. **Leyenda de colores en la planta impresa.** Armada solo con lo que se usa en la hoja: CA artefactos, CA canalización, CA subterránea, CA medidor, CA tablero, CC artefactos, CC canalización, CC subterránea (segmentada) y CC panel fotovoltaico. Hoy la leyenda «Colores» está solo en la barra del editor.
 5. **Letras de las páginas nuevas.** Que tomen lo último elegido en el menú «Aa Letras». Hoy parten blancas y con la letra AutoCAD.
+6. **Barra estilo Photoshop, fase 2** (la fase 1 está en la rama `ui/barra-photoshop`):
+   - Grupo **Modificar** con las variantes Mover, Copiar, Girar, Desfase, Simetría y Matriz.
+   - **Auto-ruta string → inversor** como variante de Ruta.
+   - **Área** y **Ángulo** como variantes de Medir.
+   - **Bloquear capas** desde la lista de Capas (`E.bloqueadas` ya existe en el estado del editor y no se usa).
+   - TODO de `estadoPaso()`: definir cuándo van en ámbar Ficha, Elementos, Paneles, Etiquetas e Informe (hoy solo verde o gris).
 
 ## Esperan una decisión
 
