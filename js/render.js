@@ -53,7 +53,8 @@ let NEGRO = false, PLOT = false;
 /* Trazo de los planos: las líneas salen más gruesas al imprimir (como los planos de AutoCAD); en el editor, 1 */
 let TRAZO = 1;
 const TRAZO_PLOT = 1.6;
-const VERDE_PLOT = '#0B4421', SERIF = "'Times New Roman',Times,serif";
+const VERDE_PLOT = '#1F7A34',   // verde de los módulos en los planos de AutoCAD (ni fosforescente ni casi negro)
+  RELLENO_PANEL_PLOT = 'rgba(31,122,52,.20)', SERIF = "'Times New Roman',Times,serif";
 const tc = (n = '#111') => NEGRO ? n : '#fff';
 /* Borde de los textos: en los planos, fino y marcado como en AutoCAD (negro bajo el texto blanco, blanco bajo el negro) */
 const hl = a => NEGRO ? 'rgba(255,255,255,.9)' : PLOT ? 'rgba(0,0,0,.9)' : a;
@@ -172,10 +173,10 @@ export function dibujar(g, p, V, o) {
     R.panels.forEach(pn => {
       const pts = pn.q.map(T), sel = o.selPanels && o.selPanels.has(pn.key);
       if (pn.off) { if (plot) return; path(g, pts, true); g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke(); g.setLineDash([]); return; }
-      /* Módulo como en los planos de AutoCAD: borde verde oscuro grueso, achurado diagonal, círculo blanco con el número
-         del string en serif y una V que marca la pendiente (de las esquinas del lado alto al centro: apunta hacia donde baja) */
+      /* Módulo como en los planos de AutoCAD: borde verde fino, achurado diagonal fino del mismo verde, relleno verde suave,
+         círculo con el número del string en serif y, solo en estructura, una V que marca la pendiente (apunta hacia donde baja) */
       const bad = pn.bad, verde = plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
-      path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? 'rgba(25,105,60,.42)' : 'rgba(47,208,107,.16)'; g.fill();
+      path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill();
       // achurado (sin achurar dentro del triángulo de la pendiente ni dentro del círculo del número del string)
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])), conNum = !!(si && vis('strings') && lado > 14 * UD);
@@ -183,16 +184,17 @@ export function dibujar(g, p, V, o) {
       const fueraNum = () => { if (!conNum) return; g.beginPath(); g.rect(-1e6, -1e6, 2e6, 2e6); g.moveTo(c[0] + rNum, c[1]); g.arc(c[0], c[1], rNum, 0, Math.PI * 2); g.clip('evenodd'); };
       const rrP = p.roofs[pn.ri], bajaP = pn.baja || (rrP ? bajaDe(rrP) : 'abajo');
       const [i1, i2] = { abajo: [0, 1], arriba: [3, 2], izq: [1, 2], der: [0, 3] }[bajaP] || [0, 1];   // patas en el lado alto: la punta apunta hacia donde baja
-      // sin inclinación (ni del panel ni del techo) no hay pendiente que marcar: sin la V
-      const blP = rrP && pn.bi != null ? (rrP.bloques || [])[pn.bi] : null, conV = ((blP && blP.incl != null ? blP.incl : rrP ? inclPanelesDe(rrP) : 0) || 0) > 0 || ((rrP && rrP.incl) || 0) > 0;
-      g.save(); fueraNum(); path(g, pts, true); if (conV) { g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.closePath(); } g.clip('evenodd'); g.strokeStyle = tinta; g.lineWidth = (plot ? .8 : .7) * TRAZO * u;
+      /* la V marca la pendiente de la estructura: solo en paneles con inclinación propia (bloque o techo en estructura).
+         Los sobrepuestos al techo van sin V, como en los planos de AutoCAD */
+      const blP = rrP && pn.bi != null ? (rrP.bloques || [])[pn.bi] : null, conV = ((blP && blP.incl != null ? blP.incl : rrP && rrP.inclPan != null ? rrP.inclPan : 0) || 0) > 0;
+      g.save(); fueraNum(); path(g, pts, true); if (conV) { g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.closePath(); } g.clip('evenodd'); g.strokeStyle = tinta; g.lineWidth = (plot ? .4 : .7) * TRAZO * u;
       const ax = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]), ay = norm([pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]]), dd = norm([ax[0] + ay[0], ax[1] + ay[1]]), pp = [-dd[1], dd[0]];
       const paso = Math.max((plot ? 2.5 : 4) * UD, L / 8);
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore();
       // flecha de la pendiente (V): de las esquinas del lado alto al centro, apuntando hacia donde baja el panel
-      if (conV) { g.save(); fueraNum(); g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .8 : .8) * TRAZO * u; g.stroke(); g.restore(); }
-      path(g, pts, true); g.lineWidth = (sel ? 2.4 : 1.6 * TRAZO) * u; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
+      if (conV) { g.save(); fueraNum(); g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .45 : .8) * TRAZO * u; g.stroke(); g.restore(); }
+      path(g, pts, true); g.lineWidth = (sel ? 2.4 : (plot ? .95 : 1.6) * TRAZO) * u; g.lineJoin = 'miter'; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
       // etiqueta del string dentro del panel ("1.1")
       if (conNum) {
         /* Círculo sin relleno propio: detrás del número se ve solo el verde transparente del panel (el achurado y la V no
@@ -200,11 +202,11 @@ export function dibujar(g, p, V, o) {
            hacia arriba o de izquierda a derecha */
         const r = rNum, tn = si.st.numTxt || si.etq;
         g.beginPath(); g.arc(c[0], c[1], r, 0, 7);
-        g.lineWidth = (plot ? .9 : 1.1) * TRAZO * u; g.strokeStyle = bad ? '#FF5A5A' : verde; g.stroke();
+        g.lineWidth = (plot ? .45 : 1.1) * TRAZO * u; g.strokeStyle = bad ? '#FF5A5A' : verde; g.stroke();
         const corto = dist(pts[0], pts[1]) <= dist(pts[0], pts[3]) ? [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]] : [pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]];
         let aT = Math.atan2(corto[1], corto[0]); if (aT >= Math.PI / 2 - 1e-6) aT -= Math.PI; else if (aT < -Math.PI / 2 - 1e-6) aT += Math.PI;
         g.save(); g.translate(c[0], c[1]); g.rotate(aT);
-        texto(g, tn, 0, .5, { size: r * 1.05, color: '#111', halo: null, align: 'center', base: 'middle', font: SERIF, peso: plot ? 700 : 500 }); g.restore();
+        texto(g, tn, 0, .5, { size: r * 1.05, color: '#111', halo: null, align: 'center', base: 'middle', font: SERIF, peso: 400 }); g.restore();
         hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
       }
     });
@@ -254,7 +256,7 @@ export function dibujar(g, p, V, o) {
     if (sel) { path(g, pts); g.lineWidth = 6; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
     const colR = C.libre ? (rt.color || C.c) : C.c, dashR = C.libre ? (rt.dash ? [10, 6] : []) : C.dash;
     if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
-    path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = 1.1 * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
+    path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = (plot ? .6 : 1.1) * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
     if (sel) grips(g, pts);
     // etiqueta propia (se mueve, cambia de tamaño, se fija o se quita)
     if (o.rotulos !== false) { const m = Math.floor((rt.pts.length - 1) / 2), mid = lerp(rt.pts[m], rt.pts[m + 1], .5), a = T(mid);
@@ -472,13 +474,13 @@ const oscurecer = c => { const n = parseInt(c.slice(1, 7), 16), f = v => Math.ro
 /* Un panel (o una figura) con el relleno y achurado verde de los paneles */
 export function panelDibujo(g, pts, { plot, u = 1, sel } = {}) {
   if (pts.length < 3) return;
-  path(g, pts, true); g.fillStyle = plot ? 'rgba(25,105,60,.42)' : 'rgba(47,208,107,.16)'; g.fill();
-  g.save(); path(g, pts, true); g.clip(); g.strokeStyle = plot ? '#0B4421' : 'rgba(47,208,107,.55)'; g.lineWidth = (plot ? .55 : .7) * TRAZO * u;
+  path(g, pts, true); g.fillStyle = plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill();
+  g.save(); path(g, pts, true); g.clip(); g.strokeStyle = plot ? VERDE_PLOT : 'rgba(47,208,107,.55)'; g.lineWidth = (plot ? .4 : .7) * TRAZO * u;
   const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const L = Math.max(x1 - x0, y1 - y0), paso = plot ? Math.max(2.5 * UD, Math.min(L / 14, 9 * UD)) : Math.max(4 * UD, Math.min(L / 9, 14 * UD));
   for (let t = -L; t <= L * 2; t += paso) { g.beginPath(); g.moveTo(x0 + t, y1); g.lineTo(x0 + t + (y1 - y0), y0); g.stroke(); }
   g.restore();
-  path(g, pts, true); g.lineWidth = (plot ? 1 : 1.3) * TRAZO * u; g.strokeStyle = sel ? '#FAB704' : plot ? '#111' : '#2FD06B'; g.stroke();
+  path(g, pts, true); g.lineWidth = (plot ? .95 : 1.3) * TRAZO * u; g.strokeStyle = sel ? '#FAB704' : plot ? VERDE_PLOT : '#2FD06B'; g.stroke();
 }
 
 /* Vista para informes y planos, nítida: la foto va en JPEG (liviana) y el dibujo en una capa PNG
