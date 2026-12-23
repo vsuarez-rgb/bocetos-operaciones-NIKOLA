@@ -575,7 +575,8 @@ function simbologia(x, y, w, h) {
     [`<path d="M-4 0h8" stroke="#E02020" stroke-width=".5"/>`, 'SUBTERRÁNEA EN CA'],
     [`<path d="M-4 0h8" stroke="#E07B00" stroke-width=".5"/>`, 'RIEL DE MONTAJE'],
     [`<path d="M-4 -.6h8M-4 .6h8" stroke="#DD1111" stroke-width=".3"/>`, 'PERFIL DE ESTRUCTURA'],
-    [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#009CA8" stroke-width=".3"/>`, 'MEDIDOR'],
+    [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#009CA8" stroke-width=".3"/><text x="0" y="1.6" text-anchor="middle" font-family="'Times New Roman',Times,serif" font-size="4.4" fill="#111">M</text>`, 'MEDIDOR'],
+    [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#C9A800" stroke-width=".3"/><rect x="1.2" y="-.7" width=".6" height="1.4" fill="#C9A800"/>`, 'TABLERO'],
     [breaker(0, 0), 'INTERRUPTOR AUTOMÁTICO'], [dif(0, -1.5), 'DIFERENCIAL']
   ];
   it.forEach(([g, n], i) => { const col = i % 2, fila = Math.floor(i / 2), X = x + 8 + col * w / 2, Y = y + 12 + fila * ((h - 14) / Math.ceil(it.length / 2)); s += `<g transform="translate(${X} ${Y})">${g}</g>` + T(X + 7, Y + .8, n, 1.7); });
