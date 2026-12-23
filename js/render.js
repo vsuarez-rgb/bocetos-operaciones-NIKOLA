@@ -583,7 +583,12 @@ function equipoLibre(g, e, w, h, plot, u, relleno) {
   if (e.txt) textoMultilinea(g, e.txt, w * .9, h * .9, col, u);
 }
 function textoMultilinea(g, txt, w, h, col, u) {
-  const lineas = String(txt).split(/\||\n/), size = Math.max(2, Math.min(h / (lineas.length + 1.5), w / (Math.max(...lineas.map(l => l.length)) * .55), 13 * UD));
+  const lineas = String(txt).split(/\||\n/);
+  let size = Math.min(h / (lineas.length + 1.5), 13 * UD);
+  /* medido de verdad: la línea más larga («FOTOVOLTAICO») cabe en el ancho de la caja */
+  g.font = `italic ${pesoLetra()} ${size}px ${famLetra(false)}`;
+  const ancho = Math.max(...lineas.map(l => g.measureText(l).width)); if (ancho > w) size *= w / ancho;
+  if (size < .8) return;
   lineas.forEach((l, i) => texto(g, l, 0, (i - (lineas.length - 1) / 2) * size * 1.2, { size, color: col, align: 'center', base: 'middle', italic: true }));
 }
 export function equipoFrente(g, e, E, md, w, h, plot, u) {

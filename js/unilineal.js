@@ -335,7 +335,7 @@ export function panelUnilineal(p) {
   if (p.uni?.libre) return panelLibre(p, sec);
   const DP = datosProyecto(p, R, SI);
   /* De dónde sale cada dato (regla única, js/fuente-datos.js) y avisos cuando ficha y dibujo no cuadran */
-  let h = `<details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp del dibujo · equipos, protecciones, empalme y tierra de la ficha · lo que escribas aquí manda.</p></details>`;
+  let h = `<div class="uni-cab"><details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp del dibujo · equipos, protecciones, empalme y tierra de la ficha · lo que escribas aquí manda.</p></details>`;
   /* Arreglo de paso 1: un solo aviso plegable con el detalle (antes salía uno por dato) */
   const nD = DP.diferencias.length;
   if (nD) h += `<details class="aviso warn uni-dif"><summary>${ic('alert', 15)}<span>La ficha y el dibujo no coinciden en ${nD} ${nD === 1 ? 'dato' : 'datos'} · se usa el dibujo</span></summary><div class="uni-dif-l">${DP.diferencias.map(d => `<div class="uni-dif-i"><span>${esc(d.n)}: ficha ${esc(d.ficha)} ${esc(d.u)}, dibujo ${esc(d.dibujo)} ${esc(d.u)}</span>${d.celda ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(d.celda)}">${d.fila ? 'fila ' + d.fila : 'Ir a la ficha'}</button>` : ''}</div>`).join('')}</div>${p.ficha ? `<button class="btn sm" data-act="uni-ficha-dibujo">Actualizar la ficha con el dibujo</button><p class="mut">Cambia solo estos ${nD} valores en la ficha del proyecto (no el Excel original).</p>` : ''}</details>`;
@@ -345,6 +345,7 @@ export function panelUnilineal(p) {
   const faltan = faltantesUni(p, R, SI);
   h += (faltan.avisos || []).map(t => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(t)}</span></div>`).join('');
   if (faltan.length) h += `<details class="uni-falta"><summary>Campos por completar (${faltan.length})</summary><div class="uni-falta-l">${faltan.map(fa => `<div class="uni-falta-i"><button class="lnk" data-act="uni-foco" data-k="${esc(fa.panel || '')}" data-celda="${esc(fa.celda || '')}">${esc(fa.n)}</button>${fa.fila ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(fa.celda)}" title="Abrir la ficha en este campo">ficha fila ${fa.fila}</button>` : ''}</div>`).join('')}</div></details>`;
+  h += '</div>';
   h += sec('Configuración del sistema', chipsTopo(p, B), true);
   h += sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="btn sm" data-act="uni-bases">Ver todos los unilineales base</button>
