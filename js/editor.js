@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    Editor de un proyecto: pasos, herramientas, línea de comandos y capas.
    Pensado como un AutoCAD reducido: rueda = zoom, botón del medio o espacio
    = mover la vista, F3 refent., F7 rejilla, F8 orto, Esc cancela, Enter termina.
