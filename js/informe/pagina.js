@@ -216,6 +216,7 @@ export const CSS_PAGINA = `
 .pg .bq-tit { position: absolute; left: 1.2mm; top: .8mm; font-style: italic; line-height: 1.1; white-space: nowrap; pointer-events: none; }
 .pg .bq-tx { width: 100%; height: 100%; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 .pg .bq-img { width: 100%; height: 100%; display: block; }
+.pg .bq-svg { width: 100%; height: 100%; } .pg .bq-svg > svg { display: block; width: 100%; height: 100%; }
 .pg .bq-imgw { width: 100%; height: 100%; overflow: hidden; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }
 .pg .bq-capa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

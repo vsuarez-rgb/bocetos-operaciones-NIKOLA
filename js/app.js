@@ -14,6 +14,7 @@ import { cargarDatosFicha } from './ficha/datos.js';
 import { paginaPlantilla } from './ficha/pagina-plantilla.js';
 import { paginaConfig } from './config.js';
 import { cargarEquiposUsuario } from './catalogo.js';
+import { cargarDetallesPropios } from './detalles.js';
 
 const L = { proyectos: [], q: '', filtro: 'todos' };
 
@@ -24,6 +25,7 @@ async function boot() {
   try { L.proyectos = await listar(); } catch (e) { L.proyectos = []; toast('Este navegador no deja guardar datos (¿modo privado?)'); }
   if (!L.proyectos.length) { const p = await armarEjemplo(); L.proyectos = [p]; }
   try { await cargarEquiposUsuario(); } catch (e) { }
+  try { await cargarDetallesPropios(); } catch (e) { }
   if (location.hash === '#plantilla') return paginaPlantilla(() => lista());
   if (location.hash === '#config') return paginaConfig(() => lista());
   const id = new URLSearchParams(location.hash.slice(1)).get('p');

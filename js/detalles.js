@@ -21,6 +21,36 @@
    ========================================================================== */
 import { datosTablero } from './lamina.js';
 import { anclajeSVG, cubiertaDe } from './anclajes.js';
+import { leerAjuste, guardarAjuste } from './ajustes.js';
+import { esc } from './util.js';
+
+/* ---------- Detalles propios (biblioteca del equipo) ----------
+   Copias modificadas o dibujos nuevos: { id: 'dp-…', cat, nombre, svg (marcado SVG), base (clave de la que salió), creado }.
+   Hoy se guardan en este navegador (ajuste 'detallesPropios') y se pasan al equipo con «Exportar» / «Importar»
+   un archivo .json; cada uno lleva su id para poder llevarlos después a un guardado compartido sin rehacerlos. */
+export const DETALLES_PROPIOS = [];
+export const esPropio = k => typeof k === 'string' && k.startsWith('dp-');
+export const propioPorId = k => DETALLES_PROPIOS.find(x => x.id === k);
+export async function cargarDetallesPropios() { const x = await leerAjuste('detallesPropios'); DETALLES_PROPIOS.splice(0, DETALLES_PROPIOS.length, ...(Array.isArray(x) ? x : [])); return DETALLES_PROPIOS; }
+export async function guardarDetallesPropios(lista = DETALLES_PROPIOS) { if (lista !== DETALLES_PROPIOS) DETALLES_PROPIOS.splice(0, DETALLES_PROPIOS.length, ...lista); await guardarAjuste('detallesPropios', JSON.parse(JSON.stringify(DETALLES_PROPIOS))); }
+/* SVG que viene de un archivo de otra persona: sin scripts, sin eventos ni enlaces javascript:, sin foreignObject */
+export function limpiarSVG(txt) {
+  const doc = new DOMParser().parseFromString(String(txt || ''), 'image/svg+xml'), sv = doc.documentElement;
+  if (!sv || sv.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return '';
+  sv.querySelectorAll('script, foreignObject, iframe, object, embed').forEach(n => n.remove());
+  [sv, ...sv.querySelectorAll('*')].forEach(n => [...n.attributes].forEach(a => { if (/^on/i.test(a.name) || (/href$/i.test(a.name) && /^\s*(javascript|data:text\/html)/i.test(a.value))) n.removeAttribute(a.name); }));
+  sv.setAttribute('width', '100%'); sv.setAttribute('height', '100%'); if (!sv.getAttribute('preserveAspectRatio')) sv.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  return new XMLSerializer().serializeToString(sv);
+}
+/* Marcado SVG de un dibujo incluido (para duplicarlo y modificarlo) */
+export async function svgDeDetalle(k) {
+  if (esPropio(k)) return propioPorId(k)?.svg || '';
+  if (k.startsWith('esquema:')) return anclajeSVG(k.slice(8));
+  if (!nombreDetalle(k)) return '';
+  const r = await fetch(A(k)); return r.ok ? r.text() : '';
+}
+/* Categoría de una clave del catálogo (la primera en que sale) */
+export const categoriaDe = k => esPropio(k) ? propioPorId(k)?.cat : Object.keys(CATEGORIAS).find(c => DETALLES[c] && DETALLES[c][k]);
 
 const A = n => `assets/detalles/${n}.svg`;
 
@@ -55,17 +85,19 @@ const GRUPOS = {
     ['linea-vida-frontal', 'Línea de vida · vista frontal (perno ojo, guardacabo y abrazaderas)'],
     ['pasillo-tecnico', 'Pasillo técnico · perno ojo al perfil, tensor y cable']]]]
 };
-export const CATEGORIAS = { estructura: 'Estructura', anclaje: 'Anclajes según la cubierta', tablero: 'Tablero', seguridad: 'Línea de vida y pasillo técnico' };
+export const CATEGORIAS = { estructura: 'Estructura', anclaje: 'Anclajes según la cubierta', tablero: 'Tablero', seguridad: 'Línea de vida y pasillo técnico', otros: 'Otros' };
 const grupos = cat => (cat === 'anclaje' ? ANCLAJES.map(([t, , ops]) => [t, ops]) : GRUPOS[cat] || []);
+/* Los propios de una categoría, como grupo de opciones */
+const propios = cat => { const xs = DETALLES_PROPIOS.filter(x => !cat || x.cat === cat).map(x => [x.id, x.nombre]); return xs.length ? [['Propios (del equipo)', xs]] : []; };
 
 /* { categoría: { clave: nombre } } */
 export const DETALLES = Object.fromEntries(Object.keys(CATEGORIAS).map(c => [c, Object.fromEntries(grupos(c).flatMap(([, ops]) => ops))]));
-export const nombreDetalle = k => Object.values(DETALLES).map(d => d[k]).find(Boolean) || '';
+export const nombreDetalle = k => (esPropio(k) ? propioPorId(k)?.nombre : Object.values(DETALLES).map(d => d[k]).find(Boolean)) || '';
 /* Opciones agrupadas para un <select>: [[título, [[clave, nombre], …]], …]. Sin categoría, todas; el soporte L va solo
    en Estructura, para no repetir la opción. */
 export function opcionesDetalle(cat) {
-  if (cat) return grupos(cat);
-  return Object.keys(CATEGORIAS).flatMap(c => grupos(c).filter(([t]) => t !== 'Cualquier cubierta').map(([t, ops]) => [c === 'anclaje' ? `Anclaje · ${t}` : t, ops]));
+  if (cat) return [...grupos(cat), ...propios(cat)];
+  return [...Object.keys(CATEGORIAS).flatMap(c => grupos(c).filter(([t]) => t !== 'Cualquier cubierta').map(([t, ops]) => [c === 'anclaje' ? `Anclaje · ${t}` : t, ops])), ...propios()];
 }
 export const NOMBRE_AUTO = { estructura: 'Esquema de montaje', tablero: 'Frente del tablero', anclaje: 'Detalle del anclaje' };
 
@@ -91,6 +123,7 @@ export function detalleDe(p, R, SI, auto) {
 export function dibujoHTML(k) {
   if (k === 'anclaje-losa') k = 'esquema:losa';                     // clave antigua
   if (k.startsWith('esquema:')) return anclajeSVG(k.slice(8));
+  if (esPropio(k)) { const x = propioPorId(k); return x ? `<div class="bq-svg" title="${esc(x.nombre)}">${x.svg}</div>` : ''; }
   return nombreDetalle(k) ? `<img class="bq-img" src="${A(k)}" alt="" style="object-fit:contain">` : '';
 }
 /* HTML del dibujo de un bloque imagen con `auto` (sin imagen subida), o '' si no le toca ninguno */
