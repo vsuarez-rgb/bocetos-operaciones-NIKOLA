@@ -9,8 +9,7 @@ import { vistaNitida, cargarImg } from '../render.js';
 import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { tableroSVG } from '../tablero.js';
 import { textoNotasObra } from '../notas-obra.js';
-import { anclajeSVG, cubiertaDe } from '../anclajes.js';
-import { detalleHTML } from '../detalles.js';
+import { detalleHTML, dibujoHTML, anclajeBloque, nombreDetalle } from '../detalles.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -132,8 +131,13 @@ async function interior(b, ctx) {
         <tbody>${filas.map((f, i) => `<tr>${Array.from({ length: n }, (_, j) => celda(f[j] ?? '', b.cabecera && i === 0, i, j)).join('')}</tr>`).join('')}</tbody></table>`;
     }
     case 'anclaje': {
-      const sv = anclajeSVG(cubiertaDe(p, b.cubierta));
-      return sv || (editor ? '<div class="bq-vacio">Detalle de anclaje<b>Falta el tipo de cubierta</b><span>Elígelo en el paso Techos o en este bloque</span></div>' : '');
+      // la misma lista de anclajes que la imagen «Detalle del anclaje» (js/detalles.js)
+      const sv = dibujoHTML(anclajeBloque(p, b));
+      return sv || (editor ? '<div class="bq-vacio">Detalle de anclaje<b>Falta el tipo de cubierta</b><span>Elígelo en el paso Techos o elige un anclaje en este bloque</span></div>' : '');
+    }
+    case 'detalle': {
+      const sv = b.detalle ? dibujoHTML(b.detalle) : '';
+      return sv || (editor ? `<div class="bq-vacio">Detalle constructivo<b>${b.detalle && !nombreDetalle(b.detalle) ? 'El dibujo elegido ya no existe' : 'Elige el dibujo'}</b><span>Anclajes, estructuras, tableros, línea de vida y pasillo técnico</span></div>` : '');
     }
     case 'importante':
       return `<div class="bq-imp" style="font-size:${b.tam || 11}pt;text-align:${{ izq: 'left', der: 'right' }[b.alinear] || 'center'}">${rellenar(b.texto ?? 'IMPORTANTE', datos, { editor })}</div>${flechaImportante(b, editor)}`;
@@ -211,7 +215,7 @@ export const CSS_PAGINA = `
 .pg .bq-img { width: 100%; height: 100%; display: block; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }
 .pg .bq-capa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-anclaje svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
+.pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-anclaje svg, .pg .bq-detalle svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
 .pg .bq-tb { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-family: 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif; font-style: italic; }
 .pg .bq-tb th, .pg .bq-tb td { border: .25mm solid #111; padding: .6mm 1.4mm; text-align: left; vertical-align: middle; font-weight: 400; overflow-wrap: anywhere; }
 .pg .bq-tb th { text-align: center; font-style: normal; font-family: Arial, sans-serif; }

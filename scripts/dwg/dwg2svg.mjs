@@ -73,7 +73,7 @@ function deBoor(deg, knots, cps, wts) {
   return out;
 }
 function mtextPlano(s) {
-  return String(s || '').replace(/\\P/g, '\n').replace(/\\[ACcFfHhQqTtWwpL][^;\\{}]*;?/g, m => /^\\[Ll]$/.test(m) ? '' : '').replace(/\\[LlOoKk]/g, '').replace(/\\S([^;]*)\^([^;]*);/g, '$1/$2').replace(/[{}]/g, '').replace(/\\\\/g, '\\').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\\~/g, ' ');
+  return String(s || '').replace(/\\P/g, '\n').replace(/\\[ACcFfHhQqTtWwpL][^;\\{}]*;?/g, m => /^\\[Ll]$/.test(m) ? '' : '').replace(/\\[LlOoKk]/g, '').replace(/\\S([^;]*)\^([^;]*);/g, '$1/$2').replace(/\\S([^;]*);/g, (m, x) => x.replace(/[#^]/, '/')).replace(/[{}]/g, '').replace(/\\\\/g, '\\').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\\~/g, ' ');
 }
 
 const NL = String.fromCharCode(10);

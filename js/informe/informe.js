@@ -15,9 +15,9 @@ import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
 import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, avisosLamina, usarProyectoLamina } from '../lamina.js';
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero, migrarDetallesAuto } from './modelo.js';
-import { DETALLES, NOMBRE_AUTO, detalleDe } from '../detalles.js';
+import { DETALLES, NOMBRE_AUTO, detalleDe, opcionesDetalle, nombreDetalle, anclajeBloque, anclajeDe } from '../detalles.js';
 import { tableroSVG } from '../tablero.js';
-import { notasSugeridas, marcada, CUBIERTAS, ANCLAJE } from '../notas-obra.js';
+import { notasSugeridas, marcada, CUBIERTAS } from '../notas-obra.js';
 import { cubiertaDe } from '../anclajes.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1, flechaImportante } from './pagina.js';
 
@@ -161,6 +161,7 @@ const ICO_BLOQUE = {
   imagen: svgT('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>'),
   vista: svgT('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M6 16l4-5 3 3 2-2 3 4"/><path d="M3 8h18"/>'),
   anclaje: svgT('<path d="M3 9l9-5 9 5"/><path d="M7 9v4h10V9M10 13v7M14 13v7M8 20h8"/>'),
+  detalle: svgT('<circle cx="9" cy="10" r="6"/><path d="M13.5 14.5L20 21M6 10h6M9 7v6"/>'),
   tablero: svgT('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7v4M12 7v4M15 7v4M8 15h8"/>'),
   tabla: svgT('<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 14.5h18M9 5v14"/>'),
   cuadro: svgT('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 8h18M3 12h18M3 16h18M8 8v12M14 8v12"/>'),
@@ -172,7 +173,7 @@ const ICO_BLOQUE = {
 };
 const AYUDA_BLOQUE = {
   texto: 'Texto libre; {Campo} pone un dato del proyecto', importante: 'Texto rojo con una flecha que apunta a algo de la página', notas: 'Las notas de las láminas (se escriben en «Datos lámina › Notas»)',
-  imagen: 'Foto o imagen subida', vista: 'Una hoja de diseño, encuadrada con el mouse', anclaje: 'Corte esquemático de cómo se fija la estructura', tablero: 'Frente del tablero, de la configuración del sistema',
+  imagen: 'Foto o imagen subida', vista: 'Una hoja de diseño, encuadrada con el mouse', anclaje: 'El anclaje según la cubierta (todas las opciones de cada una)', detalle: 'Anclajes, estructuras, tableros, línea de vida y pasillo técnico', tablero: 'Frente del tablero, de la configuración del sistema',
   tabla: 'Tabla que se escribe en la misma página', cuadro: 'Cuadro de carga (CC, CA o caída de tensión)', simbologia: 'Simbología de las láminas',
   unilineal: 'El unilineal del proyecto', lamina: 'Lámina A1 antigua de un solo bloque (se puede separar en bloques)', cajetin: 'Marco y cajetín de la lámina (queda como plantilla)', recuadro: 'Recuadro con marco y título'
 };
@@ -181,7 +182,7 @@ export function gruposInforme() {
   const g = (id, ks) => ({ id, vs: ks.map(add) });
   return [
     { id: 'in-sel', on: true, vs: [{ id: 'in-sel', act: 'in-sel', n: 'Seleccionar', ico: ic('cursor', 20), cmd: 'Esc', ayuda: 'Clic en un bloque para elegirlo; arrástralo para moverlo y usa la esquina para el tamaño' }] },
-    g('in-texto', ['texto', 'importante', 'notas']), g('in-imagen', ['imagen']), g('in-vista', ['vista', 'anclaje', 'tablero']),
+    g('in-texto', ['texto', 'importante', 'notas']), g('in-imagen', ['imagen']), g('in-vista', ['vista', 'anclaje', 'detalle', 'tablero']),
     g('in-tabla', ['tabla', 'cuadro', 'simbologia']), g('in-uni', ['unilineal']), g('in-marco', ['lamina', 'cajetin', 'recuadro'])];
 }
 /* Botón «Letras del dibujo» (abre el menú Aa Letras como flyout) */
@@ -300,6 +301,11 @@ function propsBloque(b) {
   const num = (k, l, paso = 1) => `<label class="f"><span>${l}</span><input class="in" type="number" step="${paso}" data-in="b.${k}" value="${b[k] ?? ''}"></label>`;
   const chk = (k, l) => `<label class="chk"><input type="checkbox" data-in="b.${k}" ${b[k] ? 'checked' : ''}> ${l}</label>`;
   const sel = (k, l, ops) => `<label class="f"><span>${l}</span><select class="in" data-in="b.${k}">${ops.map(([v, n]) => `<option value="${esc(v)}" ${String(b[k] ?? '') === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+  /* select con grupos: opciones sueltas arriba, los grupos (<optgroup>) y opciones sueltas abajo */
+  const selG = (k, l, arriba, grupos, abajo = [], valor = b[k]) => {
+    const o = ([v, n]) => `<option value="${esc(v)}" ${String(valor ?? '') === String(v) ? 'selected' : ''}>${esc(n)}</option>`;
+    return `<label class="f"><span>${l}</span><select class="in" data-in="b.${k}">${arriba.map(o).join('')}${grupos.map(([t, ops]) => `<optgroup label="${esc(t)}">${ops.map(o).join('')}</optgroup>`).join('')}${abajo.map(o).join('')}</select></label>`;
+  };
   const campos = `<label class="f"><span>Insertar un campo de la ficha</span><select class="in" data-in-campo><option value="">Elegir…</option><optgroup label="Proyecto">${S.datos.extras.map(k => `<option>${esc(k)}</option>`).join('')}</optgroup>${S.datos.dic ? `<optgroup label="Ficha">${S.datos.dic.campos.filter(c => c.tipo === 'campo').map(c => `<option>${esc(c.id)}</option>`).join('')}</optgroup>` : ''}</select></label>`;
   let h = '';
   if (b.tipo === 'texto') h += `<label class="f"><span>Texto</span><textarea class="in" rows="6" data-in="b.texto">${esc(b.texto || '')}</textarea></label>${campos}
@@ -311,9 +317,9 @@ function propsBloque(b) {
     ${b.src ? '<button class="btn sm" data-act="in-img-quitar">Quitar imagen</button>' : ''}${sel('ajuste', 'Ajuste', [['contener', 'Completa (sin recortar)'], ['cubrir', 'Llenar el recuadro (recorta)']])}
     <label class="f"><span>Descripción (solo se ve mientras está vacía)</span><input class="in" data-in="b.ayuda" value="${esc(b.ayuda || '')}"></label>`;
   if (b.tipo === 'imagen' && b.auto && DETALLES[b.auto]) {
-    const R = calcular(S.p), k = detalleDe(S.p, R, calcStrings(S.p, R), b.auto), nom = k ? DETALLES[b.auto][k] : 'ninguno: queda para subir una imagen';
-    h += sel('detalle', `Dibujo predeterminado · ${NOMBRE_AUTO[b.auto].toLowerCase()}`, [['', `Según el proyecto (${nom})`], ...Object.entries(DETALLES[b.auto]), ['ninguno', 'Ninguno (recuadro vacío)']])
-      + `<p class="mut">Dibujo de los planos de AutoCAD de Ops. ${b.auto === 'estructura' ? 'Sale solo si algún techo o bloque tiene paneles con inclinación propia (estructura).' : b.auto === 'tablero' ? 'Sale de la fase y del cargador EV (más de 7,4 kW = SAVE tri).' : 'Sale de la cubierta del paso Techos.'} Una imagen subida lo reemplaza.</p>`;
+    const R = calcular(S.p), k = detalleDe(S.p, R, calcStrings(S.p, R), b.auto), nom = k ? nombreDetalle(k) : 'ninguno: queda para subir una imagen';
+    h += selG('detalle', `Dibujo predeterminado · ${NOMBRE_AUTO[b.auto].toLowerCase()}`, [['', `Según el proyecto (${nom})`]], opcionesDetalle(b.auto), [['ninguno', 'Ninguno (recuadro vacío)']], b.detalle === 'anclaje-losa' ? 'esquema:losa' : b.detalle)
+      + `<p class="mut">${b.auto === 'estructura' ? 'Con paneles con inclinación propia (estructura), el corte A-A; si no, la estructura coplanar.' : b.auto === 'tablero' ? 'Sale de la fase, del cargador EV (más de 7,4 kW = SAVE tri) y de la medida del tablero (400 × 300 = el chico).' : 'Sale de la cubierta del paso Techos: el dibujo de los planos de Ops y, si no hay, el corte esquemático. Todas las opciones de cada cubierta están en la lista.'} Una imagen subida lo reemplaza.</p>`;
   }
   if (b.tipo === 'vista') {
     const hs = listaHojas(S.p), ops = hs.map(x => [x.id || 'principal', x.nombre]);
@@ -356,9 +362,15 @@ function propsBloque(b) {
   if (b.tipo === 'notas') h += `<p class="mut">Las notas se escriben en «Datos lámina › Notas». Las de cantidad de módulos y potencias se agregan solas.</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="notas">Abrir Datos lámina →</button>`;
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
   if (b.tipo === 'anclaje') {
-    const k = cubiertaDe(S.p, ''), nom = CUBIERTAS.find(c => c[0] === k)?.[1];
-    h += sel('cubierta', 'Cubierta', [['', `La del proyecto (${nom ? nom.toLowerCase() : 'sin definir en Techos'})`], ...CUBIERTAS.map(([v, n]) => [v, `${n} · ${ANCLAJE[v]}`])])
-      + '<p class="mut">Corte esquemático (sin escala) de cómo se fija la estructura. Sale de la cubierta del primer techo que la tenga (paso Techos), o de la que elijas aquí.</p>';
+    // el antiguo «cubierta» del bloque pasa a ser su dibujo (se ve igual que antes)
+    if (b.cubierta && !b.detalle) { b.detalle = anclajeBloque(S.p, b); b.cubierta = ''; }
+    const kc = cubiertaDe(S.p, ''), nomC = CUBIERTAS.find(c => c[0] === kc)?.[1], ka = anclajeDe(kc);
+    h += selG('detalle', 'Anclaje', [['', nomC ? `Según la cubierta del proyecto (${nomC.toLowerCase()}: ${ka ? nombreDetalle(ka).toLowerCase() : 'sin dibujo'})` : 'Según la cubierta del proyecto (sin definir en Techos)']], opcionesDetalle('anclaje'))
+      + '<p class="mut">Todas las opciones de anclaje, agrupadas por cubierta: los dibujos de los planos de Ops y los cortes esquemáticos. Sin elegir, sale el de la cubierta del primer techo que la tenga (paso Techos).</p>';
+  }
+  if (b.tipo === 'detalle') {
+    h += selG('detalle', 'Dibujo', [['', 'Elegir…']], opcionesDetalle())
+      + '<p class="mut">Detalles de los planos de Ops: anclajes según la cubierta, estructuras, tableros, línea de vida y pasillo técnico.</p>';
   }
   if (b.tipo === 'importante') {
     h += `<label class="f"><span>Texto (en rojo)</span><textarea class="in" rows="3" data-in="b.texto">${esc(b.texto ?? 'IMPORTANTE')}</textarea></label>
