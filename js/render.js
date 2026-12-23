@@ -128,7 +128,7 @@ export function dibujar(g, p, V, o) {
     if (!oculto) { g.lineWidth = (act ? 1.6 : .8) * TRAZO * u; g.strokeStyle = plot ? '#2b2b2b' : act ? '#FAB704' : '#FFFFFF'; g.stroke(); }
     if (!r.closed && !plot) pts.forEach((q, j) => { g.fillStyle = j ? '#FFFFFF' : '#FAB704'; g.fillRect(q[0] - 3, q[1] - 3, 6, 6); });
     if (r.closed && (o.step === 'techos' || o.step === 'paneles') && !plot) {
-      const c = T(centroid(r.poly)); texto(g, `TECHO ${i + 1}`, c[0], c[1], { size: 12 * UD, color: act ? '#FAB704' : '#fff', halo: 'rgba(0,0,0,.7)', align: 'center', base: 'middle', bold: true });
+      const c = T(centroid(r.poly)); texto(g, `TECHO ${i + 1}`, c[0], c[1], { size: Math.max(9, 5 * UD), color: act ? '#FAB704' : '#fff', halo: 'rgba(0,0,0,.7)', align: 'center', base: 'middle', peso: 600 });
     }
     // Inclinación (como "15º" en los planos), junto al vértice de más a la izquierda
     // Inclinación junto al vértice de más a la izquierda: la del techo mientras se dibuja; después, la de los paneles
@@ -138,7 +138,7 @@ export function dibujar(g, p, V, o) {
     if (r.closed && iv && (plot || o.rotulos)) { const q = T(vI); etiqueta(g, o, { p, of: 'incl', id: r.id, et: r.etq, txt: r.etqTxt || `${iv}º`, anchorF: vI, attach: () => q, def: [q[0] - 6 * uE(r.etq), q[1] - 4 * uE(r.etq)], izqDef: true, k, V, u, plot, color: tc() }); }
     else if (r.closed && iv && ['techos', 'elementos', 'paneles'].includes(o.step)) {
       const q = T(vI);
-      texto(g, `${iv}º`, q[0] - 6 * UD, q[1] - 4 * UD, { size: 13 * UD, color: tc(), halo: hl('rgba(0,0,0,.7)'), align: 'right' });
+      texto(g, `${iv}º`, q[0] - 3 * UD, q[1] - 2 * UD, { size: Math.max(9, 5 * UD), color: tc(), halo: hl('rgba(0,0,0,.7)'), align: 'right' });
     }
   });
 
@@ -214,7 +214,7 @@ export function dibujar(g, p, V, o) {
       const r = p.roofs[B.ri], bl = r && (r.bloques || [])[B.bi]; if (!bl) return; const iv = bl.incl != null ? bl.incl : inclPanelesDe(r); if (!iv) return;
       const q = B.q.map(T), v = q.reduce((m, x) => x[0] + x[1] < m[0] + m[1] ? x : m, q[0]), vf = B.q.reduce((m, x) => x[0] + x[1] < m[0] + m[1] ? x : m, B.q[0]);
       if ((plot || o.rotulos) && bl.id) etiqueta(g, o, { p, of: 'inclb', id: bl.id, et: bl.etq, txt: bl.etqTxt || `${iv}º`, anchorF: vf, attach: () => v, def: [v[0] - 4 * uE(bl.etq), v[1] - 4 * uE(bl.etq)], izqDef: true, k, V, u, plot, color: tc() });
-      else if (!plot && o.step === 'paneles') texto(g, `${iv}º`, v[0] - 4 * UD, v[1] - 4 * UD, { size: 12 * UD, color: '#fff', halo: 'rgba(0,0,0,.75)', align: 'right' });
+      else if (!plot && o.step === 'paneles') texto(g, `${iv}º`, v[0] - 2 * UD, v[1] - 2 * UD, { size: Math.max(9, 5 * UD), color: '#fff', halo: 'rgba(0,0,0,.75)', align: 'right' });
     });
     if (!plot && o.step === 'paneles' && o.selBloque) { const B = R.bloques.find(b => b.ri === o.selBloque.ri && b.bi === o.selBloque.bi); if (B) { path(g, B.q.map(T), true); g.setLineDash([6, 4]); g.lineWidth = 1.6; g.strokeStyle = '#FAB704'; g.stroke(); g.setLineDash([]); grips(g, B.q.map(T)); } }
   }
@@ -419,10 +419,11 @@ export function rellenoArea(g, tipo, w, h, col, u = 1) {
    et = { dx, dy (posición propia, px de la foto, desde el ancla), ax, ay (adónde apunta la línea guía, px de la foto desde el ancla),
    tam, fijo, oculta }. Sin dx/dy va en su lugar por defecto; sin ax/ay la guía apunta a su dueño.
    En el editor deja su caja en o.hits para poder elegirla y arrastrarla. */
+const TAM_ETQ = { incl: .45, inclb: .45 };   // la inclinación de techos y bloques, más chica que las demás etiquetas
 function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach, k, V, u, plot, color, cursiva = false }) {
   et = et || {}; if (et.oculta || !txt) return;
   const gen = (p && p.tamEtq) || 1, Tp = q => [q[0] * k - V.ox, q[1] * k - V.oy];
-  const size = Math.max(2, ((p && p.w) || 1000) / 110 * k * (et.tam || 1) * gen);   // siempre parte del dibujo
+  const size = Math.max(2, ((p && p.w) || 1000) / 110 * k * (et.tam || 1) * gen * (TAM_ETQ[of] || 1));   // siempre parte del dibujo
   const L = et.dx != null ? Tp([anchorF[0] + et.dx, anchorF[1] + et.dy]) : def;
   g.font = (cursiva ? 'italic ' : '') + fuente(size);
   const ue = UD;   // márgenes del texto, en la misma unidad que el texto
