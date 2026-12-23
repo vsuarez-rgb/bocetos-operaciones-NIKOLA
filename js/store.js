@@ -36,7 +36,7 @@ export function nuevoProyecto(datos = {}) {
 export const hoy = () => new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export function nuevoTecho(p, prev) {
-  return { id: uid('t'), poly: [], closed: false, ang: prev ? prev.ang : 0, incl: prev ? prev.incl : 15, baja: prev ? prev.baja : 'abajo', modo: 'auto',
+  return { id: uid('t'), poly: [], closed: false, ang: prev ? prev.ang : 0, incl: 0, baja: 'abajo',   /* cada techo parte plano: su pendiente se indica en Techos */ modo: 'auto',
     panel: prev ? prev.panel : p.panel, orient: prev ? prev.orient : 'v', setback: prev ? prev.setback : 400, sepFila: 20, bloques: [], off: [] };
 }
 

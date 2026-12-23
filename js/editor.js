@@ -5,7 +5,7 @@
    ========================================================================== */
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
-import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
+import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
 import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
@@ -119,7 +119,7 @@ async function guardarYa() {
 function estadoGuardado() { const el = $('#guardEstado'); if (el) { el.textContent = E.guardado ? 'Guardado' : 'Guardando…'; el.classList.toggle('pend', !E.guardado); } }
 /* Totales del proyecto con la misma regla que el unilineal y el informe (js/fuente-datos.js); se recalculan con recalcular() */
 function totales() { if (!E.DP) { const RP = E.RP || E.R || calcular(E.proyecto); E.DP = datosProyecto(E.proyecto, RP, !E.hojaId && E.SI && RP === E.R ? E.SI : calcStrings(E.proyecto, RP)); } return E.DP; }
-function recalcular() { const base = esPagina() ? E.proyecto : E.p; E.R = calcular(base); E.SI = calcStrings(base, E.R); E.RP = E.hojaId ? calcular(E.proyecto) : E.R; E.DP = null; }   // RP: totales del proyecto (hoja principal)
+function recalcular() { const base = esPagina() ? E.proyecto : E.p; E.R = calcular(base); repararStrings(base, E.R); /* strings que apuntaban a paneles corridos al cambiar el techo */ E.SI = calcStrings(base, E.R); E.RP = E.hojaId ? calcular(E.proyecto) : E.R; E.DP = null; }   // RP: totales del proyecto (hoja principal)
 
 /* ---------- Estructura de la pantalla ---------- */
 function render() {
@@ -205,7 +205,7 @@ const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-
 /* ---------- Barra de opciones (bajo el riel, como la de Photoshop) ----------
    A la izquierda la herramienta activa; a la derecha sus ajustes y las acciones del paso.
    Si la herramienta no tiene ajustes, el texto de ayuda en gris. Las herramientas están en la barra lateral. */
-const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar' };
+const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar', pendiente: 'Pendiente del techo' };
 function herrActiva() { return todosGrupos().flatMap(g => g.vs).find(esActiva) || { n: NOMBRE_HERR[E.tool] || E.tool, ico: ic('cursor', 20) }; }
 function barraPaso() {
   if (E.step === 'informe') return barraInforme();
@@ -243,7 +243,7 @@ function accionesPaso() {
       return `${!s && gsd ? `<button class="sb-b" data-act="usar-dron" title="Usa la altura de vuelo de la foto">Usar la escala del dron</button>` : ''}
         ${!s ? `<label class="sb-b sb-chk" title="Hojas de canalización, equipos o cargador que no necesitan medidas"><input type="checkbox" data-campo="_sinEscala" ${p.sinEscala ? 'checked' : ''}> Sin escala</label>` : ''}
         <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
-    case 'techos': return `<label class="sb-b sb-chk" title="Fuera del paso Techos"><input type="checkbox" data-campo="hoja.contornos" ${!p.ocultarContornos ? 'checked' : ''}> Mostrar contornos</label>`;
+    case 'techos': return '';   /* mostrar contornos: en «Cotas, etiquetas y textos» */
     case 'elementos': return !p.zonas.length ? `<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : '';
     case 'paneles': return leyendaColores();
     case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
@@ -525,6 +525,7 @@ function dibujarTodo() {
   dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala',
     temp: (g2, T) => temporal(g2, T) });
   if (E.rejilla && s) rejilla(g, W, H, s);
+  flechasPendiente(g);
   ladosUI(g);
   cursor(g, W, H);
   dynUI();
@@ -601,7 +602,7 @@ function cursorLibre() {
    al ángulo (y de vuelta). Lo escrito queda fijo (candado) y el cursor solo elige lo que falta: con el largo fijo, la
    dirección; con el ángulo fijo, hasta dónde llega. Enter o espacio ponen el punto. En el rectángulo son ancho y alto;
    en el círculo, el radio. El ángulo es el de AutoCAD: 0° a la derecha y positivo en contra del reloj. */
-const DYN_HERR = ['ruta', 'roof', 'figura', 'figpan', 'cota', 'medir', 'ref'];
+const DYN_HERR = ['ruta', 'roof', 'figura', 'figpan', 'cota', 'medir', 'ref', 'pendiente'];
 function dynTipo() {
   const t = E && E.temp; if (!t || !DYN_HERR.includes(E.tool)) return null;
   const base = t.pts ? t.pts[t.pts.length - 1] : t.a; if (!base) return null;
@@ -816,6 +817,14 @@ function down(ev) {
     if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('DETALLE  Clic donde va la burbuja:'); dibujarTodo(); return; }
     antes(); const d = { id: uid('d'), c: E.temp.a, p: q, R: Math.round((p.w || 1000) * .1), z: 3 }; (p.detalles ||= []).push(d); p.detalles = p.detalles;
     E.temp = null; E.sel = { t: 'det', id: d.id }; E.tool = 'sel'; prompt('Comando:'); despues(); render(); return; }
+  if (E.tool === 'pendiente') {
+    const r = p.roofs.find(x => x.id === E.pendRoof);
+    if (!r) { E.tool = 'sel'; render(); return; }
+    if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('PENDIENTE  Clic en lo bajo del techo (o escribe el ángulo con Tab):'); dibujarTodo(); return; }
+    if (dist(E.temp.a, q) * E.V.k < 3) return;
+    antes(); r.bajaAng = Math.round(anguloDe(E.temp.a, q) * 100) / 100; delete r.baja; E.temp = null; E.tool = 'sel'; E.sel = { t: 'roof', id: r.id };
+    log(`PENDIENTE  baja hacia ${fmt(r.bajaAng, 2)}°`); prompt('Comando:'); despues(); render(); return;
+  }
   if (E.tool === 'norte') { antes(); p.norte = { x: q[0], y: q[1], ang: p.norte ? p.norte.ang : 0 }; E.sel = { t: 'norte' }; E.tool = 'sel'; despues(); render(); return; }
   if (E.tool === 'figura') {
     const N = NOMBRE_FORMA[E.figK].toUpperCase();
@@ -985,7 +994,7 @@ function ladosUI(g) {
   if (E.tool !== 'sel' || E.D || E.temp || !E.capas) return;
   const L = ladosDe(E.sel); if (!L) return;
   const s = escala(E.p), P = L.pts, n = P.length, c = L.cerrada ? aPant(centroid(P)) : null, ed = E.ladoEd;
-  g.save(); g.font = "11px 'Archivo Narrow', Arial"; g.textBaseline = 'middle';
+  g.save(); g.font = "11px 'Archivo Narrow', Arial"; g.textBaseline = 'middle'; g.textAlign = 'left';   // sin esto hereda la alineación del último texto dibujado y la medida se sale de su recuadro
   for (let i = 0; i < nLados(L); i++) {
     const A = aPant(P[i]), B = aPant(P[(i + 1) % n]), lp = dist(A, B), editando = ed && ed.i === i;
     if (editando) { g.strokeStyle = '#FAB704'; g.lineWidth = 3; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.fillStyle = '#FAB704'; g.beginPath(); g.arc(A[0], A[1], 4, 0, Math.PI * 2); g.fill(); }
@@ -999,6 +1008,16 @@ function ladosUI(g) {
     E.ladosHit.push({ i, caja: [x, y, x + w, y + h] });
   }
   g.restore();
+}
+/* En el paso Techos, una flecha sobre cada techo inclinado: hacia dónde baja (solo en pantalla) */
+function flechasPendiente(g) {
+  if (E.step !== 'techos' || !E.capas.has('techos')) return;
+  E.p.roofs.forEach(r => { if (!r.closed || !r.incl || r.poly.length < 3) return;
+    const A = dirBaja(r).ang * Math.PI / 180, c = aPant(centroid(r.poly)), sel = E.sel && E.sel.t === 'roof' && E.sel.id === r.id, L = 26;
+    const u = [Math.cos(A), -Math.sin(A)], a = [c[0] - u[0] * L, c[1] - u[1] * L + 16], b = [c[0] + u[0] * L, c[1] + u[1] * L + 16], n = [-u[1], u[0]];
+    g.save(); g.strokeStyle = sel ? '#FAB704' : 'rgba(255,255,255,.85)'; g.fillStyle = g.strokeStyle; g.lineWidth = 2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0] - u[0] * 6, b[1] - u[1] * 6); g.stroke();
+    g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] - u[0] * 10 + n[0] * 5, b[1] - u[1] * 10 + n[1] * 5); g.lineTo(b[0] - u[0] * 10 - n[0] * 5, b[1] - u[1] * 10 - n[1] * 5); g.closePath(); g.fill(); g.restore(); });
 }
 const ladoEnPant = sp => { const h = (E.ladosHit || []).find(x => sp[0] >= x.caja[0] && sp[0] <= x.caja[2] && sp[1] >= x.caja[1] && sp[1] <= x.caja[3]); return h ? h.i : null; };
 function ladoCerca(q) {
@@ -1363,7 +1382,7 @@ function textoPista() {
     str: 'Clic en un panel lo agrega o quita del string activo · arrastra una ventana para varios (Shift quita)',
     equipo: `Clic donde va ${EQUIPOS[E.eqK].n.toLowerCase()}`, ruta: 'Clic en cada punto del recorrido · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo',
     cortar: 'Clic en un tramo de una línea: se quita solo ese tramo · Shift+clic la parte en dos en ese punto · Esc termina',
-    cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde · o escribe el radio en metros' : 'Clic en una esquina y después en la opuesta · o escribe el ancho, Tab y el alto en metros') : 'Clic en cada punto · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
+    pendiente: 'Clic en lo alto del techo y después en lo bajo: la flecha marca hacia dónde baja el agua · Tab para escribir el ángulo', cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde · o escribe el radio en metros' : 'Clic en una esquina y después en la opuesta · o escribe el ancho, Tab y el alto en metros') : 'Clic en cada punto · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
     sel: E.step === 'etiquetas' ? 'Clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
   }[t] || '';
 }
@@ -1510,7 +1529,7 @@ function panel() {
       ${p.roofs.length ? num('hoja.retiro', fmt(retiroGeneral(p) / 1000, 2), { l: 'Retiro al borde (todos los techos)', u: 'm' }) : ''}`);
     const r = techoAct(), ri = r ? p.roofs.indexOf(r) : -1, T = ri >= 0 ? R.porTecho[ri] : null;
     if (r) h += caja(`Techo ${ri + 1}`, `${r.closed ? `${rango('roof.incl', r.incl || 0, 0, 60, 'Inclinación del techo')}
-        <label class="f"><span>La pendiente baja hacia</span>${seg('roof.baja', r.baja || 'abajo', [['abajo', '↓'], ['arriba', '↑'], ['izq', '←'], ['der', '→']])}</label>
+        ${r.incl ? pendienteHtml(r) : ''}
         <label class="f"><span>Tipo de cubierta (para el anclaje de las notas de obra)</span><select class="in" data-campo="roof.tipoTecho"><option value="">Sin definir</option>${CUBIERTAS.map(([k, n]) => `<option value="${k}" ${r.tipoTecho === k ? 'selected' : ''}>${n} · ${ANCLAJE[k]}</option>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" data-campo="roof.retiroPropio" ${r.retiroPropio ? 'checked' : ''}> Retiro al borde distinto en este techo</label>
         ${r.retiroPropio ? num('roof.setback', fmt((r.setback ?? 400) / 1000, 2), { l: 'Retiro al borde de este techo', u: 'm' }) : `<p class="mut">Usa el retiro general: ${fmt(retiroGeneral(p) / 1000, 2)} m.</p>`}` : ''}
@@ -1535,7 +1554,7 @@ function panel() {
       ${!r && p.roofs.some(t => t.closed) ? '<p class="mut">Elige un techo (en la lista o con un clic en el dibujo) para poner sus paneles.</p>' : ''}`);
     // El bloque elegido se edita en su ventana, junto a este panel (ventanaBloque)
     if (r) {
-      const bajaTxt = { abajo: '↓', arriba: '↑', izq: '←', der: '→' }[r.baja || 'abajo'], sobre = r.inclPan == null;
+      const bajaTxt = `${fmt(dirBaja(r).ang, 0)}°`, sobre = r.inclPan == null;
       const rl = rielesDe(r), rm = rl.modo || 'no', pf = perfilesDe(r), pl = pf.largo === 'techo' ? 'techo' : 'bloque';
       h += caja(`Techo ${ri + 1}`, `<p class="mut">${r.incl || 0}°, baja ${bajaTxt}, retiro ${fmt(retiroDe(p, r) / 1000, 2)} m (se cambia en Techos)</p>
         <div class="sub">Paneles</div>
@@ -1592,7 +1611,8 @@ function panel() {
     E.proyecto.etqVisto = true;
     h += caja('Etiquetas', `${rango('hoja.tamEtq', Math.round((p.tamEtq || 1) * 100), 20, 800, 'Tamaño de todas las etiquetas', ' %')}
       ${p.strings.length ? rango('hoja.tamNumStr', Math.round((p.tamNumStr || 1) * 100), 30, 300, 'Tamaño de los números de string en los paneles', ' %') : ''}
-      ${p.strings.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.encerrar" ${p.encerrarStrings !== false ? 'checked' : ''}> Encerrar los strings (contorno de color)</label>` : ''}
+      ${p.strings.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.encerrar" ${p.encerrarStrings === true ? 'checked' : ''}> Encerrar los strings (contorno de color)</label>` : ''}
+      ${p.roofs.some(r => r.closed) ? `<label class="chk"><input type="checkbox" data-campo="hoja.contornos" ${p.mostrarContornos ? 'checked' : ''}> Mostrar el contorno de los techos</label>` : ''}
       ${grupo('equipo', 'Equipos', p.equipos, nEq)}${grupo('ruta', 'Canalizaciones', p.rutas, nRt)}${grupo('string', 'Strings', p.strings, nSt)}
       ${p.zonas.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="zona-ojo-todas" title="${p.zonas.every(z => z.oculta) ? 'Mostrar todas' : 'Ocultar todas'}">${ic(p.zonas.every(z => z.oculta) ? 'eyeoff' : 'eye', 14)}</button>Zonas en el dibujo</div><div class="lista etq-lista">${p.zonas.map(z => `<div class="etq-f"><button class="etq-ojo" data-act="zona-ojo" data-id="${z.id}" title="${z.oculta ? 'Mostrar la zona' : 'Ocultar la zona (sigue sin dejar poner paneles)'}">${ic(z.oculta ? 'eyeoff' : 'eye', 14)}</button><span class="etq-n" style="cursor:default${z.oculta ? ';text-decoration:line-through;opacity:.6' : ''}">${esc(z.txt || z.etqTxt || (ZONAS[z.k] || ZONAS.obs).n)}</span></div>`).join('')}</div><p class="mut">Una zona oculta no sale en el dibujo ni en los planos, pero igual no deja poner paneles. En el paso Elementos se ve tenue para editarla.</p>` : ''}
       ${grupo('zona', 'Elementos (su nombre, si quieres ponerlo)', p.zonas.filter(z => !z.oculta), x => x.etqTxt || (ZONAS[x.k] || ZONAS.obs).n)}
@@ -1746,6 +1766,17 @@ function propsSel(s, { num, rango, seg }) {
 
 /* Hacia dónde se inclinan (bajan) los paneles en estructura: «Norte» = solos según el norte del dibujo (el lado bajo
    mira al norte y la sombra cae al sur, separando filas o columnas), o una de las 4 flechas (en el sistema del bloque o techo) */
+/* Hacia dónde baja la pendiente del techo, en cualquier dirección: ángulo de AutoCAD (0° = derecha, en contra del reloj),
+   botones rápidos, o «Marcar en el dibujo» (clic en lo alto y después en lo bajo). Avisa si las filas de paneles no la siguen. */
+function pendienteHtml(r) {
+  const D = dirBaja(r), A = D.ang, rot = -A;   // la flecha del dibujo: 0° = hacia la derecha
+  const flecha = `<svg class="pend-dial" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><g transform="rotate(${rot})"><path d="M-7 0H6M2.5 -3.5L7 0L2.5 3.5" fill="none" stroke="#FAB704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+  const pre = [[270, '↓'], [90, '↑'], [180, '←'], [0, '→']].map(([a, t]) => `<button type="button" data-act="set" data-campo="roof.bajaPre" data-v="${a}" aria-pressed="${Math.abs(A - a) < .01}" title="${a}°">${t}</button>`).join('');
+  return `<div class="f"><span>La pendiente baja hacia</span><div class="pend-fila">${flecha}<span class="fi"><input class="in" data-campo="roof.bajaAng" value="${String(Math.round(A * 100) / 100).replace('.', ',')}" inputmode="decimal"><em>°</em></span><div class="seg pend-pre">${pre}</div></div>
+    <button class="btn sm" data-act="pend-marcar">${ic('ext', 14)} Marcar en el dibujo</button>
+    <p class="mut">Ángulo como en AutoCAD: 0° a la derecha, en contra del reloj. «Marcar en el dibujo»: clic en lo alto del techo y después en lo bajo.</p>
+    ${D.desfase > .5 ? `<p class="mut aviso-pend">Las filas de paneles están ${fmt(D.desfase, 1)}° desviadas de la pendiente: el largo real se calcula igual, pero lo normal es alinearlas.</p><button class="btn sm" data-act="pend-alinear">Alinear los paneles con la pendiente</button>` : ''}</div>`;
+}
 function flechasPan(campo, val, baja) {
   const { seg } = formu(), F = { abajo: '↓', arriba: '↑', izq: '←', der: '→' };
   return `<div class="f"><span>Los paneles bajan hacia</span>${seg(campo, val || baja || 'abajo', [['norte', 'Norte'], ['arriba', '↑'], ['abajo', '↓'], ['izq', '←'], ['der', '→']])}</div>
@@ -1794,6 +1825,11 @@ document.addEventListener('click', ev => {
     case 'sel-bloque': { const ri = +b.dataset.ri, bi = +b.dataset.bi, r2 = p.roofs[ri]; if (r2) { E.sel = { t: 'bloque', ri, bi, rid: r2.id }; panel(); dibujarTodo(); } break; }
     case 'sel-ruta': E.sel = { t: 'ruta', id: b.dataset.id }; panel(); dibujarTodo(); break;
     case 'sel-roof': E.sel = { t: 'roof', id: b.dataset.id }; panel(); dibujarTodo(); pista(); break;
+    case 'pend-marcar': { const r = techoAct(); if (!r) break; E.pendRoof = r.id; E.tool = 'pendiente'; E.temp = null; render(); pista(); prompt('PENDIENTE  Clic en lo alto del techo:'); break; }
+    case 'pend-alinear': { const r = techoAct(); if (!r) break; const D = dirBaja(r), A = D.ang * Math.PI / 180;
+      // las filas giran para que la pendiente quede a lo largo de ellas (el eje Y de la cuadrícula apunta hacia donde baja)
+      let g = Math.atan2(-Math.sin(A), Math.cos(A)) * 180 / Math.PI - 90; while (g > 90) g -= 180; while (g <= -90) g += 180;
+      antes(); r.ang = Math.round(g * 100) / 100; log(`TECHO  paneles alineados con la pendiente (giro ${fmt(r.ang, 2)}°)`); despues(); break; }
     case 'cerrar-techo': cerrarTecho(); break;
     case 'zonaK': E.zonaK = k; E.tool = 'zona'; panel(); pista(); render(); break;
     case 'eqK': E.eqModo = b.dataset.m || E.eqModo; E.eqK = k; E.tool = 'equipo'; render(); pista(); break;
@@ -1886,8 +1922,9 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'roof' && k === 'inclSobre') { if (!r) return; if (v) delete r.inclPan; else r.inclPan = Math.max(r.incl || 0, 15); }
   else if (pre === 'roof' && k === 'inclPan') { if (!r) return; r.inclPan = n ?? 0; }
   else if (pre === 'roof' && k === 'retiroPropio') { if (!r) return; if (v) { r.retiroPropio = true; if (r.setback == null) r.setback = retiroGeneral(p); } else delete r.retiroPropio; }
+  else if (pre === 'roof' && k === 'bajaSel') { if (!r) return; if (v === 'norte') { delete r.bajaPan; delete r.alNorte; } else { r.bajaPan = v; } }   /* antes quedaba detrás de la regla general y no hacía nada */
+  else if (pre === 'roof' && (k === 'bajaAng' || k === 'bajaPre')) { if (!r) return; const a = k === 'bajaPre' ? +v : n; if (a == null || !isFinite(a)) return; r.bajaAng = Math.round((((a % 360) + 360) % 360) * 100) / 100; delete r.baja; }
   else if (pre === 'roof') { if (!r) return; if (k === 'setback') r.setback = (n ?? .4) * 1000; else if (k === 'sepFila') r.sepFila = (n ?? 2) * 10; else if (['ang', 'incl'].includes(k)) r[k] = n ?? 0; else { r[k] = v; if (k === 'modo' && v === 'manual' && !(r.bloques || []).length) r.bloques = []; } }
-  else if (pre === 'roof' && k === 'bajaSel') { if (!r) return; if (v === 'norte') { delete r.bajaPan; delete r.alNorte; } else { r.bajaPan = v; } }
   else if (pre === 'b' && k === 'bajaSel') { const bl = bloqueSel(); if (!bl) return; if (v === 'norte') { delete bl.baja; delete bl.alNorte; } else { bl.baja = v; } }
   else if (pre === 'b' && k === 'inclHereda') { const bl = bloqueSel(); if (!bl) return; if (v) delete bl.incl; else bl.incl = inclPanelesDe(r); }
   else if (pre === 'b') { const bl = bloqueSel(); if (!bl) return; if (k === 'sep') bl.sep = (n ?? 2) * 10; else if (['f', 'c', 'ang', 'incl'].includes(k)) bl[k] = +v; else bl[k] = v; }
@@ -1918,9 +1955,9 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'hoja' && k === 'vista') { p.vistaEquipos = v; }
   else if (pre === 'hoja' && k === 'pisoTxt') { const t = String(v).trim(); if (t) p.pisoTxt = t; else delete p.pisoTxt; }
   else if (pre === 'hoja' && k === 'pisoTam') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete p.pisoTam; else p.pisoTam = Math.max(.2, t); }
-  else if (pre === 'hoja' && k === 'encerrar') { if (v) delete p.encerrarStrings; else p.encerrarStrings = false; }
+  else if (pre === 'hoja' && k === 'encerrar') { if (v) p.encerrarStrings = true; else delete p.encerrarStrings; }
   else if (pre === 'hoja' && k === 'nombreDentro') { if (v) p.nombreDentro = true; else delete p.nombreDentro; }
-  else if (pre === 'hoja' && k === 'contornos') { if (v) delete p.ocultarContornos; else p.ocultarContornos = true; }
+  else if (pre === 'hoja' && k === 'contornos') { delete p.ocultarContornos; if (v) p.mostrarContornos = true; else delete p.mostrarContornos; }
   else if (pre === 'ruta' && k === 'etqVer') { const rt = obj.ruta(); if (!rt) return; (rt.etq ||= {}).oculta = !v; }
   else if (pre === 'eq' && k === 'etqVer') { const e = obj.eq(); if (!e) return; (e.etq ||= {}).oculta = !v; }
   else if (pre === 'ruta' && k === 'dash') { const rt = obj.ruta(); if (!rt) return; if (v) rt.dash = true; else delete rt.dash; }

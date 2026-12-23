@@ -11,7 +11,19 @@ export const escala = p => p.ref && p.ref.mm ? p.ref.mm / dist(p.ref.a, p.ref.b)
 export function droneGSD(p) { const d = p.drone; if (!d || !d.alt || !d.f35) return null; const H = (d.alt - (d.roofH || 0)) * 1000; if (H <= 0) return null; return H * 36 / (d.f35 * (d.fullW || p.w)); }
 export const panelDe = (p, r) => PANELES.find(x => x.id === ((r && r.panel) || p.panel)) || PANELES[0];
 export const inversorDe = p => INVERSORES.find(x => x.id === p.inversor) || INVERSORES[0];
-export const bajaDe = r => r.baja || 'abajo';
+/* Hacia dónde baja la pendiente del techo. r.bajaAng: ángulo de AutoCAD en el dibujo (0° = derecha, en contra del reloj),
+   en cualquier dirección. Sin él, r.baja ('abajo' | 'arriba' | 'izq' | 'der') respecto de las filas de paneles (proyectos
+   antiguos). Devuelve el vector unitario en el sistema de las filas (Y hacia abajo), su nombre más cercano y el ángulo. */
+const VEC_BAJA = { abajo: [0, 1], arriba: [0, -1], izq: [-1, 0], der: [1, 0] };
+export function dirBaja(r) {
+  const a = (r.ang || 0) * Math.PI / 180;
+  let lx, ly, ang;
+  if (r.bajaAng != null) { const A = r.bajaAng * Math.PI / 180, vx = Math.cos(A), vy = -Math.sin(A); lx = vx * Math.cos(a) + vy * Math.sin(a); ly = -vx * Math.sin(a) + vy * Math.cos(a); ang = ((r.bajaAng % 360) + 360) % 360; }
+  else { [lx, ly] = VEC_BAJA[r.baja] || VEC_BAJA.abajo; const vx = lx * Math.cos(a) - ly * Math.sin(a), vy = lx * Math.sin(a) + ly * Math.cos(a); ang = ((Math.atan2(-vy, vx) * 180 / Math.PI) % 360 + 360) % 360; }
+  const nombre = Math.abs(ly) >= Math.abs(lx) ? (ly < 0 ? 'arriba' : 'abajo') : (lx < 0 ? 'izq' : 'der');
+  return { lx, ly, nombre, ang, desfase: Math.asin(Math.min(1, Math.min(Math.abs(lx), Math.abs(ly)))) * 180 / Math.PI };
+}
+export const bajaDe = r => dirBaja(r).nombre;
 
 /* Medida en planta (mm) de un equipo dibujado: la del modelo elegido o la del símbolo.
    El inversor usa el modelo del proyecto. En planta se ve ancho × prof (lo que sobresale del muro). */
@@ -88,8 +100,10 @@ export function bajaNorte(p, A) {
 export function geomTecho(p, r, s) {
   const P = panelDe(p, r), a = (r.ang || 0) * Math.PI / 180, c = centroid(r.poly), rad = Math.PI / 180;
   const inclPan = r.inclPan ?? null, bajaP = (inclPan != null && (r.bajaPan || (r.alNorte !== false && bajaNorte(p, a)))) || bajaDe(r);
-  const vertT = ['abajo', 'arriba'].includes(bajaDe(r)), vert = ['abajo', 'arriba'].includes(bajaP), csT = Math.cos((r.incl || 0) * rad), csP = inclPan != null ? Math.cos(inclPan * rad) : csT;
-  const fxT = vertT ? s : s / csT, fyT = vertT ? s / csT : s, fx = vert ? s : s / csP, fy = vert ? s / csP : s;
+  const D = dirBaja(r), tb = Math.tan((r.incl || 0) * rad), vert = ['abajo', 'arriba'].includes(bajaP), csP = inclPan != null ? Math.cos(inclPan * rad) : 1;
+  // en planta el techo se ve acortado a lo largo de su pendiente, vaya hacia donde vaya: largo real = largo en planta · √(1 + (tan β · cos θ)²)
+  const fxT = s * Math.hypot(1, tb * D.lx), fyT = s * Math.hypot(1, tb * D.ly);
+  const fx = inclPan != null ? (vert ? s : s / csP) : fxT, fy = inclPan != null ? (vert ? s / csP : s) : fyT;
   const o = r.orient || 'v', wmm = o === 'v' ? P.w : P.h, hmm = o === 'v' ? P.h : P.w;
   return { P, a, c, s, fx, fy, fxT, fyT, inclPan, vert, o, wmm, hmm, baja: bajaP, pw: wmm / fx, ph: hmm / fy, gx: GAP_COL / fx };
 }
@@ -129,7 +143,7 @@ export function calcular(p) {
     if (!r.closed || r.poly.length < 3) return;
     const G = geomTecho(p, r, s), { a, c, fx, fy, pw, ph, gx, P } = G, ret = retiroDe(p, r), sx = ret / G.fxT, sy = ret / G.fyT;
     out.porTecho[ri].wp = P.wp;
-    out.porTecho[ri].area = polyArea(r.poly.map(q => rotP(q, c, -a))) * G.fxT * G.fyT / 1e6;
+    out.porTecho[ri].area = polyArea(r.poly) * s * s / Math.cos((r.incl || 0) * Math.PI / 180) / 1e6;   // área real: la de la planta / cos β
     const off = new Set(r.off || []);
     if (r.modo === 'manual') {
       const rpx = ret / s, nb = r.poly.length;
@@ -329,3 +343,27 @@ export function calcStrings(p, R = calcular(p)) {
 
 /* Tramos del alimentador (según la configuración del sistema): ver js/tramos.js */
 export { calcCA } from './tramos.js';
+
+/* Los paneles automáticos se nombran por techo, fila y posición en la fila (cm): «t…:a:fila:xcm». Si después se cambia la
+   inclinación, el retiro o el contorno del techo, esas posiciones se corren y un string queda apuntando a paneles que ya
+   no existen (no se cuentan ni se numeran). Aquí cada panel perdido se engancha al panel libre más cercano de la misma
+   fila (o de la vecina), si está a no más de 1,5 paneles de distancia. Cambia p.strings; devuelve cuántos reparó. */
+export function repararStrings(p, R) {
+  const s = escala(p); if (!s || !R || !R.porKey) return 0;
+  const usadas = new Set(p.strings.flatMap(st => st.panels.filter(k => R.porKey.has(k)))), libres = new Map();
+  R.validos.forEach(pn => { if (pn.row == null || pn.xcm == null || usadas.has(pn.key)) return; const k = pn.rid + ':' + pn.row; if (!libres.has(k)) libres.set(k, []); libres.get(k).push(pn); });
+  let n = 0;
+  p.strings.forEach(st => {
+    st.panels = st.panels.map(k => {
+      if (R.porKey.has(k)) return k;
+      const m = /^(.+):a:(\d+):(-?\d+)$/.exec(k); if (!m) return k;
+      const rid = m[1], row = +m[2], xcm = +m[3]; let best = null, bd = Infinity, lista = null;
+      for (const dr of [0, -1, 1]) (libres.get(rid + ':' + (row + dr)) || []).forEach(pn => {
+        const w = dist(pn.q[0], pn.q[1]) * s / 10, dx = Math.abs(pn.xcm - xcm); if (dx > 1.5 * w) return;
+        const d = dx + Math.abs(dr) * w; if (d < bd) { bd = d; best = pn; lista = libres.get(rid + ':' + (row + dr)); } });
+      if (!best) return k;
+      lista.splice(lista.indexOf(best), 1); n++; return best.key;
+    });
+  });
+  return n;
+}

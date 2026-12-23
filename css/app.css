@@ -837,3 +837,10 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
   .inf-op { flex-wrap: wrap; height: auto; min-height: 30px; row-gap: 4px; padding: 4px 8px; }
   .inf-op .op-herr b { max-width: 130px; } .op-num .in { width: 52px; padding: 0 3px; } .op-u { display: none; }
 }
+/* Pendiente del techo en cualquier dirección: flecha, ángulo y botones rápidos */
+.pend-fila { display: flex; align-items: center; gap: 8px; }
+.pend-dial { width: 30px; height: 30px; flex: none; color: var(--ed-mut); }
+.pend-fila .fi { width: 86px; flex: none; }
+.pend-fila .fi .in { width: 100%; }
+.pend-pre { flex: 1; }
+.aviso-pend { color: #FFD77A; }

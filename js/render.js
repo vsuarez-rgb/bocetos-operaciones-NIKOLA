@@ -121,8 +121,8 @@ export function dibujar(g, p, V, o) {
   if (vis('techos')) p.roofs.forEach((r, i) => {
     if (!r.poly.length) return;
     const pts = r.poly.map(T), act = esSel(o, 'roof', r.id);
-    // Contorno delgado; con p.ocultarContornos no se dibuja (salvo mientras se dibuja el techo o si está elegido)
-    const oculto = p.ocultarContornos && r.closed && !act && o.step !== 'techos';
+    // Contorno delgado: no se dibuja salvo que se pida (p.mostrarContornos, en Cotas, etiquetas y textos), mientras se dibuja el techo o si está elegido
+    const oculto = !p.mostrarContornos && r.closed && !act && o.step !== 'techos';
     path(g, pts, r.closed);
     if (r.closed && !plot && !oculto) { g.fillStyle = act ? 'rgba(250,183,4,.10)' : 'rgba(255,255,255,.04)'; g.fill(); }
     if (!oculto) { g.lineWidth = (act ? 1.6 : .8) * TRAZO * u; g.strokeStyle = plot ? '#2b2b2b' : act ? '#FAB704' : '#FFFFFF'; g.stroke(); }
@@ -240,7 +240,7 @@ export function dibujar(g, p, V, o) {
     let top = null;
     porTecho.forEach(pts => {
       const h = orientCW(hull(pts)), poly = inflar(h, pad).map(T);
-      if (p.encerrarStrings !== false) { path(g, poly, true); g.lineJoin = 'round'; g.lineWidth = 1.1 * u; g.strokeStyle = plot ? (col === '#FFE14D' ? '#C9A800' : col) : col; g.stroke(); }
+      if (p.encerrarStrings === true || (!plot && o.step === 'strings')) { /* encerrados solo si se pide (en Cotas, etiquetas y textos); en el paso Strings, siempre en pantalla */ path(g, poly, true); g.lineJoin = 'round'; g.lineWidth = 1.1 * u; g.strokeStyle = plot ? (col === '#FFE14D' ? '#C9A800' : col) : col; g.stroke(); }
       const tp = poly.reduce((m, q) => q[1] < m[1] ? q : m, poly[0]); if (!top || tp[1] < top[1]) top = tp;
     });
     if (top && o.rotulos !== false) {
