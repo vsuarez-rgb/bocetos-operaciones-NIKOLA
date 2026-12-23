@@ -17,6 +17,7 @@ import { vistaLamina, panelLamina, accionLamina, faltantesUni } from './lamina.j
 import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
+import { anguloDe, dirDe, puntoPolar, girarPunto, cambiarLado, seCruza } from './lados.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
@@ -154,7 +155,7 @@ function render() {
   ${esPagina() ? '' : barraHojas()}
   ${esPagina() ? '' : `<footer class="cmd">
     <div class="cmd-log" id="cmdLog">${E.cmdLog.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>
-    <label class="cmd-in"><span id="cmdPrompt">Comando:</span><input id="cmdIn" autocomplete="off" spellcheck="false" placeholder="Escribe un comando (AYUDA) o una distancia en metros"></label>
+    <label class="cmd-in"><span id="cmdPrompt">Comando:</span><input id="cmdIn" autocomplete="off" spellcheck="false" placeholder="Escribe un comando (AYUDA) · al dibujar: el largo en metros y Tab para el ángulo"></label>
   </footer>
   <div class="status">
     <span id="coords">X 0,00  Y 0,00 m</span>
@@ -524,7 +525,9 @@ function dibujarTodo() {
   dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala',
     temp: (g2, T) => temporal(g2, T) });
   if (E.rejilla && s) rejilla(g, W, H, s);
+  ladosUI(g);
   cursor(g, W, H);
+  dynUI();
   if (['equipos', 'etiquetas'].includes(E.step) && E.normas) avisosNormas(g);
   const n = $('#kN'); if (n) { const RP = E.RP || E.R, T = totales(); n.textContent = RP.n; $('#kK').textContent = fmt(T.kwp, 2); $('#kS').textContent = T.nStr; }   // totales del proyecto, en cualquier hoja
 }
@@ -553,6 +556,11 @@ function temporal(g, T) {
   else if (t && t.tipo === 'poly' && m) { const pts = [...t.pts, m]; linea(pts, t.col || '#FAB704', t.dash || [6, 4]); if (t.pts.length) etiqueta(t.pts[t.pts.length - 1], m); }
   if (t && t.tipo === 'linea' && m && E.tool === 'figura') { g.beginPath(); if (E.figK === 'circ') { const a = T(t.a); g.arc(a[0], a[1], dist(a, T(m)), 0, Math.PI * 2); } else rectDe(T(t.a), T(m)).forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.setLineDash([6, 4]); g.strokeStyle = E.figCol; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
   if (t && t.tipo === 'linea' && m) { linea([t.a, m], '#FAB704', [6, 4]); etiqueta(t.a, m); }
+  // ángulo del tramo, medido como en AutoCAD: desde la horizontal hacia la derecha, en contra del reloj
+  const dt = m && dynTipo();
+  if (dt && dt.k === 'polar' && dist(dt.base, m) * E.V.k > 24) { const b = T(dt.base), ang = anguloDe(dt.base, m), r = Math.min(34, dist(b, T(m)) * .6);
+    g.save(); g.strokeStyle = 'rgba(250,183,4,.55)'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + r + 12, b[1]); g.stroke();
+    g.setLineDash([]); g.beginPath(); g.arc(b[0], b[1], r, 0, -ang * Math.PI / 180, true); g.stroke(); g.restore(); }
   if (E.D && (E.D.kind === 'ventana' || E.D.kind === 'ventanaSel')) { const a = T(E.D.a), b = T(E.D.b), izq = E.D.b[0] >= E.D.a[0]; g.fillStyle = izq ? 'rgba(61,123,255,.15)' : 'rgba(47,208,107,.15)'; g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); g.setLineDash(izq ? [] : [6, 4]); g.strokeStyle = izq ? '#3D7BFF' : '#2FD06B'; g.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); g.setLineDash([]); }
   if (E.D && E.D.kind === 'nuevaZona') { const z = zonaDeArrastre(E.D.a, E.D.b), pts = zonaPoly(z).map(T); g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.strokeStyle = ZONAS[E.zonaK].c; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
   // fantasma del bloque o equipo por poner
@@ -574,6 +582,10 @@ function puntosRef() {
 }
 function cursorFoto() {
   if (!E.mouse) return null;
+  if (E.forzado) { E.snap = null; return [...E.forzado]; }   // punto exacto confirmado en la entrada dinámica
+  return aplicarDyn(cursorLibre());
+}
+function cursorLibre() {
   let q = aFoto(...E.mouse); E.snap = null;
   if (E.refent && ['ref', 'roof', 'ruta', 'cota', 'equipo', 'figpan', 'figura'].includes(E.tool)) {
     let best = 10 / E.V.k, bq = null; puntosRef().forEach(v => { const d = dist(v, q); if (d < best) { best = d; bq = v; } });
@@ -582,6 +594,87 @@ function cursorFoto() {
   const base = E.temp && (E.temp.pts ? E.temp.pts[E.temp.pts.length - 1] : E.temp.a);
   if (E.orto && base) q = Math.abs(q[0] - base[0]) > Math.abs(q[1] - base[1]) ? [q[0], base[1]] : [base[0], q[1]];
   return q;
+}
+
+/* ---------- Entrada dinámica (como la de AutoCAD) ----------
+   Mientras se dibuja, junto al cursor hay dos casillas: largo (m) y ángulo (°). Escribir un número va al largo; Tab pasa
+   al ángulo (y de vuelta). Lo escrito queda fijo (candado) y el cursor solo elige lo que falta: con el largo fijo, la
+   dirección; con el ángulo fijo, hasta dónde llega. Enter o espacio ponen el punto. En el rectángulo son ancho y alto;
+   en el círculo, el radio. El ángulo es el de AutoCAD: 0° a la derecha y positivo en contra del reloj. */
+const DYN_HERR = ['ruta', 'roof', 'figura', 'figpan', 'cota', 'medir', 'ref'];
+function dynTipo() {
+  const t = E && E.temp; if (!t || !DYN_HERR.includes(E.tool)) return null;
+  const base = t.pts ? t.pts[t.pts.length - 1] : t.a; if (!base) return null;
+  const k = E.tool === 'figura' && t.tipo === 'linea' ? (E.figK === 'circ' ? 'circ' : 'rect') : 'polar';
+  return { base, k, campos: k === 'rect' ? [['Ancho', 'm'], ['Alto', 'm']] : k === 'circ' ? [['Radio', 'm']] : [['Largo', 'm'], ['Ángulo', '°']] };
+}
+const dynFijo = () => !!(E.dyn && (E.dyn.v[0] != null || E.dyn.v[1] != null));
+const numTxt = (v, d) => String(Math.round(v * 10 ** d) / 10 ** d).replace('.', ',');   // sin separador de miles: se puede volver a leer
+function aplicarDyn(q) {
+  const t = dynTipo(), D = E.dyn; if (!t || !q || !dynFijo()) return q;
+  const s = escala(E.p), b = t.base, px = m => m * 1000 / s, v0 = s ? D.v[0] : null, v1 = D.v[1];
+  if (t.k === 'rect') { const sx = Math.sign(q[0] - b[0]) || 1, sy = Math.sign(q[1] - b[1]) || 1; E.snap = null;
+    return [v0 != null ? b[0] + sx * px(v0) : q[0], v1 != null && s ? b[1] + sy * px(v1) : q[1]]; }
+  if (v0 == null && (t.k === 'circ' || v1 == null)) return q;
+  E.snap = null;
+  const ang = t.k === 'polar' && v1 != null ? v1 : dist(b, q) > 1e-9 ? anguloDe(b, q) : 0, u = dirDe(ang);
+  const L = v0 != null ? px(v0) : Math.max(0, (q[0] - b[0]) * u[0] + (q[1] - b[1]) * u[1]);   // ángulo fijo: hasta la proyección del cursor
+  return puntoPolar(b, L, ang);
+}
+function dynUI() {
+  const t = dynTipo(); let el = $('#dynIn');
+  if (!t) { E.dyn = null; if (el) el.hidden = true; return; }
+  E.dyn ||= { v: [null, null], act: 0 };
+  if (!E.mouse || E.tool === 'pan') { if (el) el.hidden = true; return; }
+  if (!el || el.dataset.k !== t.k) { el?.remove(); el = crearDynUI(t); }
+  const s = escala(E.p), m = cursorFoto(), b = t.base, D = E.dyn;
+  const vivo = t.k === 'rect' ? [Math.abs(m[0] - b[0]), Math.abs(m[1] - b[1])].map(v => s ? numTxt(v * s / 1000, 2) : '') : [s ? numTxt(dist(b, m) * s / 1000, 2) : '', numTxt(dist(b, m) > 1e-9 ? anguloDe(b, m) : 0, 1)];
+  el.querySelectorAll('input').forEach(inp => { const i = +inp.dataset.i, fijo = D.v[i] != null, foco = document.activeElement === inp;
+    inp.closest('.dyn-f').classList.toggle('lock', fijo); inp.closest('.dyn-f').classList.toggle('act', foco || (D.act === i && !el.contains(document.activeElement)));
+    if (foco && inp._tipeado) return;
+    inp.value = fijo ? numTxt(D.v[i], i === 1 && t.k === 'polar' ? 2 : 3) : vivo[i];
+    if (foco) inp.select(); });
+  el.hidden = false;
+  const rc = $('#cv').getBoundingClientRect(), x = rc.left + E.mouse[0] + 20, y = rc.top + E.mouse[1] + 20;
+  el.style.left = Math.min(x, innerWidth - el.offsetWidth - 6) + 'px'; el.style.top = Math.min(y, innerHeight - el.offsetHeight - 6) + 'px';
+}
+function crearDynUI(t) {
+  const el = document.createElement('div'), s = escala(E.p); el.id = 'dynIn'; el.className = 'dyn-in'; el.dataset.k = t.k;
+  el.innerHTML = t.campos.map(([n, u], i) => { const sinEsc = u === 'm' && !s;
+    return `<label class="dyn-f"><span>${n}</span><input data-i="${i}" inputmode="decimal" autocomplete="off" spellcheck="false" ${sinEsc ? 'disabled placeholder="sin escala"' : ''}><em>${u}</em></label>`; }).join('');
+  document.body.appendChild(el);
+  el.addEventListener('input', ev => { const inp = ev.target, i = +inp.dataset.i, txt = inp.value.trim(), n = parseNum(txt), D = E.dyn; if (!D) return;
+    inp._tipeado = true;
+    const esAng = i === 1 && t.k === 'polar', vale = n != null && /^-?[\d.,]+$/.test(txt) && (esAng || n > 0);
+    D.v[i] = vale ? (esAng ? ((n % 360) + 360) % 360 : n) : null;   // vacío, a medio escribir o una letra: sin candado
+    dibujarTodo(); });
+  el.addEventListener('focusout', ev => { ev.target._tipeado = false; });
+  el.addEventListener('keydown', ev => { if (/^F\d+$/.test(ev.key)) return;   // F3 / F7 / F8 siguen funcionando
+    ev.stopPropagation(); const inp = ev.target, txt = inp.value.trim();
+    if (ev.key === 'Tab') { ev.preventDefault(); dynFoco(((+inp.dataset.i) + (ev.shiftKey ? -1 : 1) + t.campos.length) % t.campos.length); }
+    else if (ev.key === 'Enter' || (ev.key === ' ' && !/[a-z]/i.test(txt))) { ev.preventDefault();
+      if (txt && !/^-?[\d.,]+$/.test(txt)) { inp.value = ''; E.dyn.v[+inp.dataset.i] = null; $('#cv')?.focus(); ejecutar(txt); return; }   // una letra: es un comando (C cierra el techo…)
+      if (dynFijo()) dynConfirmar(); else { $('#cv')?.focus(); terminar(); } }
+    else if (ev.key === 'Escape') { ev.preventDefault(); if (dynFijo()) { E.dyn.v = [null, null]; inp._tipeado = false; $('#cv')?.focus(); dibujarTodo(); } else { $('#cv')?.focus(); cancelar(); } }
+    else if ((ev.ctrlKey || ev.metaKey) && ['z', 'y'].includes(ev.key.toLowerCase()) && !txt) { ev.preventDefault(); $('#cv')?.focus(); ev.key.toLowerCase() === 'z' ? deshacer() : rehacer(); } });
+  return el;
+}
+/* Lleva el foco a una casilla; con «ch» empieza a escribir ahí (la tecla que se apretó en el dibujo) */
+function dynFoco(i, ch) {
+  const t = dynTipo(); if (!t) return; E.dyn ||= { v: [null, null], act: 0 }; dynUI();
+  let inp = $(`#dynIn input[data-i="${i}"]`);
+  if (!inp || inp.disabled) { const otro = $(`#dynIn input:not([disabled])`); if (!otro) return; if (inp && inp.disabled) toast('La hoja no tiene escala: solo se puede fijar el ángulo'); inp = otro; }
+  E.dyn.act = +inp.dataset.i; inp.focus();
+  if (ch != null) { inp.value = ch; inp._tipeado = true; inp.dispatchEvent(new Event('input', { bubbles: true })); } else { inp._tipeado = false; inp.select(); }
+  dibujarTodo();
+}
+/* Pone el punto con lo escrito, como si se hubiera hecho clic justo ahí */
+function dynConfirmar() {
+  if (!dynTipo() || !E.mouse) return;
+  const q = cursorFoto(), m0 = E.mouse, rc = $('#cv').getBoundingClientRect(), sp = aPant(q);
+  E.forzado = q;
+  try { down({ pointerId: -1, button: 0, clientX: rc.left + sp[0], clientY: rc.top + sp[1] }); } finally { E.forzado = null; E.dyn = null; }
+  E.mouse = m0; dibujarTodo();
 }
 
 /* ---------- Búsqueda de objetos bajo el cursor ---------- */
@@ -698,6 +791,7 @@ function down(ev) {
   if (ev.button === 1 || E.tool === 'pan' || E.espacio) { E.D = { kind: 'pan', s: sp, o: [E.V.ox, E.V.oy] }; return; }
   if (ev.button !== 0) return;
   const q = cursorFoto(), raw = aFoto(...sp), p = E.p;
+  E.dyn = null;   // el punto ya se tomó con lo que estaba fijo; el tramo siguiente parte libre
   // Herramientas de dibujo
   if (E.tool === 'ref') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('Precise el segundo punto de la referencia:'); } else { antes(); p.ref = { a: E.temp.a, b: q, mm: p.ref && !p.ref.dron && p.ref.mm || null }; E.temp = null; E.tool = 'sel'; E.sel = { t: 'ref' }; despues(); render(); pedirMedidaRef(); } return; }
   // Medir distancia (DIST): dos clics, no deja nada dibujado
@@ -765,8 +859,11 @@ function down(ev) {
     else E.D = { kind: 'ventana', a: raw, b: raw };
     return;
   }
-  // Seleccionar
+  // Seleccionar · clic en la medida de un lado de lo elegido: escribir su largo y su ángulo
+  const li = E.tool === 'sel' ? ladoEnPant(sp) : null; if (li != null) { editarLado(li); return; }
   const gr = gripEn(raw); if (gr) { antes(); E.D = { kind: 'grip', gr, first: false }; return; }
+  // clic justo sobre el borde del techo o de los paneles elegidos: siguen elegidos (el doble clic edita ese lado)
+  if (E.tool === 'sel' && E.sel && ['roof', 'fig'].includes(E.sel.t) && ladoCerca(raw) != null) { panel(); dibujarTodo(); return; }
   if (E.step === 'paneles') return downPaneles(raw, ev);
   let o = objetoEn(raw); if (o && o.t === 'roof' && E.step === 'equipos') o = null;
   const MOVIBLES = ['equipo', 'zona', 'texto', 'norte', 'ruta', 'cota', 'fig', 'etq', 'forma'];
@@ -843,7 +940,9 @@ function up(ev) {
   dibujarTodo();
 }
 function wheel(ev) { ev.preventDefault(); const sp = ptEv(ev); zoom(ev.deltaY < 0 ? 1.15 : 1 / 1.15, sp[0], sp[1]); }
-function dbl(ev) { if (['ruta', 'figura'].includes(E.tool) && E.temp && E.temp.pts) { E.temp.pts.pop(); terminar(); return; } if (!E.temp) editarRapido(ptEv(ev)); }
+function dbl(ev) { if (['ruta', 'figura'].includes(E.tool) && E.temp && E.temp.pts) { E.temp.pts.pop(); terminar(); return; } if (E.temp) return;
+  const sp = ptEv(ev), li = E.tool === 'sel' && !textoRapido(sp) ? ladoCerca(aFoto(...sp)) : null;
+  if (li != null) editarLado(li); else editarRapido(sp); }
 /* ---------- Edición rápida: doble clic sobre cualquier texto o número del dibujo ----------
    Abre un cuadrito junto al texto con el texto y su tamaño. Enter guarda · Esc cancela · vacío = valor automático.
    Reutiliza los campos del panel (aplicar), así queda igual que editarlo desde la derecha. */
@@ -865,7 +964,123 @@ function textoRapido(sp) {
     tam: escala(p) ? { campo: 'tx.h', val: fmt((t.h || 400) / 1000, 2), num: true, u: 'm' } : pc('tx.f', t.f, 20, 600) };
   return null;
 }
-function cerrarRapido() { const d = $('#editRap'); if (d) d.remove(); }
+function cerrarRapido() { const d = $('#editRap'); if (d) { const f = d._alCerrar; d._alCerrar = null; d.remove(); if (f) f(); } }
+
+/* ---------- Largo y ángulo de cada lado de una figura ya dibujada ----------
+   Con una figura, línea, canalización, techo o paneles a mano elegidos, cada lado muestra su largo. Clic en esa medida
+   (o doble clic sobre el lado) abre un cuadrito con el largo y el ángulo: Tab pasa de uno al otro, Enter aplica.
+   El inicio del lado queda fijo. La manera de cambiarlo (estirar o solo la esquina) está en js/lados.js. */
+function ladosDe(s) {
+  const p = E.p; if (!s) return null;
+  if (s.t === 'forma') { const f = (p.figuras || []).find(x => x.id === s.id); if (!f || f.f === 'circ' || f.pts.length < 2) return null;
+    return { obj: f, pts: f.f === 'rect' ? rectDe(f.pts[0], f.pts[1]) : f.pts, cerrada: esCerrada(f), nombre: NOMBRE_FORMA[f.f] }; }
+  if (s.t === 'ruta') { const r = p.rutas.find(x => x.id === s.id); return r && r.pts.length >= 2 ? { obj: r, pts: r.pts, cerrada: false, nombre: 'Línea' } : null; }
+  if (s.t === 'roof') { const r = p.roofs.find(x => x.id === s.id); return r && r.closed && r.poly.length >= 3 ? { obj: r, pts: r.poly, cerrada: true, techo: true, nombre: 'Techo' } : null; }
+  if (s.t === 'fig') { const f = (p.figPaneles || []).find(x => x.id === s.id); return f && f.pts.length >= 3 ? { obj: f, pts: f.pts, cerrada: true, nombre: 'Paneles' } : null; }
+  return null;
+}
+const nLados = L => L.cerrada ? L.pts.length : L.pts.length - 1;
+function ladosUI(g) {
+  E.ladosHit = [];
+  if (E.tool !== 'sel' || E.D || E.temp || !E.capas) return;
+  const L = ladosDe(E.sel); if (!L) return;
+  const s = escala(E.p), P = L.pts, n = P.length, c = L.cerrada ? aPant(centroid(P)) : null, ed = E.ladoEd;
+  g.save(); g.font = "11px 'Archivo Narrow', Arial"; g.textBaseline = 'middle';
+  for (let i = 0; i < nLados(L); i++) {
+    const A = aPant(P[i]), B = aPant(P[(i + 1) % n]), lp = dist(A, B), editando = ed && ed.i === i;
+    if (editando) { g.strokeStyle = '#FAB704'; g.lineWidth = 3; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.fillStyle = '#FAB704'; g.beginPath(); g.arc(A[0], A[1], 4, 0, Math.PI * 2); g.fill(); }
+    if (lp < 28 && !editando) continue;
+    const txt = s ? `${fmt(dist(P[i], P[(i + 1) % n]) * s / 1000, 2)} m` : `${fmt(anguloDe(P[i], P[(i + 1) % n]), 1)}°`;
+    let nx = -(B[1] - A[1]) / (lp || 1), ny = (B[0] - A[0]) / (lp || 1);   // normal del lado; en una figura cerrada, hacia afuera
+    const M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; if (c && (M[0] - c[0]) * nx + (M[1] - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    const w = g.measureText(txt).width + 8, h = 15, x = M[0] + nx * 13 - w / 2, y = M[1] + ny * 13 - h / 2;
+    g.fillStyle = editando ? '#FAB704' : 'rgba(61,123,255,.92)'; g.fillRect(x, y, w, h);
+    g.fillStyle = editando ? '#111' : '#fff'; g.fillText(txt, x + 4, y + h / 2 + .5);
+    E.ladosHit.push({ i, caja: [x, y, x + w, y + h] });
+  }
+  g.restore();
+}
+const ladoEnPant = sp => { const h = (E.ladosHit || []).find(x => sp[0] >= x.caja[0] && sp[0] <= x.caja[2] && sp[1] >= x.caja[1] && sp[1] <= x.caja[3]); return h ? h.i : null; };
+function ladoCerca(q) {
+  const L = ladosDe(E.sel); if (!L) return null; const n = L.pts.length; let best = tol(), bi = null;
+  for (let i = 0; i < nLados(L); i++) { const d = distSeg(q, L.pts[i], L.pts[(i + 1) % n]); if (d < best) { best = d; bi = i; } }
+  return bi;
+}
+/* Aplica el cambio al objeto: rectángulo que se gira o pierde una esquina pasa a figura libre; el techo gira sus paneles */
+function aplicarLado(L, i, largoPx, ang, modo) {
+  const o = L.obj, r = cambiarLado(L.pts, i, L.cerrada, { largo: largoPx, ang, modo }), P = r.pts;
+  if (L.cerrada && seCruza(P)) return 'La figura quedaría cruzada sobre sí misma: usa un largo distinto o «Solo la esquina».';
+  if (o.f === 'rect') { const recto = Math.abs(P[0][1] - P[1][1]) < 1e-6 && Math.abs(P[1][0] - P[2][0]) < 1e-6 && Math.abs(P[2][1] - P[3][1]) < 1e-6 && Math.abs(P[3][0] - P[0][0]) < 1e-6;
+    if (recto) o.pts = [P[0], P[2]]; else { o.f = 'poly'; o.pts = P; } }
+  else if (L.techo) {
+    o.poly = P;
+    if (r.giro) { const a = L.pts[i], n180 = v => { let x = ((v + 90) % 180 + 180) % 180 - 90; return Math.round(x * 100) / 100; };
+      o.ang = n180((o.ang || 0) - r.giro);   // r.ang y b.ang van en grados de la hoja (Y hacia abajo): el giro en pantalla es al revés
+      (o.bloques || []).forEach(b => { const q = girarPunto([b.x, b.y], a, r.giro); b.x = q[0]; b.y = q[1]; if (b.ang != null) b.ang = n180(b.ang - r.giro); }); }
+  }
+  else o.pts = P;
+  return '';
+}
+function editarLado(i) {
+  const L = ladosDe(E.sel); if (!L || i == null || i >= nLados(L)) return;
+  cerrarRapido();
+  const p = E.p, sc = escala(p), o = L.obj, o0 = clone(o), n = L.pts.length, a = L.pts[i], b = L.pts[(i + 1) % n];
+  const L0 = dist(a, b), A0 = anguloDe(a, b), reponer = () => { Object.keys(o).forEach(k => delete o[k]); Object.assign(o, clone(o0)); };
+  E.ladoModo ||= 'estirar'; E.ladoEd = { i };
+  const notaModo = m => L.cerrada ? (m === 'estirar' ? `Se estira toda la figura en la dirección del lado (como ESTIRAR de AutoCAD)${o.f === 'rect' ? ': sigue siendo rectángulo' : ''}. El ángulo gira la figura entera desde el inicio del lado (punto amarillo).` : 'Solo se mueve la esquina final del lado; el lado siguiente se ajusta.')
+    : (m === 'estirar' ? 'El resto de la línea se mueve y gira con este tramo, sin cambiar su forma.' : 'Solo se mueve el punto final del tramo; el tramo siguiente se ajusta.');
+  const div = document.createElement('div'); div.id = 'editRap'; div.className = 'edit-rap edit-lado';
+  div.innerHTML = `<b>${esc(L.nombre)} · lado ${i + 1} de ${nLados(L)}</b>
+    <div class="row er-lado"><label class="f"><span>Largo</span><span class="fi"><input class="in" data-k="L" inputmode="decimal" autocomplete="off" value="${sc ? numTxt(L0 * sc / 1000, 3) : ''}" ${sc ? '' : 'disabled placeholder="sin escala"'}><em>m</em></span></label>
+      <label class="f"><span>Ángulo</span><span class="fi"><input class="in" data-k="A" inputmode="decimal" autocomplete="off" value="${numTxt(A0, 2)}"><em>°</em></span></label></div>
+    <div class="seg er-modo" role="group">${[['estirar', L.cerrada ? 'Estirar la figura' : 'Mover el resto'], ['esquina', 'Solo la esquina']].map(([k, t]) => `<button type="button" data-modo="${k}" aria-pressed="${E.ladoModo === k}">${t}</button>`).join('')}</div>
+    <p class="mut er-nota">${notaModo(E.ladoModo)}</p><p class="mut er-err" hidden></p>
+    <p class="mut">Tab cambia entre largo y ángulo · Enter aplica · Esc cancela. Ángulo como en AutoCAD: 0° a la derecha, en contra del reloj.</p>
+    <div class="row"><button class="btn sm pri" data-er="ok">Aplicar (Enter)</button><button class="btn sm" data-er="no">Cancelar</button></div>`;
+  document.body.appendChild(div);
+  const rc = $('#cv').getBoundingClientRect(), M = aPant(lerp(a, b, .5)), x = Math.min(rc.left + M[0] + 16, innerWidth - div.offsetWidth - 8), y = Math.min(rc.top + M[1] + 16, innerHeight - div.offsetHeight - 8);
+  div.style.left = Math.max(8, x) + 'px'; div.style.top = Math.max(8, y) + 'px';
+  const inL = div.querySelector('[data-k="L"]'), inA = div.querySelector('[data-k="A"]'), err = div.querySelector('.er-err');
+  // lo escrito: null = sin cambio; error en texto si no se puede. Una casilla con el mismo texto que mostraba al abrir
+  // no cambia nada: así el valor redondeado que se ve (5,1° de un lado a 5,1022°) no gira ni estira la figura.
+  const txt0L = inL.value.trim(), txt0A = inA.value.trim();
+  const leer = () => {
+    const tl = inL.value.trim(), ta = inA.value.trim(), nl = parseNum(tl), na = parseNum(ta);
+    if (sc && tl && !(nl > 0)) return { error: 'El largo tiene que ser un número mayor que cero (en metros).' };
+    if (ta && na == null) return { error: 'El ángulo tiene que ser un número (en grados).' };
+    const largo = sc && tl && tl !== txt0L ? nl * 1000 / sc : null;
+    const ang = ta && ta !== txt0A ? ((na % 360) + 360) % 360 : null;
+    return { largo, ang };
+  };
+  let hecho = false;
+  const vista = () => { reponer(); const v = leer(); err.hidden = !v.error; err.textContent = v.error || '';
+    if (!v.error && (v.largo != null || v.ang != null)) { const m = aplicarLado(L, i, v.largo, v.ang, E.ladoModo); if (m) { reponer(); err.hidden = false; err.textContent = m; } }
+    recalcular(); dibujarTodo(); };
+  const salir = () => { E.ladoEd = null; $('#cv')?.focus(); };
+  const cancelarL = () => { if (!hecho) { reponer(); recalcular(); } salir(); dibujarTodo(); };
+  const aplicarL = () => {
+    const v = leer(); if (v.error) { err.hidden = false; err.textContent = v.error; return; }
+    reponer(); if (v.largo == null && v.ang == null) { div._alCerrar = null; cerrarRapido(); cancelarL(); return; }
+    const m = aplicarLado(L, i, v.largo, v.ang, E.ladoModo); reponer();   // primero se prueba; si no se puede, no se toca el historial
+    if (m) { err.hidden = false; err.textContent = m; recalcular(); dibujarTodo(); return; }
+    antes(); aplicarLado(L, i, v.largo, v.ang, E.ladoModo);
+    hecho = true; div._alCerrar = null; cerrarRapido(); salir();
+    const Ln = ladosDe(E.sel), P = Ln ? Ln.pts : null;
+    log(`LADO ${i + 1}  ${P && sc ? fmt(dist(P[i], P[(i + 1) % P.length]) * sc / 1000, 3) + ' m  ' : ''}${P ? fmt(anguloDe(P[i], P[(i + 1) % P.length]), 2) + '°' : ''}`);
+    despues();
+  };
+  div._alCerrar = cancelarL;   // cerrar el cuadrito de cualquier otra forma (clic en el dibujo…) deja la figura como estaba
+  const primero = sc ? inL : inA; setTimeout(() => { if (div.isConnected) { primero.focus(); primero.select(); } }, 0);   // después del clic, que deja el foco en el dibujo
+  div.addEventListener('input', vista);
+  div.addEventListener('keydown', ev => { ev.stopPropagation();
+    if (ev.key === 'Tab' && ev.target.matches('input')) { ev.preventDefault(); const otro = ev.target === inL ? inA : (sc ? inL : inA); otro.focus(); otro.select(); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); aplicarL(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); cerrarRapido(); } });
+  div.addEventListener('click', ev => { const bm = ev.target.closest('[data-modo]');
+    if (bm) { E.ladoModo = bm.dataset.modo; div.querySelectorAll('[data-modo]').forEach(x => x.setAttribute('aria-pressed', x === bm)); div.querySelector('.er-nota').textContent = notaModo(E.ladoModo); vista(); return; }
+    const bt = ev.target.closest('[data-er]'); if (!bt) return; if (bt.dataset.er === 'ok') aplicarL(); else cerrarRapido(); });
+  dibujarTodo();
+}
 /* Quitar una de las dos cotas de un equipo (ancho «w» o alto «h») sin borrar el equipo. Si ya faltaba la otra,
    se apagan sus medidas (verMed = false); al volver a mostrarlas aparecen las dos. */
 function quitarMedida(id, lado) {
@@ -1043,6 +1258,13 @@ function teclas(ev) {
   if (ev.key === 'F7') { ev.preventDefault(); toggle('rejilla'); return; }
   if (ev.key === 'F8') { ev.preventDefault(); toggle('orto'); return; }
   if (enInput) return;
+  // entrada dinámica mientras se dibuja: un número va al largo, Tab pasa al ángulo (como en AutoCAD)
+  if (ev.target.id !== 'cmdIn' && dynTipo() && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.key === 'Tab') { ev.preventDefault(); dynFoco(ev.shiftKey ? 0 : (E.dyn && E.dyn.act === 0 ? 1 : 0)); return; }
+    if (/^[\d.,-]$/.test(ev.key)) { ev.preventDefault(); dynFoco(E.dyn ? E.dyn.act : 0, ev.key); return; }
+    if (ev.key === 'Enter' && dynFijo()) { ev.preventDefault(); dynConfirmar(); return; }
+    if (ev.key === 'Escape' && dynFijo()) { ev.preventDefault(); E.dyn.v = [null, null]; dibujarTodo(); return; }
+  }
   if (ev.key === 'Escape' && $('#flyout')) { ev.preventDefault(); cerrarFlyout(); return; }
   if (ev.key === 'Escape') { ev.preventDefault(); if (E.temp || E.D) cancelar(); else { E.sel = null; E.esperando = null; panel(); dibujarTodo(); prompt('Comando:'); } return; }
   if (ev.key === ' ' && ev.target.id !== 'cmdIn') { ev.preventDefault(); if (!E.espacio) { E.espacio = true; } return; }
@@ -1074,13 +1296,11 @@ function ejecutar(v) {
   if (E.esperando === 'cota') { const c = E.sel && E.sel.t === 'cota' && p.cotas.find(x => x.id === E.sel.id); E.esperando = null; if (c) { antes(); c.txt = n != null ? String(v).replace('.', ',') : v; log(`COTA  ${textoCota(p, c)}`); despues(); } prompt('COTA  Precise el primer punto (Esc para terminar):'); $('#cv')?.focus(); return; }
   if (E.esperando === 'ref') { if (n && n > 0) { antes(); p.ref.mm = n * 1000; delete p.ref.dron; E.esperando = null; log(`Referencia = ${fmt(n, 2)} m · 1 px = ${fmt(escala(p), 1)} mm`); prompt('Comando:'); despues(); render(); } else log('Escribe el largo en metros, por ejemplo 9,37'); return; }
   // distancia directa: siguiente punto en la dirección del cursor
-  if (n != null && E.temp && E.mouse) {
-    const s = escala(p); if (!s) return log('Primero define la escala');
-    const base = E.temp.pts ? E.temp.pts[E.temp.pts.length - 1] : E.temp.a, m = cursorFoto(), d = dist(base, m) || 1, L = n * 1000 / s;
-    const q = [base[0] + (m[0] - base[0]) / d * L, base[1] + (m[1] - base[1]) / d * L];
-    if (E.temp.pts) E.temp.pts.push(q);
-    else { const rc = $('#cv').getBoundingClientRect(), sp = aPant(q), rf = E.refent, ro = E.orto; E.refent = false; E.orto = false; down({ pointerId: -1, button: 0, clientX: rc.left + sp[0], clientY: rc.top + sp[1] }); E.refent = rf; E.orto = ro; }
-    dibujarTodo(); return;
+  // (respeta el ángulo si se fijó en la entrada dinámica)
+  if (n != null && E.temp && E.mouse && dynTipo()) {
+    if (!escala(p)) return log('Primero define la escala');
+    if (!(n > 0)) return log('El largo tiene que ser mayor que cero');
+    (E.dyn ||= { v: [null, null], act: 0 }).v[0] = n; dynConfirmar(); return;
   }
   const c = v.toUpperCase().split(/\s+/), k = c[0];
   const herr = (t, paso) => { if (paso && E.step !== paso) irPaso(paso); E.tool = t; E.temp = null; render(); pista(); };
@@ -1138,12 +1358,12 @@ function textoPista() {
   const p = E.p, t = E.tool;
   return {
     ref: p.ref ? 'Clic en dos puntos para trazar otra referencia' : 'Clic en los dos extremos de algo que mediste (un borde del techo)',
-    roof: 'Clic en cada esquina · Enter o clic en la primera esquina cierra · escribe metros para un largo exacto',
+    roof: 'Clic en cada esquina · Enter o clic en la primera esquina cierra · escribe el largo en metros y Tab para el ángulo',
     zona: E.zonaForma === 'circ' ? 'Arrastra desde el centro para un círculo · clic en una zona para editarla' : 'Arrastra para marcar la zona · clic en una zona para editarla',
     str: 'Clic en un panel lo agrega o quita del string activo · arrastra una ventana para varios (Shift quita)',
-    equipo: `Clic donde va ${EQUIPOS[E.eqK].n.toLowerCase()}`, ruta: 'Clic en cada punto del recorrido · Enter o doble clic termina',
+    equipo: `Clic donde va ${EQUIPOS[E.eqK].n.toLowerCase()}`, ruta: 'Clic en cada punto del recorrido · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo',
     cortar: 'Clic en un tramo de una línea: se quita solo ese tramo · Shift+clic la parte en dos en ese punto · Esc termina',
-    cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde' : 'Clic en una esquina y después en la opuesta') : 'Clic en cada punto · Enter o doble clic termina · escribe metros para un largo exacto', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
+    cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde · o escribe el radio en metros' : 'Clic en una esquina y después en la opuesta · o escribe el ancho, Tab y el alto en metros') : 'Clic en cada punto · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
     sel: E.step === 'etiquetas' ? 'Clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
   }[t] || '';
 }
@@ -1456,7 +1676,7 @@ function propsSel(s, { num, rango, seg }) {
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
       ${['riel', 'perfil'].includes(r.k) && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: r.k === 'perfil' ? 'Largo real del perfil' : 'Largo real del riel', u: 'm' }) : ''}
-      <dl class="dl"><dt>Largo</dt><dd>${escala(p) ? fmt(largoM(p, r.pts), 2) + ' m' : r.mManual ? fmt(r.mManual, 2) + ' m (escrito)' : '— (sin escala)'}</dd><dt>Vértices</dt><dd>${r.pts.length}</dd></dl><p class="mut">Arrastra los cuadros azules para mover vértices.</p>${del}`; }
+      <dl class="dl"><dt>Largo</dt><dd>${escala(p) ? fmt(largoM(p, r.pts), 2) + ' m' : r.mManual ? fmt(r.mManual, 2) + ' m (escrito)' : '— (sin escala)'}</dd><dt>Vértices</dt><dd>${r.pts.length}</dd></dl><p class="mut">Arrastra los cuadros azules para mover vértices. Clic en la medida de un tramo para escribir su largo o su ángulo (Tab cambia).</p>${del}`; }
   if (s.t === 'multi') { const N = { equipo: 'equipo(s)', ruta: 'línea(s) o canalización(es)', cota: 'cota(s)', texto: 'texto(s)', fig: 'figura(s) de paneles', zona: 'zona(s)', forma: 'figura(s)' }, c = {};
     s.items.forEach(x => { c[x.t] = (c[x.t] || 0) + 1; });
     return `<p class="mut">${Object.entries(c).map(([t, n]) => `${n} ${N[t] || t}`).join(' · ')}</p><p class="mut">Arrastra cualquiera para mover todo junto. Mayús + clic suma o quita uno. Supr borra todo lo elegido.</p>${del}`; }
@@ -1474,7 +1694,7 @@ function propsSel(s, { num, rango, seg }) {
       ${f.contar ? `${num('fig.n', f.n ?? '', { l: 'Cantidad de paneles', u: 'pan.' }, `placeholder="${f.tipo === 'grid' ? (f.f || 1) * (f.c || 1) + ' (filas × columnas)' : 'escríbela'}"`)}
         <label class="f"><span>Panel</span><select class="in" data-campo="fig.panel">${PANELES.map(x => `<option value="${x.id}" ${(f.panel || p.panel) === x.id ? 'selected' : ''}>${x.n}</option>`).join('')}</select></label>
         <dl class="dl"><dt>Se suman</dt><dd>${nPanelesFig(f)} paneles</dd></dl>` : ''}
-      <p class="mut">Arrastra los cuadros azules para ajustar las esquinas (en perspectiva también).</p>${del}`; }
+      <p class="mut">Arrastra los cuadros azules para ajustar las esquinas (en perspectiva también). Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia).</p>${del}`; }
   if (s.t === 'forma') { const f = (p.figuras || []).find(x => x.id === s.id); if (!f) return ''; const sc = escala(p), m = v => `${fmt(v * sc / 1000, 2)} m`;
     const tipos = f.pts.length === 2 ? ['linea', 'flecha', 'rect', 'circ'] : ['linea', 'flecha', 'poly'];
     const med = !sc ? '' : f.f === 'circ' ? `<dt>Radio</dt><dd>${m(dist(f.pts[0], f.pts[1]))}</dd>` : f.f === 'rect' ? `<dt>Tamaño</dt><dd>${m(Math.abs(f.pts[1][0] - f.pts[0][0]))} × ${m(Math.abs(f.pts[1][1] - f.pts[0][1]))}</dd>` : `<dt>Largo</dt><dd>${fmt(largoM(p, esCerrada(f) ? [...f.pts, f.pts[0]] : f.pts), 2)} m</dd>`;
@@ -1483,7 +1703,7 @@ function propsSel(s, { num, rango, seg }) {
       <div class="f"><span>Grosor</span>${seg('forma.gr', f.gr || 1, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</div>
       <label class="chk"><input type="checkbox" data-campo="forma.dash" ${f.dash ? 'checked' : ''}> Segmentada</label>
       ${esCerrada(f) ? `<div class="f"><span>Relleno</span>${seg('forma.rel', f.rel || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>` : ''}
-      ${med ? `<dl class="dl">${med}</dl>` : ''}<p class="mut">Arrástrala para moverla; los cuadros azules mueven sus puntos.</p>${del}`; }
+      ${med ? `<dl class="dl">${med}</dl>` : ''}<p class="mut">Arrástrala para moverla; los cuadros azules mueven sus puntos.${f.f !== 'circ' ? ' Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia): un rectángulo sigue siendo rectángulo.' : ''}</p>${del}`; }
   if (s.t === 'texto') { const t = p.textos.find(x => x.id === s.id); if (!t) return '';
     const guiaHtml = t.guia ? `<p class="mut">Tiene línea de referencia: arrastra el punto azul del extremo para moverla.</p><button class="btn sm" data-act="guia-quitar">Quitar la línea de referencia</button>` : '';
     const colTx = `<div class="f"><span>Color</span><div class="colores">${[['', 'Automático: blanco en pantalla, negro al imprimir'], ['#FFFFFF', 'Blanco'], ['#FFE14D', 'Amarillo'], ['#111111', 'Negro'], ['#FF3B3B', 'Rojo'], ['#00E5FF', 'Cian'], ['#FF3DFF', 'Magenta'], ['#2FD06B', 'Verde'], ['#FF9E3D', 'Naranjo'], ['#3D6BFF', 'Azul']].map(([c, n]) => `<button data-act="set" data-campo="tx.c" data-v="${c}" aria-pressed="${(t.c || '') === c}" style="--c:${c || 'linear-gradient(135deg,#fff 50%,#111 50%)'}" title="${n}"></button>`).join('')}</div></div>`;
@@ -1501,7 +1721,7 @@ function propsSel(s, { num, rango, seg }) {
       ${!sc && parseNum(c.txt) > 0 ? `<button class="btn sm" data-act="cota-escala">${ic('ruler', 14)} Usar esta cota como escala de la hoja</button>` : ''}${del}`; }
   if (s.t === 'ref') return `<p class="mut">Arrastra los extremos para ajustar la línea.</p>${del}`;
   if (s.t === 'roof') { const r = p.roofs.find(x => x.id === s.id); if (!r) return ''; const i = p.roofs.indexOf(r);
-    return `<dl class="dl"><dt>Área real</dt><dd>${fmt(E.R.porTecho[i].area, 1)} m²</dd><dt>Vértices</dt><dd>${r.poly.length}</dd><dt>Paneles</dt><dd>${E.R.porTecho[i].n}</dd></dl>${E.step !== 'paneles' ? '<p class="mut">Arrastra los vértices para corregir el contorno.</p>' : ''}${del}`; }
+    return `<dl class="dl"><dt>Área real</dt><dd>${fmt(E.R.porTecho[i].area, 1)} m²</dd><dt>Vértices</dt><dd>${r.poly.length}</dd><dt>Paneles</dt><dd>${E.R.porTecho[i].n}</dd></dl>${E.step !== 'paneles' ? '<p class="mut">Arrastra los vértices para corregir el contorno. Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia): el techo se estira y sigue con su forma.</p>' : ''}${del}`; }
   if (s.t === 'bloque') { const r = p.roofs[s.ri], b = r && r.bloques[s.bi]; if (!b) return '';
     return `<div class="f"><span>Tamaño</span><span class="row">${stepper('b.f', b.f)} filas × ${stepper('b.c', b.c)} col.</span></div>
       ${rango('b.ang', Math.round(b.ang ?? r.ang ?? 0), -90, 90, 'Giro')}<button class="btn sm" data-act="blk-paralelo">Paralelo al borde más cercano</button>
