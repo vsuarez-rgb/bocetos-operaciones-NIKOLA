@@ -10,6 +10,7 @@
 import { esc, toast, uid, descargar } from '../util.js';
 import { CATEGORIAS, DETALLES, ANCLAJES, NOMBRE_AUTO, DETALLES_PROPIOS, esPropio, propioPorId, guardarDetallesPropios, limpiarSVG, svgDeDetalle, categoriaDe, dibujoHTML, nombreDetalle, detalleDe } from '../detalles.js';
 import { calcular, calcStrings } from '../geom.js';
+import { editarDetalle } from './editor-detalle.js';
 
 const ORDEN = ['tablero', 'anclaje', 'estructura', 'seguridad', 'otros'];
 const CORTO = { tablero: 'Tablero', anclaje: 'Anclajes', estructura: 'Estructura', seguridad: 'Línea de vida y pasillo', otros: 'Otros' };
@@ -37,7 +38,7 @@ export function abrirBiblioteca(b, ctx) {
     return `<div class="bib-t${actual() === k ? ' on' : ''}" data-k="${esc(k)}" title="Clic para usarlo en este bloque">
       <div class="bib-img">${dibujoHTML(k)}</div>
       <div class="bib-n"><b>${esc(nom || k)}</b>${pro ? '<em>propio</em>' : ''}</div>
-      <div class="bib-a"><button class="lnk" data-dup="${esc(k)}" title="Guardar una copia propia para modificarla">Duplicar</button>${pro ? `<button class="lnk" data-ren="${esc(k)}">Renombrar</button><button class="lnk rojo" data-del="${esc(k)}">Borrar</button>` : ''}</div></div>`;
+      <div class="bib-a"><button class="lnk" data-dup="${esc(k)}" title="Guardar una copia propia para modificarla">Duplicar</button>${pro ? `<button class="lnk" data-edit="${esc(k)}">Editar</button><button class="lnk" data-ren="${esc(k)}">Renombrar</button><button class="lnk rojo" data-del="${esc(k)}">Borrar</button>` : ''}</div></div>`;
   };
   const autoTile = () => {
     if (!(b.tipo === 'imagen' && b.auto) && b.tipo !== 'anclaje') return '';
@@ -56,7 +57,7 @@ export function abrirBiblioteca(b, ctx) {
         <button class="btn sm" data-cerrar>Cerrar</button></div></div>
       <div class="bib-cuerpo">
         <nav class="bib-nav">${ORDEN.map(c => `<button class="${S.cat === c ? 'on' : ''}" data-cat="${c}">${CORTO[c]}<span>${cuenta(c)}</span></button>`).join('')}</nav>
-        <div class="bib-main">${autoTile()}${gruposDe(S.cat).map(([t, ks]) => `<div class="bib-grupo"><h3>${esc(t)}</h3><div class="bib-grid">${ks.map(tile).join('')}</div></div>`).join('')
+        <div class="bib-main"><div class="row bib-nuevo"><button class="btn sm" data-blanco>+ Nuevo dibujo en blanco</button><span class="mut">o «Duplicar» uno de abajo para modificarlo</span></div>${autoTile()}${gruposDe(S.cat).map(([t, ks]) => `<div class="bib-grupo"><h3>${esc(t)}</h3><div class="bib-grid">${ks.map(tile).join('')}</div></div>`).join('')
           || '<p class="mut">Todavía no hay dibujos en esta sección. Duplica uno de otra sección o importa un archivo.</p>'}</div>
       </div></div>`;
   };
@@ -65,7 +66,27 @@ export function abrirBiblioteca(b, ctx) {
     const svg = limpiarSVG(await svgDeDetalle(k)); if (!svg) { toast('No se pudo copiar ese dibujo'); return; }
     const nombre = (prompt('Nombre de la copia:', `${nombreDetalle(k)} (copia)`) || '').trim(); if (!nombre) return;
     const x = { id: 'dp-' + uid(''), cat: S.cat, nombre, svg, base: k, creado: new Date().toISOString() };
-    DETALLES_PROPIOS.push(x); await guardarDetallesPropios(); toast(`«${nombre}» guardado en Propios`); pintar();
+    DETALLES_PROPIOS.push(x); await guardarDetallesPropios(); toast(`«${nombre}» guardado en Propios`); editar(x.id);
+  }
+  /* Editor dentro de la misma ventana: trabaja sobre una copia; «Guardar» la deja en la biblioteca y en los bloques que la usan */
+  function editar(id) {
+    const orig = propioPorId(id); if (!orig) return;
+    const x = JSON.parse(JSON.stringify(orig));
+    d.innerHTML = `<div class="bib bib-ed"><div class="bib-cab"><div><h2>${esc(x.nombre)}</h2><p class="mut">${esc(CORTO[x.cat] || 'Otros')} · se guarda en Propios (del equipo)</p></div></div><div class="bib-ed-cuerpo"></div></div>`;
+    editarDetalle(d.querySelector('.bib-ed-cuerpo'), x, {
+      async guardar(y, comoNuevo) {
+        if (comoNuevo) { const n = (prompt('Nombre del dibujo nuevo:', `${y.nombre} (2)`) || '').trim(); if (!n) return;
+          const z = { ...JSON.parse(JSON.stringify(y)), id: 'dp-' + uid(''), nombre: n, base: y.id, creado: new Date().toISOString() }; DETALLES_PROPIOS.push(z); await guardarDetallesPropios(); toast(`«${n}» guardado`); editar(z.id); return; }
+        const i = DETALLES_PROPIOS.findIndex(w => w.id === y.id); if (i < 0) return;
+        DETALLES_PROPIOS[i] = { ...JSON.parse(JSON.stringify(y)), editado: new Date().toISOString() }; await guardarDetallesPropios(); ctx.repintar(); toast('Guardado');
+      },
+      volver() { pintar(); }
+    });
+  }
+  async function nuevoBlanco() {
+    const nombre = (prompt('Nombre del dibujo nuevo:', `${CORTO[S.cat]} nuevo`) || '').trim(); if (!nombre) return;
+    const x = { id: 'dp-' + uid(''), cat: S.cat, nombre, vb: [297, 210], elems: [], defs: '', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210" width="100%" height="100%"></svg>', base: '', creado: new Date().toISOString() };
+    DETALLES_PROPIOS.push(x); await guardarDetallesPropios(); editar(x.id);
   }
   async function importar(f) {
     let j; try { j = JSON.parse(await f.text()); } catch (e) { toast('El archivo no es un .json válido'); return; }
@@ -75,7 +96,7 @@ export function abrirBiblioteca(b, ctx) {
     lista.forEach(x => {
       const svg = limpiarSVG(x && x.svg); if (!svg || !x.nombre) return;
       const id = esPropio(x.id) ? x.id : 'dp-' + uid(''), cat = ORDEN.includes(x.cat) ? x.cat : 'otros';
-      const nuevo = { id, cat, nombre: String(x.nombre).slice(0, 120), svg, base: x.base || '', creado: x.creado || new Date().toISOString() };
+      const nuevo = { id, cat, nombre: String(x.nombre).slice(0, 120), svg, base: x.base || '', creado: x.creado || new Date().toISOString() };   // las figuras se rearman desde el SVG limpio al editar
       const i = DETALLES_PROPIOS.findIndex(y => y.id === id); if (i >= 0) DETALLES_PROPIOS[i] = nuevo; else DETALLES_PROPIOS.push(nuevo); n++;
     });
     await guardarDetallesPropios(); toast(n ? `${n} detalle${n === 1 ? '' : 's'} importado${n === 1 ? '' : 's'}` : 'No había detalles válidos en el archivo'); pintar();
@@ -85,12 +106,15 @@ export function abrirBiblioteca(b, ctx) {
     if (t.closest('[data-cerrar]')) { d.close(); return; }
     const cat = t.closest('[data-cat]'); if (cat) { S.cat = cat.dataset.cat; pintar(); return; }
     if (t.closest('[data-exp]')) { descargar('detalles-nikola.json', JSON.stringify({ tipo: 'nikola-detalles', version: 1, detalles: DETALLES_PROPIOS }, null, 1), 'application/json'); return; }
+    if (t.closest('[data-blanco]')) { await nuevoBlanco(); return; }
+    const ed = t.closest('[data-edit]'); if (ed) { editar(ed.dataset.edit); return; }
     const dup = t.closest('[data-dup]'); if (dup) { await duplicar(dup.dataset.dup); return; }
     const ren = t.closest('[data-ren]'); if (ren) { const x = propioPorId(ren.dataset.ren); const n = x && (prompt('Nuevo nombre:', x.nombre) || '').trim(); if (n) { x.nombre = n; await guardarDetallesPropios(); pintar(); ctx.repintar(); ctx.panel(); } return; }
     const del = t.closest('[data-del]'); if (del) { const x = propioPorId(del.dataset.del); if (x && confirm(`¿Borrar «${x.nombre}»? Los bloques que lo usan quedan con el dibujo automático o vacíos.`)) { DETALLES_PROPIOS.splice(DETALLES_PROPIOS.indexOf(x), 1); await guardarDetallesPropios(); if (b.detalle === x.id) { b.detalle = ''; ctx.cambio(); } pintar(); ctx.repintar(); ctx.panel(); } return; }
     const tl = t.closest('.bib-t'); if (tl) usar(tl.dataset.k);
   });
   d.addEventListener('change', ev => { const f = ev.target.matches('[data-imp]') && ev.target.files[0]; if (f) importar(f); });
+  d.addEventListener('keydown', ev => ev.stopPropagation());   // las teclas no llegan a la página de atrás (Supr no borra el bloque)
   d.addEventListener('close', () => d.remove());
   pintar(); document.body.appendChild(d); d.showModal();
 }
