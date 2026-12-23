@@ -19,11 +19,11 @@ import { topologia } from './tramos.js';
 /* Tipos de cubierta (selector de cada techo) y el anclaje que lleva cada una */
 export const CUBIERTAS = [
   ['mediterranea', 'Teja mediterránea'], ['zinc', 'Zinc / planchas metálicas'], ['asfaltica', 'Teja asfáltica'],
-  ['chilena', 'Teja chilena (arcilla)'], ['cemento', 'Teja de cemento'], ['emballetado', 'Emballetado'], ['losa', 'Losa']
+  ['chilena', 'Teja chilena (arcilla)'], ['cemento', 'Teja de cemento'], ['emballetado', 'Emballetado'], ['pv4', 'Plancha PV-4 (trapezoidal)'], ['losa', 'Losa']
 ];
 export const ANCLAJE = {
   mediterranea: 'anclaje tipo L', zinc: 'anclaje tipo L', asfaltica: 'anclaje tipo L',
-  chilena: 'perno doble hilo', cemento: 'perno doble hilo', emballetado: 'abrazadera SFS', losa: 'lastre o anclaje químico'
+  chilena: 'perno doble hilo', cemento: 'perno doble hilo', emballetado: 'abrazadera SFS', pv4: 'soporte sobre la greca de la plancha', losa: 'lastre o anclaje químico'
 };
 const nombreCubierta = k => (CUBIERTAS.find(c => c[0] === k)?.[1] || k).replace(/ \(.*\)$/, '').toLowerCase();
 const cm = mm => Math.round(mm / 10);

@@ -10,7 +10,9 @@
      tabla     · filas y celdas, también con {Campo}
      unilineal · el diagrama unilineal del proyecto
      tablero   · el frente del tablero (TG o TGyFV, TFV, TEV), de js/tablero.js
-     anclaje   · detalle de anclaje según la cubierta (js/anclajes.js)
+     anclaje   · detalle de anclaje: la lista de anclajes por cubierta de js/detalles.js (automático = el de la cubierta)
+     detalle   · un detalle constructivo cualquiera del catálogo de js/detalles.js (anclajes, estructuras, tableros,
+                 línea de vida y pasillo técnico)
      importante · texto en rojo con una flecha que apunta a un punto de la página
      lamina    · una lámina A1 completa (el "modo plano" de siempre)
      cajetin   · marco, título y cajetín de una lámina (n° de lámina y cuadro resumen salen solos)
@@ -25,7 +27,7 @@ import { uid } from '../util.js';
 
 export const TAMANOS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], Carta: [216, 279], Oficio: [216, 330] };
 export const medida = pg => { const [a, b] = TAMANOS[pg.tamano] || TAMANOS.A4; return pg.orientacion === 'horizontal' ? [b, a] : [a, b]; };
-export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', tablero: 'Frente del tablero', anclaje: 'Detalle de anclaje', importante: 'IMPORTANTE con flecha', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
+export const TIPOS_BLOQUE = { texto: 'Texto', imagen: 'Imagen', vista: 'Vista de hoja de diseño', tabla: 'Tabla', unilineal: 'Unilineal', tablero: 'Frente del tablero', anclaje: 'Detalle de anclaje', detalle: 'Detalle constructivo', importante: 'IMPORTANTE con flecha', lamina: 'Lámina A1 (modo plano)', cajetin: 'Cajetín', simbologia: 'Simbología', notas: 'Notas', cuadro: 'Cuadro de carga', recuadro: 'Recuadro' };
 
 /* Copia una plantilla (o página) con ids nuevos */
 export function copiarPagina(pg, extra = {}) {
@@ -40,7 +42,8 @@ const DEF_BLOQUE = {
   tabla: () => ({ w: 120, h: 40, titulo: 'TÍTULO', filas: [['Campo', '{PROYECTO Nombre}']], tam: 8, anchos: '35' }),
   unilineal: () => ({ w: 160, h: 190, borde: true }),
   tablero: () => ({ w: 100, h: 104, borde: true, cual: '' }),
-  anclaje: () => ({ w: 84, h: 60, borde: true, cubierta: '' }),
+  anclaje: () => ({ w: 84, h: 60, borde: true, cubierta: '', detalle: '' }),
+  detalle: () => ({ w: 120, h: 80, borde: true, detalle: '' }),
   importante: () => ({ w: 40, h: 8, texto: 'IMPORTANTE', tam: 11, px: 55, py: 25 }),
   lamina: () => ({ w: 297, h: 210, lamina: '01' }),
   cajetin: () => ({ w: 841, h: 594 }),
