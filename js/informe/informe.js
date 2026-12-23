@@ -314,7 +314,8 @@ function propsBloque(b) {
     <div class="row">${sel('color', 'Color', [['negro', 'Negro'], ['azul', 'Azul Nikola'], ['gris', 'Gris'], ['rojo', 'Rojo']])}</div>
     <div class="row wrap">${chk('negrita', 'Negrita')}${chk('cursiva', 'Cursiva')}${chk('justificar', 'Justificar')}${chk('mayusculas', 'MAYÚSCULAS')}</div>`;
   if (b.tipo === 'imagen') h += `<label class="btn sm">${ic('upload', 14)} ${b.src ? 'Cambiar imagen' : 'Subir imagen'}<input type="file" accept="image/*" data-in-img hidden></label>
-    ${b.src ? '<button class="btn sm" data-act="in-img-quitar">Quitar imagen</button>' : ''}${sel('ajuste', 'Ajuste', [['contener', 'Completa (sin recortar)'], ['cubrir', 'Llenar el recuadro (recorta)']])}
+    ${b.src ? '<button class="btn sm" data-act="in-img-quitar">Quitar imagen</button>' : ''}
+    ${b.src ? `<div class="row wrap"><button class="btn sm ${S.encuadre === b.id ? 'pri' : ''}" data-act="in-ajimg">${ic('ext', 14)} ${S.encuadre === b.id ? 'Terminar ajuste' : 'Ajustar con el mouse'}</button>${b.rec ? '<button class="btn sm" data-act="in-ajimg-0">Volver a la imagen entera</button>' : ''}</div><p class="mut">Doble clic sobre la imagen también la ajusta: rueda = zoom, arrastrar = mover, Enter o Esc = terminar.</p>` : ''}${sel('ajuste', 'Ajuste', [['contener', 'Completa (sin recortar)'], ['cubrir', 'Llenar el recuadro (recorta)']])}
     <label class="f"><span>Descripción (solo se ve mientras está vacía)</span><input class="in" data-in="b.ayuda" value="${esc(b.ayuda || '')}"></label>`;
   if (b.tipo === 'imagen' && b.auto && DETALLES[b.auto]) {
     const R = calcular(S.p), k = detalleDe(S.p, R, calcStrings(S.p, R), b.auto), nom = k ? nombreDetalle(k) : 'ninguno: queda para subir una imagen';
@@ -450,11 +451,13 @@ export function accionInforme(a, el) {
     case 'in-b-del': borrarBloque(); break;
     case 'in-b-dup': { const c = { ...JSON.parse(JSON.stringify(b)), id: uid('b'), x: b.x + 5, y: b.y + 5 }; pg.bloques.push(c); S.sel = c.id; repintar(); break; }
     case 'in-b-orden': { const i = pg.bloques.indexOf(b); pg.bloques.splice(i, 1); if (+el.dataset.k > 0) pg.bloques.push(b); else pg.bloques.unshift(b); repintar(); break; }
-    case 'in-img-quitar': b.src = null; repintar(); break;
+    case 'in-img-quitar': b.src = null; delete b.rec; if (S.encuadre === b.id) salirEncuadre(false); repintar(); break;
     case 'in-cajas-reset': delete b.cajas; repintar(); break;
     case 'in-encuadrar-planta': if (S.encuadre === b.id && S.encSub) salirEncuadre(true); else entrarEncuadrePlanta(b); break;
     case 'in-planta-auto': if (b.cajas?.planta) delete b.cajas.planta.ventana; salirEncuadre(false); repintar(); break;
     case 'in-encuadrar': if (S.encuadre === b.id) salirEncuadre(true); else entrarEncuadre(b); break;
+    case 'in-ajimg': if (S.encuadre === b.id) salirEncuadre(true); else entrarAjusteImg(b); break;
+    case 'in-ajimg-0': delete b.rec; ponerRec(b); cambio(); panel(); break;
     case 'in-tb': {
       const f = b.filas ||= [[]], n = Math.max(1, ...f.map(x => x.length));
       if (el.dataset.k === 'fila+') f.push(Array(n).fill(''));
@@ -647,7 +650,7 @@ async function subirImagen(f) {
   if (!im) return toast('No se pudo leer la imagen');
   const max = 2200, k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
   c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-  b.src = /png|svg/i.test(f.type) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .88); URL.revokeObjectURL(url);
+  b.src = /png|svg/i.test(f.type) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .88); delete b.rec; URL.revokeObjectURL(url);   // foto nueva: parte entera
   cambio(); pintar();
 }
 
@@ -709,7 +712,14 @@ const enSub = b => !!S.encSub && b && b.tipo === 'lamina';
 const vEnc = b => enSub(b) ? b.cajas?.planta?.ventana : b.ventana;
 function ponerVEnc(b, v) { if (enSub(b)) ((b.cajas ||= {}).planta ||= {}).ventana = v; else b.ventana = v; }
 function aspEnc(b) { if (enSub(b)) { const P = cajasL01(b.cajas).planta; return P.w / P.h; } return b.w / b.h; }
-const elEnc = bq => S.encSub ? bq.querySelector('.bq-sub[data-sub="planta"]') : bq;
+const elEnc = bq => S.encSub === 'planta' ? bq.querySelector('.bq-sub[data-sub="planta"]') : bq;
+/* S.encSub = 'img': se ajusta una imagen subida dentro de su recuadro (b.rec), en vivo, sin volver a dibujar */
+function entrarAjusteImg(b) {
+  salirEncuadre(false);
+  S.encuadre = b.id; S.encSub = 'img'; S.sel = b.id; S.tab = 'prop';
+  seleccionarVisual(); marcarEncuadre(); panel();
+}
+const ponerRec = b => { const im = S.el?.querySelector(`.inf-lienzo .bq[data-b="${b.id}"] .bq-img`); if (im) im.style.transform = b.rec ? `translate(${(b.rec.x || 0) * 100}%,${(b.rec.y || 0) * 100}%) scale(${b.rec.z || 1})` : ''; };
 function entrarEncuadrePlanta(b) {
   const V = S.ventanas[b.id + ':planta']; if (!V) { toast('El proyecto no tiene foto que encuadrar'); return; }
   salirEncuadre(false);
@@ -729,10 +739,10 @@ function salirEncuadre(redibujar = true) {
 }
 function marcarEncuadre() {
   if (!S.el) return;
-  S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('encuadrando', !S.encSub && x.dataset.b === S.encuadre));
-  S.el.querySelectorAll('.inf-lienzo .bq-sub').forEach(x => x.classList.toggle('encuadrando', !!S.encSub && x.dataset.sub === S.encSub && x.closest('.bq')?.dataset.b === S.encuadre));
+  S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('encuadrando', S.encSub !== 'planta' && x.dataset.b === S.encuadre));
+  S.el.querySelectorAll('.inf-lienzo .bq-sub').forEach(x => x.classList.toggle('encuadrando', S.encSub === 'planta' && x.dataset.sub === S.encSub && x.closest('.bq')?.dataset.b === S.encuadre));
   const a = S.el.querySelector('.inf-ayuda');
-  if (a) { a.hidden = !S.encuadre; a.textContent = (S.encSub ? 'Encuadrando la planta' : 'Encuadrando la vista') + ': rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
+  if (a) { a.hidden = !S.encuadre; a.textContent = (S.encSub === 'img' ? 'Ajustando la imagen' : S.encSub ? 'Encuadrando la planta' : 'Encuadrando la vista') + ': rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
 }
 let dibujando = false, pendiente = false;
 async function refrescarVista() {    // dibujo rápido (borrador) mientras se encuadra
@@ -760,6 +770,11 @@ document.addEventListener('wheel', ev => {
   if (!activo() || !S.encuadre) return;
   const bq = ev.target.closest?.(`.inf-lienzo .bq[data-b="${S.encuadre}"]`); if (!bq) return;
   ev.preventDefault();
+  if (S.encSub === 'img') {                 // imagen: zoom en torno al cursor (el punto bajo el mouse queda quieto)
+    const b = bloqueAct(); if (!b) return; const R0 = b.rec || { z: 1, x: 0, y: 0 }, r = bq.getBoundingClientRect();
+    const mx = (ev.clientX - r.left) / r.width - .5, my = (ev.clientY - r.top) / r.height - .5, z = Math.max(.2, Math.min(20, R0.z * (ev.deltaY < 0 ? 1.15 : 1 / 1.15))), k = z / R0.z;
+    b.rec = { z, x: mx - (mx - R0.x) * k, y: my - (my - R0.y) * k }; ponerRec(b); return;
+  }
   const b = bloqueAct(), W = vEnc(b), zona = elEnc(bq); if (!W || !zona) return;
   const r = zona.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
   const asp = aspEnc(b), bh = W.bw / asp, px = W.x0 + fx * W.bw, py = W.y0 + fy * bh, f = ev.deltaY < 0 ? 1 / 1.15 : 1.15, nbw = W.bw * f;
@@ -776,6 +791,11 @@ document.addEventListener('pointerdown', ev => {
   const bq = pgEl && ev.target.closest('.bq');
   if (S.encuadre) {
     const zona = bq && bq.dataset.b === S.encuadre ? elEnc(bq) : null;
+    if (zona && zona.contains(ev.target) && S.encSub === 'img') {   // mover la imagen dentro de su recuadro
+      ev.preventDefault(); const b = bloqueAct();
+      D = { b, el: bq, modo: 'panimg', sx: ev.clientX, sy: ev.clientY, rec: { z: 1, x: 0, y: 0, ...(b.rec || {}) }, r: zona.getBoundingClientRect(), movio: false };
+      return;
+    }
     if (zona && zona.contains(ev.target)) {     // mover la foto dentro de la vista (o de la planta)
       ev.preventDefault(); const b = bloqueAct();
       D = { b, el: bq, modo: 'pan', sx: ev.clientX, sy: ev.clientY, v: { ...vEnc(b) }, asp: aspEnc(b), r: zona.getBoundingClientRect(), movio: false };
@@ -803,6 +823,7 @@ document.addEventListener('pointerdown', ev => {
 const entre = (v, a, b) => Math.max(a, Math.min(b, v));
 document.addEventListener('pointermove', ev => {
   if (!D) return;
+  if (D.modo === 'panimg') { const R0 = D.rec; D.b.rec = { z: R0.z, x: R0.x + (ev.clientX - D.sx) / D.r.width, y: R0.y + (ev.clientY - D.sy) / D.r.height }; D.movio = true; ponerRec(D.b); return; }
   if (D.modo === 'pan') {
     const W = D.v, asp = D.asp, dx = (ev.clientX - D.sx) / D.r.width * W.bw, dy = (ev.clientY - D.sy) / D.r.height * (W.bw / asp);
     if (Math.abs(ev.clientX - D.sx) + Math.abs(ev.clientY - D.sy) > 2) D.movio = true;
@@ -826,7 +847,7 @@ document.addEventListener('pointermove', ev => {
 });
 document.addEventListener('pointerup', () => {
   if (!D) return; const d = D; D = null;
-  if (!d.movio || d.modo === 'pan') return;
+  if (!d.movio || d.modo === 'pan' || d.modo === 'panimg') return;
   cambio(); panel();
   if (d.modo === 'sub' || d.modo === 'subtam') { repintarPagina(); return; }
   if (d.modo === 'tam' && ['vista', 'lamina', 'unilineal'].includes(d.b.tipo)) {   // las vistas se vuelven a dibujar al nuevo tamaño
@@ -848,7 +869,7 @@ document.addEventListener('dblclick', ev => {
   if (b.tipo === 'tablero') { const tx = ev.target.closest('[data-t]'); if (tx) { editarTextoTablero(tx); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
   if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
-  if (b.tipo === 'imagen') { panel(); document.querySelector('#props [data-in-img]')?.click(); }
+  if (b.tipo === 'imagen') { if (b.src) { entrarAjusteImg(b); return; } panel(); document.querySelector('#props [data-in-img]')?.click(); }   // con foto: ajustarla (cambiarla está en el panel); vacía: subir
   if (b.tipo === 'texto' || b.tipo === 'importante') { panel(); document.querySelector('#props textarea')?.focus(); }
 });
 document.addEventListener('keydown', ev => {

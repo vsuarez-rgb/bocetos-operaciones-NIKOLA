@@ -98,6 +98,9 @@ export function filasTabla(b, datos) {
 }
 
 /* ---------- Bloques ---------- */
+/* Ajuste de una imagen dentro de su recuadro (b.rec = { z: zoom, x, y: corrimiento en fracciones del recuadro}),
+   hecho con doble clic sobre la imagen: rueda = zoom, arrastrar = mover. Lo que sale del recuadro no se ve. */
+export const transformImg = b => b.rec ? `transform:translate(${(b.rec.x || 0) * 100}%,${(b.rec.y || 0) * 100}%) scale(${b.rec.z || 1});transform-origin:50% 50%` : '';
 async function interior(b, ctx) {
   const { p, datos, editor } = ctx;
   switch (b.tipo) {
@@ -106,7 +109,7 @@ async function interior(b, ctx) {
       return `<div class="bq-tx c-${b.color || 'negro'}" style="${est}">${rellenar(b.texto, datos, { editor, mayusculas: b.mayusculas })}</div>`;
     }
     case 'imagen': {
-      if (b.src) return `<img class="bq-img" src="${esc(b.src)}" alt="" style="object-fit:${b.ajuste === 'cubrir' ? 'cover' : 'contain'}">`;
+      if (b.src) return `<div class="bq-imgw"><img class="bq-img" src="${esc(b.src)}" alt="" draggable="false" style="object-fit:${b.ajuste === 'cubrir' ? 'cover' : 'contain'};${transformImg(b)}"></div>`;
       // dibujo predeterminado según el proyecto (js/detalles.js), mientras no se suba una imagen propia
       if (b.auto) { const R = calcular(p), d = detalleHTML(p, R, calcStrings(p, R), b); if (d) return d; }
       return editor ? `<div class="bq-vacio">Imagen${b.ayuda ? `<b>${rellenar(b.ayuda, datos, {})}</b>` : ''}<span>Doble clic para subir</span></div>` : '';
@@ -213,6 +216,7 @@ export const CSS_PAGINA = `
 .pg .bq-tit { position: absolute; left: 1.2mm; top: .8mm; font-style: italic; line-height: 1.1; white-space: nowrap; pointer-events: none; }
 .pg .bq-tx { width: 100%; height: 100%; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 .pg .bq-img { width: 100%; height: 100%; display: block; }
+.pg .bq-imgw { width: 100%; height: 100%; overflow: hidden; }
 .pg .bq-vis { position: relative; width: 100%; height: 100%; }
 .pg .bq-capa { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .pg .bq-unilineal svg, .pg .bq-tablero svg, .pg .bq-anclaje svg, .pg .bq-detalle svg, .pg .bq-lamina svg, .pg .bq-cajetin svg, .pg .bq-simbologia svg, .pg .bq-notas svg, .pg .bq-cuadro svg { display: block; width: 100%; height: 100%; }
