@@ -17,6 +17,7 @@ import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, avisosLamina, usarProye
 import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero, migrarDetallesAuto } from './modelo.js';
 import { DETALLES, NOMBRE_AUTO, detalleDe, opcionesDetalle, nombreDetalle, anclajeBloque, anclajeDe } from '../detalles.js';
 import { tableroSVG } from '../tablero.js';
+import { abrirBiblioteca, usaBiblioteca } from './biblioteca.js';
 import { notasSugeridas, marcada, CUBIERTAS } from '../notas-obra.js';
 import { cubiertaDe } from '../anclajes.js';
 import { htmlPagina, datosInforme, CSS_PAGINA, MM, olvidarVistas, imagenHoja, encajeA1, flechaImportante } from './pagina.js';
@@ -317,6 +318,7 @@ function propsBloque(b) {
     ${b.src ? '<button class="btn sm" data-act="in-img-quitar">Quitar imagen</button>' : ''}
     ${b.src ? `<div class="row wrap"><button class="btn sm ${S.encuadre === b.id ? 'pri' : ''}" data-act="in-ajimg">${ic('ext', 14)} ${S.encuadre === b.id ? 'Terminar ajuste' : 'Ajustar con el mouse'}</button>${b.rec ? '<button class="btn sm" data-act="in-ajimg-0">Volver a la imagen entera</button>' : ''}</div><p class="mut">Doble clic sobre la imagen también la ajusta: rueda = zoom, arrastrar = mover, Enter o Esc = terminar.</p>` : ''}${sel('ajuste', 'Ajuste', [['contener', 'Completa (sin recortar)'], ['cubrir', 'Llenar el recuadro (recorta)']])}
     <label class="f"><span>Descripción (solo se ve mientras está vacía)</span><input class="in" data-in="b.ayuda" value="${esc(b.ayuda || '')}"></label>`;
+  if (usaBiblioteca(b)) h += `<button class="btn sm pri" data-act="in-biblioteca">${ic('grid', 14)} Elegir en la biblioteca de detalles</button><p class="mut">También con doble clic sobre el dibujo: sus secciones, duplicar uno para modificarlo, exportar e importar.</p>`;
   if (b.tipo === 'imagen' && b.auto && DETALLES[b.auto]) {
     const R = calcular(S.p), k = detalleDe(S.p, R, calcStrings(S.p, R), b.auto), nom = k ? nombreDetalle(k) : 'ninguno: queda para subir una imagen';
     h += selG('detalle', `Dibujo predeterminado · ${NOMBRE_AUTO[b.auto].toLowerCase()}`, [['', `Según el proyecto (${nom})`]], opcionesDetalle(b.auto), [['ninguno', 'Ninguno (recuadro vacío)']], b.detalle === 'anclaje-losa' ? 'esquema:losa' : b.detalle)
@@ -420,6 +422,7 @@ export function accionInforme(a, el) {
     case 'in-sel': if (S.encuadre) salirEncuadre(true); if (S.sel) { S.sel = null; seleccionarVisual(); panel(); } break;
     case 'in-pg-sec': if (!pg || S.plantilla) break; pg.seccion = el.dataset.k; repintar(); break;
     case 'in-imp-flecha': if (!b) break; if (b.px == null) { b.px = b.w + 15; b.py = b.h + 15; } else { delete b.px; delete b.py; } repintar(); panel(); break;
+    case 'in-biblioteca': { const b = bloqueAct(); if (b) abrirBiblioteca(b, { p: S.p, cambio, repintar: repintarPagina, panel }); break; }
     case 'in-tab-textos': if (S.p.tablero) delete S.p.tablero.textos; cambio(); repintarPagina().then(panel); break;
     case 'in-nueva': dialogoNueva(el.dataset.k || (pg ? seccionDe(pg) : 'informe')); break;
     case 'in-paquete': agregarPaquete(el.dataset.k); break;
@@ -869,6 +872,7 @@ document.addEventListener('dblclick', ev => {
   if (b.tipo === 'tablero') { const tx = ev.target.closest('[data-t]'); if (tx) { editarTextoTablero(tx); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
   if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
+  if (usaBiblioteca(b)) { panel(); abrirBiblioteca(b, { p: S.p, cambio, repintar: repintarPagina, panel }); return; }   // detalle de montaje: la biblioteca por secciones
   if (b.tipo === 'imagen') { if (b.src) { entrarAjusteImg(b); return; } panel(); document.querySelector('#props [data-in-img]')?.click(); }   // con foto: ajustarla (cambiarla está en el panel); vacía: subir
   if (b.tipo === 'texto' || b.tipo === 'importante') { panel(); document.querySelector('#props textarea')?.focus(); }
 });
