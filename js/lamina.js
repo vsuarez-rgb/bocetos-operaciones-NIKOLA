@@ -556,10 +556,15 @@ function cond(x, y, t, I, k = 'c', TU = (kk, ...a) => T(...a), lado = 1, desde =
 }
 
 /* ---------- Simbología y notas ---------- */
+/* Módulo de la simbología, igual que en el dibujo: borde y achurado finos del verde de AutoCAD, verde suave de fondo
+   (#D2E4D6 = el verde transparente de los paneles sobre blanco) y el círculo del número sin achurado */
+const SIMBOLO_MODULO = (() => { let h = '';
+  for (let c = -4.8; c <= 4.8 + 1e-9; c += 1.2) { const x0 = Math.max(-2.4, -3 - c), x1 = Math.min(2.4, 3 - c); if (x1 > x0) h += `M${x0.toFixed(2)} ${(x0 + c).toFixed(2)}L${x1.toFixed(2)} ${(x1 + c).toFixed(2)}`; }
+  return `<rect x="-2.4" y="-3" width="4.8" height="6" fill="#D2E4D6" stroke="none"/><path d="${h}" fill="none" stroke="#1F7A34" stroke-width=".1"/><circle r="1.1" fill="#D2E4D6" stroke="#1F7A34" stroke-width=".12"/><rect x="-2.4" y="-3" width="4.8" height="6" fill="none" stroke="#1F7A34" stroke-width=".25"/>`; })();
 function simbologia(x, y, w, h) {
   let s = Rc(x, y, w, h) + T(x + w / 2, y + 4, 'SIMBOLOGÍA', 2.2, { a: 'middle', b: true }) + Ln(x + w / 2 - 10, y + 5, x + w / 2 + 10, y + 5);
   const it = [
-    [`<rect x="-2.4" y="-3" width="4.8" height="6" fill="none" stroke="#1E6B3A" stroke-width=".4"/><path d="M-2.4 -3L0 0L2.4 -3" fill="none" stroke="#1E6B3A" stroke-width=".2"/><circle r="1.1" fill="#fff" stroke="#111" stroke-width=".15"/>`, 'MÓDULO FOTOVOLTAICO'],
+    [SIMBOLO_MODULO, 'MÓDULO FOTOVOLTAICO'],
     [`<rect x="-3" y="-3" width="6" height="6" fill="none" stroke="#C800C8" stroke-width=".3"/><path d="M-3 3l6-6" stroke="#C0C" stroke-width=".3"/>`, 'INVERSOR'],
     [`<path d="M-4 0h8" stroke="#22B" stroke-width=".5"/>`, 'BARRA'],
     [tierraP(0, -2), 'TIERRA DE PROTECCIÓN'],
