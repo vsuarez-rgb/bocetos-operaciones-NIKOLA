@@ -19,6 +19,8 @@ Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: 
    - Miniatura real de cada página en la lista (hoy es un rectángulo con la proporción de la hoja).
    - En una de cuatro corridas de la prueba automática la pestaña se colgó (hilo principal ocupado) mientras se achicaban y movían 13 bloques seguidos en una A1; no se repitió. Revisar si vuelve a pasar con ON 969.
    - Probar con un proyecto real (ON 969) en el navegador de siempre: la prueba se hizo con el proyecto de ejemplo.
+8. **Biblioteca de detalles, fase 4: traer dibujos de AutoCAD en DXF** (fases 1–3 hechas el 23-12-2026: copiar/pegar bloques de paneles, biblioteca por secciones con duplicar/exportar/importar, editor de dibujo en `js/informe/editor-detalle.js`). Decidido con el usuario: el dibujo se trae como **archivo DXF** (en AutoCAD, BLOQUEDISC/WBLOQUE o «Guardar como» DXF) arrastrado a la ventana de detalles o al editor, y entra como figuras editables (líneas, polilíneas, arcos, círculos y textos). Queda por definir: unidades del DXF (mm) y cómo se ajusta a la hoja.
+   - Guardado para el equipo: hoy los detalles propios quedan en el navegador y se pasan con Exportar/Importar `.json`. El usuario quiere que más adelante la app sea para todo el equipo y otros usuarios: llevarlos a un guardado compartido (cada uno ya tiene su id `dp-…`). Los definitivos que pase el usuario se dejan como predeterminados de la app.
 
 ## Esperan una decisión
 
