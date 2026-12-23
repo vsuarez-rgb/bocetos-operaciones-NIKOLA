@@ -193,14 +193,15 @@ export function dibujar(g, p, V, o) {
       // etiqueta del string dentro del panel ("1.1")
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3]));
       if (si && vis('strings') && lado > 14 * UD) {
-        /* Como en los planos de AutoCAD: círculo sin relleno (se ve el achurado), del verde del borde del panel, y el número
-           girado a lo largo del lado corto del módulo, leyendo de abajo hacia arriba o de izquierda a derecha */
+        /* Círculo pintado de verde lleno (tapa el achurado y la V: detrás del número solo se ve el verde), con borde del verde
+           del panel, y el número girado a lo largo del lado corto del módulo, leyendo de abajo hacia arriba o de izquierda a derecha */
         const r = lado * .22 * (si.st.tamNum || 1) * (p.tamNumStr || 1), tn = si.st.numTxt || si.etq;   /* r proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */
-        g.beginPath(); g.arc(c[0], c[1], r, 0, 7); g.lineWidth = (plot ? .9 : 1.1) * TRAZO * u; g.strokeStyle = bad ? '#FF5A5A' : verde; g.stroke();
+        g.beginPath(); g.arc(c[0], c[1], r, 0, 7); g.fillStyle = bad ? '#FF5A5A' : '#2FD06B'; g.fill();
+        g.lineWidth = (plot ? .9 : 1.1) * TRAZO * u; g.strokeStyle = bad ? '#FF5A5A' : verde; g.stroke();
         const corto = dist(pts[0], pts[1]) <= dist(pts[0], pts[3]) ? [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]] : [pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]];
         let aT = Math.atan2(corto[1], corto[0]); if (aT >= Math.PI / 2 - 1e-6) aT -= Math.PI; else if (aT < -Math.PI / 2 - 1e-6) aT += Math.PI;
         g.save(); g.translate(c[0], c[1]); g.rotate(aT);
-        texto(g, tn, 0, .5, { size: r * 1.05, color: '#111', halo: plot ? null : '#fff', align: 'center', base: 'middle', font: SERIF, peso: plot ? 700 : 500 }); g.restore();
+        texto(g, tn, 0, .5, { size: r * 1.05, color: '#111', halo: null, align: 'center', base: 'middle', font: SERIF, peso: plot ? 700 : 500 }); g.restore();
         hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
       }
     });
