@@ -293,7 +293,8 @@ export function panelInforme(p) {
       ${notas.map(n => `<label class="chk nota-obra" title="${esc(n.por)}"><input type="checkbox" data-nota="${esc(n.id)}" ${marcada(S.p, n) ? 'checked' : ''}> <span>${esc(n.texto)}<em>${esc(n.por)}</em></span></label>`).join('') || '<p class="mut">Sin notas para este proyecto.</p>'}
       ${avisos.map(a => `<p class="aviso warn">${esc(a)}</p>`).join('')}</div>`;
   }
-  return `<div class="in-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-act="in-tab" data-k="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>${ruta}<div class="in-tab-c">${h}</div>`;
+  // pestañas y ruta van juntas en una cabecera fija: al bajar, el contenido pasa limpio por debajo (antes la ruta quedaba cortada bajo las pestañas)
+  return `<div class="in-cab"><div class="in-tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" data-act="in-tab" data-k="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>${ruta}</div><div class="in-tab-c">${h}</div>`;
 }
 function propsBloque(b) {
   const num = (k, l, paso = 1) => `<label class="f"><span>${l}</span><input class="in" type="number" step="${paso}" data-in="b.${k}" value="${b[k] ?? ''}"></label>`;
