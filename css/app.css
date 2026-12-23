@@ -698,6 +698,24 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .edit-rap textarea { resize: vertical; }
 .edit-rap .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .edit-rap .mut { margin: 0; }
+/* Cuadrito de un lado: largo y ángulo lado a lado */
+.edit-lado { width: 290px; }
+.edit-lado .er-lado { flex-wrap: nowrap; }
+.edit-lado .er-lado .f { flex: 1; min-width: 0; }
+.edit-lado .er-lado input { width: 100%; min-width: 0; }
+.edit-lado .er-err { color: #FF6B6B; }
+/* Entrada dinámica junto al cursor (largo y ángulo, como en AutoCAD) */
+.dyn-in { position: fixed; z-index: 55; display: flex; gap: 4px; pointer-events: none; font: 12px 'Archivo Narrow', Arial, sans-serif; }
+.dyn-in[hidden] { display: none; }
+.dyn-f { display: flex; align-items: center; gap: 3px; background: rgba(22,27,32,.92); border: 1px solid rgba(160,190,210,.35); border-radius: 5px; padding: 2px 5px; color: #9FB0BD; }
+.dyn-f span { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.dyn-f input { width: 58px; background: transparent; border: 0; color: #fff; font: inherit; font-size: 13px; padding: 0; outline: none; text-align: right; }
+.dyn-f input:disabled { width: 64px; color: #6C7A86; font-size: 11px; }
+.dyn-f em { font-style: normal; font-size: 11px; }
+.dyn-f.act { border-color: #FAB704; }
+.dyn-f.lock { background: rgba(60,48,10,.95); border-color: #FAB704; }
+.dyn-f.lock input { color: #FAB704; font-weight: 600; }
+.dyn-f.lock em::after { content: ' 🔒'; font-size: 9px; }
 
 /* Leyenda de colores y capa de la línea elegida */
 .sb-ley { min-width: 260px; }
