@@ -179,7 +179,7 @@ export function dibujar(g, p, V, o) {
       path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill();
       // achurado (sin achurar dentro del triángulo de la pendiente ni dentro del círculo del número del string)
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
-      const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])), conNum = !!(si && vis('strings') && lado > 14 * UD);
+      const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])), conNum = !!(si && vis('strings') && lado > (plot ? 4 * UD : 16));   /* en pantalla, si el panel se ve de al menos 16 px (antes dependía del ancho de la foto y se perdían en fotos grandes); en los planos, casi siempre */
       const rNum = conNum ? lado * .22 * (si.st.tamNum || 1) * (p.tamNumStr || 1) : 0;   /* proporcional al panel: mismo tamaño en el dibujo, el informe y la lámina */
       const fueraNum = () => { if (!conNum) return; g.beginPath(); g.rect(-1e6, -1e6, 2e6, 2e6); g.moveTo(c[0] + rNum, c[1]); g.arc(c[0], c[1], rNum, 0, Math.PI * 2); g.clip('evenodd'); };
       const rrP = p.roofs[pn.ri], bajaP = pn.baja || (rrP ? bajaDe(rrP) : 'abajo');
