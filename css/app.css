@@ -839,8 +839,8 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
 }
 /* Pendiente del techo en cualquier dirección: flecha, ángulo y botones rápidos */
 .pend-fila { display: flex; align-items: center; gap: 8px; }
-.pend-dial { width: 30px; height: 30px; flex: none; color: var(--ed-mut); }
+.pend-dial { width: 44px; height: 44px; flex: none; color: var(--ed-mut); cursor: grab; touch-action: none; }
+.pend-dial:active { cursor: grabbing; }
 .pend-fila .fi { width: 86px; flex: none; }
 .pend-fila .fi .in { width: 100%; }
-.pend-pre { flex: 1; }
 .aviso-pend { color: #FFD77A; }

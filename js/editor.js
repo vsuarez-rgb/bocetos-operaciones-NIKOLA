@@ -1767,16 +1767,28 @@ function propsSel(s, { num, rango, seg }) {
 /* Hacia dónde se inclinan (bajan) los paneles en estructura: «Norte» = solos según el norte del dibujo (el lado bajo
    mira al norte y la sombra cae al sur, separando filas o columnas), o una de las 4 flechas (en el sistema del bloque o techo) */
 /* Hacia dónde baja la pendiente del techo, en cualquier dirección: ángulo de AutoCAD (0° = derecha, en contra del reloj),
-   botones rápidos, o «Marcar en el dibujo» (clic en lo alto y después en lo bajo). Avisa si las filas de paneles no la siguen. */
+   girando la flecha del círculo con el mouse (Mayús = de a 15°), escribiéndolo, o «Marcar en el dibujo» (clic en lo alto y después en lo bajo). Avisa si las filas de paneles no la siguen. */
 function pendienteHtml(r) {
   const D = dirBaja(r), A = D.ang, rot = -A;   // la flecha del dibujo: 0° = hacia la derecha
-  const flecha = `<svg class="pend-dial" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><g transform="rotate(${rot})"><path d="M-7 0H6M2.5 -3.5L7 0L2.5 3.5" fill="none" stroke="#FAB704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
-  const pre = [[270, '↓'], [90, '↑'], [180, '←'], [0, '→']].map(([a, t]) => `<button type="button" data-act="set" data-campo="roof.bajaPre" data-v="${a}" aria-pressed="${Math.abs(A - a) < .01}" title="${a}°">${t}</button>`).join('');
-  return `<div class="f"><span>La pendiente baja hacia</span><div class="pend-fila">${flecha}<span class="fi"><input class="in" data-campo="roof.bajaAng" value="${String(Math.round(A * 100) / 100).replace('.', ',')}" inputmode="decimal"><em>°</em></span><div class="seg pend-pre">${pre}</div></div>
+  const flecha = `<svg class="pend-dial" viewBox="-12 -12 24 24" role="slider" aria-label="Hacia dónde baja la pendiente" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${Math.round(A)}"><title>Arrastra la flecha para girarla (Mayús = de a 15°)</title><circle r="10.5" fill="none" stroke="currentColor" stroke-opacity=".35"/><g transform="rotate(${rot})"><path d="M-7 0H6M2.5 -3.5L7 0L2.5 3.5" fill="none" stroke="#FAB704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+  return `<div class="f"><span>La pendiente baja hacia</span><div class="pend-fila">${flecha}<span class="fi"><input class="in" data-campo="roof.bajaAng" value="${String(Math.round(A * 100) / 100).replace('.', ',')}" inputmode="decimal"><em>°</em></span></div>
     <button class="btn sm" data-act="pend-marcar">${ic('ext', 14)} Marcar en el dibujo</button>
-    <p class="mut">Ángulo como en AutoCAD: 0° a la derecha, en contra del reloj. «Marcar en el dibujo»: clic en lo alto del techo y después en lo bajo.</p>
+    <p class="mut">Arrastra la flecha dentro del círculo para girarla (Mayús = de a 15°) o escribe el ángulo: como en AutoCAD, 0° a la derecha y en contra del reloj. «Marcar en el dibujo»: clic en lo alto del techo y después en lo bajo.</p>
     ${D.desfase > .5 ? `<p class="mut aviso-pend">Las filas de paneles están ${fmt(D.desfase, 1)}° desviadas de la pendiente: el largo real se calcula igual, pero lo normal es alinearlas.</p><button class="btn sm" data-act="pend-alinear">Alinear los paneles con la pendiente</button>` : ''}</div>`;
 }
+/* Girar la flecha de la pendiente con el mouse: el ángulo sale de la posición del cursor respecto del centro del círculo */
+let dialPend = null;
+const anguloDial = (ev, el) => { const r = el.getBoundingClientRect(), a = Math.atan2(-(ev.clientY - (r.top + r.height / 2)), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI, paso = ev.shiftKey ? 15 : 1;
+  return ((Math.round(a / paso) * paso) % 360 + 360) % 360; };
+function moverDial(ev, final) {
+  const el = dialPend; if (!el) return; const a = anguloDial(ev, el);
+  el.querySelector('g')?.setAttribute('transform', `rotate(${-a})`); el.setAttribute('aria-valuenow', a);
+  const inp = el.parentElement?.querySelector('[data-campo="roof.bajaAng"]'); if (inp) inp.value = String(a);
+  aplicar('roof.bajaAng', String(a), false, !final);
+}
+document.addEventListener('pointerdown', ev => { const el = ev.target.closest?.('.pend-dial'); if (!el || !E) return; ev.preventDefault(); dialPend = el; try { el.setPointerCapture(ev.pointerId); } catch (e) { /* sin captura */ } moverDial(ev, false); });
+document.addEventListener('pointermove', ev => { if (dialPend) moverDial(ev, false); });
+document.addEventListener('pointerup', ev => { if (!dialPend) return; moverDial(ev, true); dialPend = null; });
 function flechasPan(campo, val, baja) {
   const { seg } = formu(), F = { abajo: '↓', arriba: '↑', izq: '←', der: '→' };
   return `<div class="f"><span>Los paneles bajan hacia</span>${seg(campo, val || baja || 'abajo', [['norte', 'Norte'], ['arriba', '↑'], ['abajo', '↓'], ['izq', '←'], ['der', '→']])}</div>
