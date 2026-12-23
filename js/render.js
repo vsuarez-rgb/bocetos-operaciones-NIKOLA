@@ -294,7 +294,7 @@ export function dibujar(g, p, V, o) {
       const ue = uE(e.etq), der = ['tg', 'tfv', 'med', 'cdj'].includes(e.k), sg = der ? 1 : -1, ex = c[0] + sg * (w / 2 + 5 * ue), ey = c[1] - h / 2 - 5 * ue;
       const caja = [c[0] - w / 2 - 5 * ue, c[1] - h / 2 - 5 * ue, c[0] + w / 2 + 5 * ue, c[1] + h / 2 + 5 * ue];
       const abajo = e.k === 'bpc' || e.k === 'marca';
-      etiqueta(g, o, { p, of: 'equipo', id: e.id, et: e.etq, txt: e.rotulo || E.n, anchorF: [e.x, e.y], def: abajo ? [c[0] - 30 * ue, c[1] + h / 2 + 22 * ue] : [ex + sg * 4 * ue, ey - 12 * ue], izqDef: abajo ? false : !der, k, V, u, plot, color: tc(),
+      etiqueta(g, o, { p, of: 'equipo', id: e.id, et: e.etq, txt: e.rotulo || E.n.toUpperCase(), cursiva: LETRA === 'cad', anchorF: [e.x, e.y], def: abajo ? [c[0] - 30 * ue, c[1] + h / 2 + 22 * ue] : [ex + sg * 4 * ue, ey - 12 * ue], izqDef: abajo ? false : !der, k, V, u, plot, color: tc(),
         attach: L => [L[0] < c[0] ? caja[0] : caja[2], L[1] < c[1] ? caja[1] : caja[3]] });
     }
     if (sel && e.k === 'med' && real) { const a = (e.ang || 0) * Math.PI / 180; grips(g, [...esquinasMed(e, w, h).map(q => [c[0] + q[0] * Math.cos(a) - q[1] * Math.sin(a), c[1] + q[0] * Math.sin(a) + q[1] * Math.cos(a)]), c]); }
@@ -419,18 +419,18 @@ export function rellenoArea(g, tipo, w, h, col, u = 1) {
    et = { dx, dy (posición propia, px de la foto, desde el ancla), ax, ay (adónde apunta la línea guía, px de la foto desde el ancla),
    tam, fijo, oculta }. Sin dx/dy va en su lugar por defecto; sin ax/ay la guía apunta a su dueño.
    En el editor deja su caja en o.hits para poder elegirla y arrastrarla. */
-function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach, k, V, u, plot, color }) {
+function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach, k, V, u, plot, color, cursiva = false }) {
   et = et || {}; if (et.oculta || !txt) return;
   const gen = (p && p.tamEtq) || 1, Tp = q => [q[0] * k - V.ox, q[1] * k - V.oy];
   const size = Math.max(2, ((p && p.w) || 1000) / 110 * k * (et.tam || 1) * gen);   // siempre parte del dibujo
   const L = et.dx != null ? Tp([anchorF[0] + et.dx, anchorF[1] + et.dy]) : def;
-  g.font = fuente(size);
+  g.font = (cursiva ? 'italic ' : '') + fuente(size);
   const ue = UD;   // márgenes del texto, en la misma unidad que el texto
   const wt = g.measureText(txt).width + 4 * ue, A = et.ax != null ? Tp([anchorF[0] + et.ax, anchorF[1] + et.ay]) : attach(L), izq = et.dx != null ? L[0] < A[0] : !!izqDef;
   const x0 = izq ? L[0] - wt : L[0], x1 = izq ? L[0] : L[0] + wt;
   g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(L[0], L[1]); g.lineTo(izq ? x0 : x1, L[1]); g.strokeStyle = tc('#222'); g.lineWidth = .55 * u; g.stroke();
   if (et.ax != null) { g.beginPath(); g.arc(A[0], A[1], Math.max(1.2, 1.4 * u), 0, 7); g.fillStyle = tc('#222'); g.fill(); }   // punto donde indica
-  texto(g, txt, izq ? x1 - 2 * ue : x0 + 2 * ue, L[1] - 3 * ue, { size, color, halo: hl('rgba(0,0,0,.75)'), align: izq ? 'right' : 'left' });
+  texto(g, txt, izq ? x1 - 2 * ue : x0 + 2 * ue, L[1] - 3 * ue, { size, color, halo: hl('rgba(0,0,0,.75)'), align: izq ? 'right' : 'left', italic: cursiva });
   const caja = [x0 - 2, L[1] - size - 4 * ue, x1 + 2, L[1] + 3];
   if (o.hits) o.hits.push({ t: 'etq', of, id, caja, txt, anchor: anchorF, pos: [(L[0] + V.ox) / k, (L[1] + V.oy) / k], punta: [(A[0] + V.ox) / k, (A[1] + V.oy) / k] });
   if (!plot && o.sel && o.sel.t === 'etq' && o.sel.of === of && o.sel.id === id) { g.setLineDash([4, 3]); g.strokeStyle = et.fijo ? '#9DB0BD' : '#FAB704'; g.lineWidth = 1; g.strokeRect(caja[0], caja[1], caja[2] - caja[0], caja[3] - caja[1]); g.setLineDash([]); if (!et.fijo) grips(g, [A]); }
@@ -641,10 +641,11 @@ export function cablesCC(g, e, w, h, pxMm, plot, u) {
   }
   g.restore();
 }
-/* Símbolo de un equipo de referencia en planta: un cuadrado de lado a con su dibujo, sin rectángulo alrededor */
+/* Símbolo de un equipo de referencia en planta: un cuadrado de lado a con su dibujo, sin rectángulo alrededor.
+   En los planos va como en AutoCAD: trazo fino del color del equipo, sin fondo (se ve la foto detrás) */
 function simboloPlanta(g, e, E, a, col, plot, u) {
-  const x = -a / 2, y = -a / 2, lw = 1.3 * u;
-  g.fillStyle = plot ? 'rgba(255,255,255,.85)' : 'rgba(10,20,28,.55)'; g.fillRect(x, y, a, a);
+  const x = -a / 2, y = -a / 2, lw = (plot ? .9 : 1.3) * u;
+  if (!plot) { g.fillStyle = 'rgba(10,20,28,.55)'; g.fillRect(x, y, a, a); }
   g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(x, y, a, a);
   if (e.k === 'inv') {
     g.beginPath(); g.moveTo(x, y + a); g.lineTo(x + a, y); g.stroke();
@@ -656,7 +657,8 @@ function simboloPlanta(g, e, E, a, col, plot, u) {
     if (e.k === 'dcdc') texto(g, 'DC/DC', 0, a * .33, { size: a * .14, color: col, align: 'center', base: 'middle', bold: true });
   } else if (e.k === 'sg') logoHuawei(g, 0, -a * .06, a * .3, col, lw * .8);
   else if (e.k === 'ev') { g.beginPath(); g.arc(0, 0, a * .3, 0, Math.PI * 2); g.stroke(); texto(g, 'EV', 0, 0, { size: a * .26, color: col, align: 'center', base: 'middle', bold: true }); }
-  else if (e.k === 'med') { g.beginPath(); g.arc(0, 0, a * .3, 0, Math.PI * 2); g.stroke(); texto(g, 'M', 0, 0, { size: a * .32, color: col, align: 'center', base: 'middle', bold: true }); }
+  else if (e.k === 'med') texto(g, 'M', 0, a * .04, { size: a * .72, color: plot ? '#111' : '#fff', align: 'center', base: 'middle', font: SERIF, peso: 400 });   // «M» en serif, como en los planos
+  else if (e.k === 'tg' || e.k === 'tfv') { g.fillStyle = col; g.fillRect(x + a * .7, y + a * .38, a * .1, a * .24); }   // tablero: cuadrado con su marca, como en los planos
   else texto(g, E.l || '', 0, .5, { size: a * (String(E.l || '').length > 2 ? .26 : .34), color: col, align: 'center', base: 'middle', bold: true });
 }
 export function equipoPlanta(g, e, E, w, h, plot, u, pxMm = 0) {
