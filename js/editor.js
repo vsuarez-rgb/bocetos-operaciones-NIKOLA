@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    Editor de un proyecto: pasos, herramientas, línea de comandos y capas.
    Pensado como un AutoCAD reducido: rueda = zoom, botón del medio o espacio
    = mover la vista, F3 refent., F7 rejilla, F8 orto, Esc cancela, Enter termina.
@@ -1277,6 +1277,9 @@ function teclas(ev) {
   if (ev.key === 'F7') { ev.preventDefault(); toggle('rejilla'); return; }
   if (ev.key === 'F8') { ev.preventDefault(); toggle('orto'); return; }
   if (enInput) return;
+  /* Copiar y pegar bloques de paneles (paso Paneles): Ctrl+C copia el bloque elegido; Ctrl+V pone una copia independiente
+     en el mismo techo, centrada donde está el mouse (con el mouse fuera de ese techo, solo avisa) */
+  if ((ev.ctrlKey || ev.metaKey) && ['c', 'v'].includes(ev.key.toLowerCase()) && E.step === 'paneles') { if (copiarPegarBloque(ev.key.toLowerCase())) { ev.preventDefault(); return; } }
   // entrada dinámica mientras se dibuja: un número va al largo, Tab pasa al ángulo (como en AutoCAD)
   if (ev.target.id !== 'cmdIn' && dynTipo() && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
     if (ev.key === 'Tab') { ev.preventDefault(); dynFoco(ev.shiftKey ? 0 : (E.dyn && E.dyn.act === 0 ? 1 : 0)); return; }
@@ -1744,7 +1747,7 @@ function propsSel(s, { num, rango, seg }) {
     return `<dl class="dl"><dt>Área real</dt><dd>${fmt(E.R.porTecho[i].area, 1)} m²</dd><dt>Vértices</dt><dd>${r.poly.length}</dd><dt>Paneles</dt><dd>${E.R.porTecho[i].n}</dd></dl>${E.step !== 'paneles' ? '<p class="mut">Arrastra los vértices para corregir el contorno. Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia): el techo se estira y sigue con su forma.</p>' : ''}${del}`; }
   if (s.t === 'bloque') { const r = p.roofs[s.ri], b = r && r.bloques[s.bi]; if (!b) return '';
     return `<div class="f"><span>Tamaño</span><span class="row">${stepper('b.f', b.f)} filas × ${stepper('b.c', b.c)} col.</span></div>
-      ${rango('b.ang', Math.round(b.ang ?? r.ang ?? 0), -90, 90, 'Giro')}<button class="btn sm" data-act="blk-paralelo">Paralelo al borde más cercano</button>
+      ${rango('b.ang', Math.round(b.ang ?? r.ang ?? 0), -90, 90, 'Giro')}<button class="btn sm" data-act="blk-paralelo">Paralelo al borde más cercano</button><p class="mut">Ctrl+C copia este bloque · Ctrl+V pega una copia independiente donde está el mouse, en el mismo techo.</p>
       ${seg('b.orient', b.orient || r.orient || 'v', [['v', 'Vertical'], ['h', 'Horizontal']])}
       <div class="sub">Rieles</div>
       ${seg('riel.bModo', (b.rieles && b.rieles.modo !== 'perfil' && b.rieles.modo) || 'hereda', [['hereda', 'Del techo'], ['no', 'Sin'], ['perp', 'Perp.'], ['paral', 'Paral.']])}
@@ -1915,6 +1918,18 @@ document.addEventListener('input', ev => {
 });
 /* Perfiles de antes (rieles.modo 'perfil') pasan a su propio campo al editar rieles o perfiles */
 function migrarPerfiles(x) { if (x.rieles && x.rieles.modo === 'perfil') { const o = x.rieles; x.perfiles ||= { on: true, ...(o.largo ? { largo: o.largo } : {}), ...(o.sob != null ? { sob: o.sob } : {}), ...(o.d ? { d: o.d } : {}) }; delete x.rieles; } }
+function copiarPegarBloque(k) {
+  const p = E.p;
+  if (k === 'c') { const bl = bloqueSel(); if (!bl) return false; E.clipBloque = { rid: p.roofs[E.sel.ri].id, b: clone(bl) }; toast('Bloque copiado · Ctrl+V lo pega donde está el mouse'); return true; }
+  const cb = E.clipBloque; if (!cb) return false;
+  const ri = p.roofs.findIndex(r => r.id === cb.rid), r = p.roofs[ri]; if (!r) { toast('El techo del bloque copiado ya no existe'); return true; }
+  if (r.modo !== 'manual') { toast('Ese techo ya no está en paneles a mano'); return true; }
+  const m = E.mouse && aFoto(...E.mouse);
+  if (!(m && pointInPoly(m, r.poly))) { toast(`Pon el mouse sobre el techo ${ri + 1} (el del bloque copiado) y vuelve a pegar`); return true; }
+  antes(); r.bloques.push({ ...clone(cb.b), id: uid('b'), x: m[0], y: m[1] });
+  E.sel = { t: 'bloque', ri, bi: r.bloques.length - 1 }; despues();
+  return true;
+}
 function bloqueSel() { const s = E.sel; return s && s.t === 'bloque' ? (E.p.roofs[s.ri] || {}).bloques?.[s.bi] : null; }
 let enVivo = false;
 function aplicar(campo, v, desdeChange, vivo) {
