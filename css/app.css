@@ -159,6 +159,7 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
 }
 .flyout { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 1px; min-width: 220px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px; background: var(--ed-bar); border: 1px solid var(--ed-line); border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
 .fly-i { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 9px; padding: 4px 8px; background: none; border: 1px solid transparent; border-radius: 6px; color: var(--ed-ink); font-size: 12px; text-align: left; cursor: pointer; }
+.fly-t { padding: 7px 8px 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ed-mut); }
 .fly-ic svg { width: 18px; height: 18px; display: block; }
 .fly-i:hover, .fly-i:focus-visible { background: var(--ed-bar2); border-color: var(--ed-line); outline: none; }
 .fly-i[aria-checked="true"] { color: #FAB704; }

@@ -326,7 +326,11 @@ function gruposPaso() {
       { id: 'estr', tecla: 'U', vs: ['riel', 'perfil'].map(k => vr('ruta', CANAL[k].n, icLinea(CANAL[k].c), '', `${CANAL[k].corto} a mano: clic en cada punto, Enter o doble clic termina`, { rutaK: k })) },
       { id: 'norte', vs: [norte] }];
     case 'strings': return [{ id: 'str', vs: [vr('str', 'Asignar paneles', ic('string', 20), 'ST', 'Clic en un panel lo agrega o quita del string activo · ventana para varios')] }];
-    case 'equipos': { if (enMuro()) return []; const pend = normasHoja();
+    case 'equipos': { if (enMuro()) { if (!p.img) return []; const H = MV.herramientas(), arma = (L, ayuda) => L.map(x => ({ ...(x.act ? va(x.act, x.n, ICO_CONJ, '', ayuda) : vr(x.tool, x.n, x.linea ? icLinea(x.linea, 0) : icEq(x.col, x.t), '', ayuda)), sec: x.sec }));
+      return [{ id: 'mcanal', tecla: 'R', vs: arma(H.canal, 'Clic en el origen y después en el destino. Queda unida a los equipos y se reacomoda al moverlos') },
+        { id: 'mequipo', tecla: 'E', vs: arma(H.equipos, 'Clic en el muro donde va. Después puedes cambiar su modelo y sus medidas') },
+        { id: 'mconj', vs: arma(H.conjuntos, 'Pone el conjunto guardado al centro de la vista') }].filter(g => g.vs.length); }
+      const pend = normasHoja();
       return [
         { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
         { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
@@ -364,6 +368,11 @@ function usarVariante(x) {
   if (x.act && x.act.startsWith('in-')) { accionInforme(x.act, { dataset: { k: x.k } }); refrescarTools(); return; }   // paso Informe: insertar bloques
   if (x.act === 'zext') { ajustarVista(); dibujarTodo(); return; }
   if (x.act === 'borrar') { borrarSel(); return; }
+  if (/^m(pon|can|conj):/.test(x.tool || x.act || '')) {   // muro de equipos
+    if (!E.p.muro?.cal) return toast('Primero define la escala del muro, en el paso Escala');
+    if (x.act) { MV.accion('muro-conj', { dataset: { k: x.act.slice(6) } }); render(); return; }
+    MV.limpiar(); E.sel = null;
+  }
   Object.assign(E, x.set || {}); E.tool = x.tool; E.temp = null; E.D = null;
   render(); pista();
   const PR = { cota: 'COTA  Precise el primer punto:', medir: 'DIST  Precise el primer punto:', cortar: 'CORTA  Clic en el tramo que se quita (Shift+clic parte la línea):', figura: `${(NOMBRE_FORMA[E.figK] || '').toUpperCase()}  Precise el primer punto:` };
@@ -380,7 +389,7 @@ function abrirFlyout(b) {
   cerrarFlyout(); quitarTip(); const g = grupoPorId(b.dataset.k); if (!g || g.vs.length < 2) return;
   const r = b.getBoundingClientRect(), cur = varianteDe(g), d = document.createElement('div');
   d.className = 'flyout'; d.id = 'flyout'; d.setAttribute('role', 'menu'); d.setAttribute('aria-label', varianteDe(g).n);
-  d.innerHTML = g.vs.map(x => `<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
+  d.innerHTML = g.vs.map((x, i) => `${x.sec && x.sec !== g.vs[i - 1]?.sec ? `<div class="fly-t">${esc(x.sec)}</div>` : ''}<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
   $('#app').appendChild(d);
   d.style.left = r.right + 6 + 'px'; d.style.top = Math.max(8, Math.min(r.top, innerHeight - d.offsetHeight - 8)) + 'px';
   d.addEventListener('keydown', ev => {
@@ -1370,7 +1379,7 @@ function ejecutar(v) {
   if (['DIST', 'DI', 'MEDIR'].includes(k)) { E.tool = 'medir'; E.temp = null; render(); pista(); prompt('DIST  Precise el primer punto:'); return; }
   if (['TEXTO', 'T', 'TX'].includes(k)) return herr('texto');
   if (k === 'NORTE') return herr('norte');
-  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde el panel de la derecha.'); }
+  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde la barra de la izquierda (clic sostenido muestra la lista).'); }
   if (['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB'].includes(k)) { if (['CC', 'CA', 'SUB'].includes(k)) E.rutaK = k.toLowerCase(); return herr('ruta', 'equipos'); }
   if (['EQUIPO', 'EQ', 'INV'].includes(k)) return herr('equipo', 'equipos');
   if (['BORRAR', 'B', 'E', 'SUPR'].includes(k)) return borrarSel();
