@@ -6,8 +6,17 @@
    ========================================================================== */
 import { PANELES, INVERSORES, ZONAS, GAP_FILA, GAP_COL, SOL_MIN, T_MIN, CANAL, EQUIPOS, OTROS_EMAT, modeloPorId } from './catalogo.js';
 import { dist, rotP, centroid, polyArea, pointInPoly, convexOverlap, distSeg, lerp, polyLen } from './util.js';
+import { muroAFoto, inv3, ap } from './muro/motor.js';
 
 export const escala = p => p.ref && p.ref.mm ? p.ref.mm / dist(p.ref.a, p.ref.b) : null;          // mm por px
+/* Largo real (mm) entre dos puntos de la foto, o null si la hoja no tiene medida. En un muro calibrado por sus 4 esquinas
+   se mide sobre el muro, corrigiendo la perspectiva; en las demás hojas, con la línea de referencia. */
+export function largoReal(p, a, b) {
+  const m = p.muro;
+  if (m?.cal && m.quad && m.modoEsc !== 'linea') { const h = muroAFoto(m), i = h && inv3(h);
+    if (i) { const A = ap(i, ...a), B = ap(i, ...b), L = Math.hypot(A[0] - B[0], A[1] - B[1]) * 10; return A[2] * B[2] > 0 && Number.isFinite(L) ? L : null; } }
+  const s = escala(p); return s ? dist(a, b) * s : null;
+}
 export function droneGSD(p) { const d = p.drone; if (!d || !d.alt || !d.f35) return null; const H = (d.alt - (d.roofH || 0)) * 1000; if (H <= 0) return null; return H * 36 / (d.f35 * (d.fullW || p.w)); }
 export const panelDe = (p, r) => PANELES.find(x => x.id === ((r && r.panel) || p.panel)) || PANELES[0];
 export const inversorDe = p => INVERSORES.find(x => x.id === p.inversor) || INVERSORES[0];

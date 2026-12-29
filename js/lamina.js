@@ -84,6 +84,8 @@ export const CAMPOS_UNI = {
   batPmax: { n: 'Potencia máxima de la batería', panel: 'x.batPmax', ficha: 'BATERÍA Potencia máxima' },
   batPeak: { n: 'Potencia peak de la batería', panel: 'x.batPeak', ficha: 'BATERÍA Potencia peak' },
   batV: { n: 'Tensión de operación de la batería', panel: 'x.batV', ficha: 'BATERÍA Tensión de operación' },
+  bcMarca: { n: 'Marca de los interruptores de la bomba de calor', panel: 'x.bcMarca' },
+  bcKA: { n: 'Poder de corte de los interruptores de la bomba de calor', panel: 'x.bcKA' },
   // F3 · empalme, tableros, barra, protecciones por tablero y tierra desde la ficha
   empFase: { n: 'Tipo de empalme (mono/trifásico)', ficha: 'EMPALME Tipo' },
   empPot: { n: 'Potencia nominal del empalme', panel: 'L.empPot', ficha: 'EMPALME Potencia nominal' },
@@ -276,7 +278,7 @@ export const unilinealEnDos = p => !p.uni?.libre && !baseUni(p).soloEV && (p.uni
 function unilineal(p, D, SI, x0, y0, w, h, parte) {
   if (p.uni?.libre) { const vb = vbLibre(p.uni.libre); return `<svg x="${x0}" y="${y0}" width="${w}" height="${h}" viewBox="0 0 ${vb[0]} ${vb[1]}" preserveAspectRatio="xMidYMid meet">${dibujoLibre(p.uni.libre)}</svg>`; }   // editado a mano: tal cual quedó
   const I = D.inv, ca = D.ca, L = D.L, C = UC, U = opcUni(p), B = baseUni(p), soloAC = parte === 'ac', soloDC = parte === 'dc';
-  const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev };   // configuración del sistema (js/tramos.js)
+  const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev, bc: TP.bc };   // configuración del sistema (js/tramos.js)
   /* o.falta = dato que falta en ese texto: en pantalla se resalta en ámbar con «Falta: …»; impreso sale solo la raya.
      Tamaño mínimo 1,45 × KT (~1,96): impreso en la página A4 «Unilineal y tablero» queda ≥ 1,2 mm */
   let pila = null;   // renglones agregados a mano (Shift + Enter): los textos que siguen en la misma columna bajan lo mismo para no montarse
@@ -334,7 +336,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const rotulo = (x, y, k, lineas, o = {}, claves = lineas.map((_, i) => `${k}.${i + 1}`)) => { const ls = lineas.map(l => typeof l === 'object' ? l : { t: l });
     return U.textos[k] != null ? TU(k, x, y + 2, ls.map(l => l.t).join(' '), FU, o) : ls.map((l, i) => TU(claves[i], x, y + i * 2.1 * KT, l.t, FU, { ...o, falta: l.falta })).join(''); };
   // q = de qué protección de la ficha salen marca y kA: 'gral' (PROT GRAL), 'fv' (PROT AUT FV) o 'save' (cargador)
-  const MK = { gral: ['marcaGral', 'kAGral'], fv: ['marcaDisy', 'kA'], save: ['marcaSave', 'kASave'] };
+  const MK = { gral: ['marcaGral', 'kAGral'], fv: ['marcaDisy', 'kA'], save: ['marcaSave', 'kASave'], bc: ['bcMarca', 'bcKA'] };
   const prot = (x, y, k, def, q = 'fv') => breaker(x, y) + rotulo(x + 3, y - 2.6, k, lineasProt(def, dt(MK[q][0]), dt(MK[q][1])));   // interruptor + rótulo
   const difer = (x, y, k, def, q = 'fv') => dif(x, y) + rotulo(x + 3, y + .9, k, lineasDif(def, dt(q === 'save' ? 'marcaDifSave' : 'marcaDif')));          // diferencial (y = borde superior)
   // Barra repartidora con tipo, puntos y capacidad de la ficha: «Barra repartidora de cobre bipolar 7 puntos 125A (F+N)»
@@ -349,6 +351,14 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   // solo con la casilla «Circuito del cargador EV» (no se dibuja por traer la ficha marca/modelo por defecto); protecciones de PROT AUT / DIF SAVE
   const circuitoEV = (Xc, yb, yBase) => ln(Xc, yb, Xc, yb + 2) + prot(Xc, yb + 6, 'ev.prot', pSave || `${polos}x32 A Curva C`, 'save') + ln(Xc, yb + 10, Xc, yb + 12.5) +
     difer(Xc, yb + 12.5, 'ev.dif', dSave || `${polos}x40 A 30 mA Tipo A-SI`, 'save') + ln(Xc, yb + 15.5, Xc, yBase + 4) + (trm('tg-ev') ? cond(tx - 4, yBase + 7, trm('tg-ev'), I, 'cev', TU, -1, [Xc, yBase + 2]) : '') + cargador(Xc, yBase + 4, 'ev.cg');
+  /* Bomba de calor, como en los planos de Ops: interruptor propio en el tablero general y otro junto a la bomba, en su tablero.
+     Va a la derecha; con tablero de electromovilidad, que ocupa ese lado, a la izquierda. yH = altura a la que sale del tablero */
+  const xCons = () => cx + tw * (X.bc && !X.tev ? .16 : .32);
+  const bomba = (yb, yH) => { const der = !X.tev, Xc = cx + (der ? 1 : -1) * tw * .34, bw = 30, bh = 27, bc = der ? Math.min(tx + tw + 49, x0 + w - bw / 2 - 4) : Math.max(tx - 36, x0 + bw / 2 + 4), by = yH + 12, def = U.extras.bcProt || `${polos}x16 A Curva C`;
+    yMax = Math.max(yMax, by + bh + 12);
+    return ln(Xc, yb, Xc, yb + 2) + prot(Xc, yb + 6, 'bc.p1', def, 'bc') + ln(Xc, yb + 10, Xc, yH) + codo(Xc, yH, bc, by + 4) + Rc(bc - bw / 2, by, bw, bh, { st: C.tab, sw: LW }) + prot(bc, by + 8, 'bc.p2', def, 'bc') + ln(bc, by + 12, bc, by + 15) +
+      `<circle cx="${bc}" cy="${by + 20}" r="5" fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="3 1.2"/>` +
+      [['bc.t1', 'Bomba de calor'], ['bc.t2', 'Diferencial a instalar'], ['bc.t3', 'con la bomba de calor']].map(([k, d], i) => TU(k, bc, by + bh + 3.6 + i * 2.1 * KT, d, FU, { a: 'middle' })).join(''); };
   /* Leyenda «① Consumo» a la izquierda del tablero general */
   const leyenda = (x, y, k, n, def) => Rc(x, y, 26, 7, { st: '#111', sw: LW }) + `<circle cx="${x + 3.4}" cy="${y + 3.5}" r="1.5" fill="none" stroke="#111" stroke-width="${LW}"/>` +
     T(x + 3.4, y + 4.15, n, 1.95, { a: 'middle', it: false, ff: FSERIF }) + TU(k, x + 6.2, y + 4.4, def, 2.4, { it: false, ff: FSERIF });
@@ -430,18 +440,20 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(xg, ty, xg, ty + 4) + prot(xg, ty + 8, 'tg.disy', pGral, 'gral') + ln(xg, ty + 12, xg, ty + 16);
     s += barra(ty + 16, ty + 15.2);
     s += ln(cx, ty + 16, cx, ty + 18) + prot(cx, ty + 22, 'tg.fvp', pFV) + ln(cx, ty + 26, cx, ty + 31) + difer(cx, ty + 31, 'tg.dif', dFV);
-    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
+    if (U.consumo !== false) s += circuito(xCons(), ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 16, ty + hTG);
     if (X.tev) s += tableroEV(ty + 16, ty);
+    if (X.bc) s += bomba(ty + 16, ty + 36);
     yFin = ty + 34; yTab = ty + hTG;
   } else {
     s += tablero(tx, ty, tw, hTG, 'tg', 'TABLERO GENERAL (TG)');
     s += ln(xg, ty, xg, ty + 3) + prot(xg, ty + 7, 'tg.gral', pGral, 'gral') + ln(xg, ty + 11, xg, ty + 14);
     s += barra(ty + 14, ty + 13.2);
     s += ln(cx, ty + 14, cx, ty + 16) + prot(cx, ty + 20, 'tg.alim', pFV);
-    if (U.consumo !== false) s += circuito(cx + tw * .32, ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
+    if (U.consumo !== false) s += circuito(xCons(), ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 14, ty + hTG);
     if (X.tev) s += tableroEV(ty + 14, ty);
+    if (X.bc) s += bomba(ty + 14, ty + 26.5);
     const t2 = ty + hTG + Math.max(gap, 28), tw2 = Math.min(tw * .6, 70), tTG = trm('tfv-tg');
     s += ln(cx, ty + 24, cx, t2) + (tTG ? cond(cx, ty + hTG + 3, tTG, I, 'ctg', TU, X.ev ? 1 : -1) : '');
     s += tablero(cx - tw2 / 2, t2, tw2, hTFV, 'tfv', 'TABLERO FOTOVOLTAICO (TFV)');

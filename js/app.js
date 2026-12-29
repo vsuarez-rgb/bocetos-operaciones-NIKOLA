@@ -12,6 +12,8 @@ import { PANELES, INVERSORES } from './catalogo.js';
 import { abrirLibroBytes } from './xlsx/libro.js';
 import { importarCamposAutocad, datosProyectoDesdeFicha } from './ficha/importar.js';
 import { cargarDatosFicha } from './ficha/datos.js';
+import { inversorZonos } from './fuente-datos.js';
+import { bombaCalor } from './tramos.js';
 import { paginaPlantilla } from './ficha/pagina-plantilla.js';
 import { paginaConfig } from './config.js';
 import { cargarEquiposUsuario } from './catalogo.js';
@@ -135,6 +137,7 @@ async function importarExcel(archivo) {
   const nombreCampo = new Map(dic.campos.filter(c => c.tipo === 'campo').map(c => [c.celdaInfo, c.id]));
   const repetido = L.proyectos.find(p => datos.codigo && p.codigo === datos.codigo);
   const nuevosEq = Object.values(ficha.equiposProyecto).flat();
+  const invZ = inversorZonos(ficha.zonos), invX = INVERSORES.find(x => x.id === datos.inversor), difInv = invZ && invX && invZ.id !== invX.id && !(datos.cantInv > 1);
   const d = document.createElement('dialog'); d.className = 'dlg dlg-imp';
   d.innerHTML = `<form method="dialog"><h2>Importar Campos Autocad</h2>
     <p class="mut">${esc(archivo.name)}</p>
@@ -148,6 +151,8 @@ async function importarExcel(archivo) {
     ${resumen.sobrescritos ? `<details><summary>Fórmulas reemplazadas a mano (${resumen.sobrescritos})</summary><p class="mut">En la plantilla se calculan; en este Excel alguien escribió el valor. En la ficha quedan marcadas como valor manual (✎).</p>
       <table class="imp-t">${Object.entries(ficha.sobrescritos).map(([c, s]) => `<tr><td>${esc(s.etiqueta || nombreCampo.get(c) || 'Paso intermedio · ' + c)}</td><td>${esc(s.valor)}</td></tr>`).join('')}</table></details>` : ''}
     ${nuevosEq.length ? `<div class="aviso-l info">Este Excel agregó a su catálogo: ${nuevosEq.map(x => `<b>${esc([x.marca, x.modelo].filter(Boolean).join(' '))}</b>`).join(', ')}. Se guarda dentro del proyecto.</div>` : ''}
+    ${difInv ? `<div class="aviso-l warn">Revisa el inversor: este Excel tiene elegido <b>${esc(invX.modelo)}</b>, pero su fila de ZonOS dice <b>${esc(invZ.modelo)}</b> (${invZ.kw} kW). Se importa el del Excel; se cambia en la ficha o en el Unilineal.</div>` : ''}
+    ${bombaCalor({ ficha }) ? '<div class="aviso-l info">Los comentarios de ZonOS nombran una bomba: el unilineal saldrá con el circuito de bomba de calor. Si no corresponde, se quita en el paso Unilineal.</div>' : ''}
     ${faltan.length ? `<div class="aviso-l warn">${faltan.map(esc).join('<br>')}</div>` : ''}
     ${resumen.avisos.length ? `<div class="aviso-l warn">${resumen.avisos.map(esc).join('<br>')}</div>` : ''}
     ${repetido ? `<div class="aviso-l warn">Ya tienes un proyecto ${esc(datos.codigo)}. Se creará uno nuevo; el existente no se toca.</div>` : ''}

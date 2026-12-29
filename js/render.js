@@ -4,7 +4,7 @@
    (modo plot: fondo blanco, colores de impresión).
    ========================================================================== */
 import { ZONAS, EQUIPOS, CANAL, DIA_DUCTO, COLORES_STRING, CAPAS } from './catalogo.js';
-import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
+import { zonaPoly, escala, largoReal, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt, ALTO_RENGLON } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
 import { panelFoto, luzCielo } from './panel-foto.js';
@@ -619,7 +619,7 @@ export function celdasFigura(f) {
 /* Texto de una cota: el escrito a mano (sirve en hojas sin escala) o el largo medido */
 export function textoCota(p, ct) {
   if (ct.txt) return /^[\d.,]+$/.test(ct.txt.trim()) ? `${ct.txt.trim()} m` : ct.txt;
-  const s = escala(p); return s ? `${fmt(dist(ct.a, ct.b) * s / 1000, 2)} m` : '?';
+  const L = largoReal(p, ct.a, ct.b); return L != null ? `${fmt(L / 1000, 2)} m` : '?';
 }
 /* ¿Está elegido? (uno solo, o dentro de una selección múltiple) */
 const esSel = (o, t, id) => !!o.sel && ((o.sel.t === t && o.sel.id === id) || (o.sel.t === 'multi' && o.sel.items.some(x => x.t === t && x.id === id)));

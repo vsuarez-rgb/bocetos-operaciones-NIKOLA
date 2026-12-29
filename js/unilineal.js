@@ -16,8 +16,8 @@ import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
 import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
-import { datosProyecto } from './fuente-datos.js';
-import { topologia, basePar, migrarTramos, TRAMOS } from './tramos.js';
+import { datosProyecto, revisarInversor, usarInversor } from './fuente-datos.js';
+import { topologia, basePar, migrarTramos, TRAMOS, bombaCalor } from './tramos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI, HOJAS_UNI, hojaUni, vbHoja, LADOS_LIM, tiradoresLim, arrastrarLim, migrarLimites } from './uni-dibujo.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
@@ -103,7 +103,7 @@ function asegurarLibre() {
   if (libre()) return libre();
   const q = { ...S.p, uni: { ...(S.p.uni || {}) } }; delete q.uni.libre;
   const R = calcular(S.p), svg = unilinealSVG(q, R, calcStrings(S.p, R));
-  antes(); uni().libre = { elems: descomponer(svg), desde: baseUni(S.p).id, vb: vbDe(svg) };
+  antes(); uni().libre = { elems: descomponer(svg), desde: baseUni(S.p).id, vb: vbDe(svg), inv: inversorDe(S.p).id };
   toast('El unilineal pasó a dibujo editable. «Volver a la base» lo arma de nuevo con los datos.');
   S.cb.panel && S.cb.panel();
   return libre();
@@ -378,14 +378,15 @@ function chipsTopo(p, B) {
   const T = topologia(p);
   const chip = (k, n, on, fija) => `<button class="chip" data-act="uni-topo" data-k="${k}" aria-pressed="${!!on}" ${fija ? 'disabled title="Lo trae el unilineal base elegido"' : ''}>${n}</button>`;
   if (T.soloEV) return '<p class="mut">El unilineal base es solo de cargador: no lleva tramos fotovoltaicos.</p>';
-  return `<div class="chips">${chip('tfv', 'TFV separado', T.tfv)}${chip('sg', 'SmartGuard', T.sg, B.sg)}${chip('bat', 'Batería', T.bat, B.bat)}${chip('ev', 'Cargador EV', T.ev, B.evTablero)}</div>
-    <p class="mut">${T.tfv ? 'TG y TFV separados' : 'Un solo tablero (TGyFV)'}${T.sg ? ' · SmartGuard' : ''}${T.bat ? ' · batería' : ''}${T.ev ? (T.tev ? ' · cargador con su tablero (TEV)' : ' · cargador en el TG') : ''}. Define los tramos de las tablas, de la Lámina 02 y de las canalizaciones.</p>`;
+  return `<div class="chips">${chip('tfv', 'TFV separado', T.tfv)}${chip('sg', 'SmartGuard', T.sg, B.sg)}${chip('bat', 'Batería', T.bat, B.bat)}${chip('ev', 'Cargador EV', T.ev, B.evTablero)}${chip('bc', 'Bomba de calor', T.bc)}</div>
+    <p class="mut">${T.tfv ? 'TG y TFV separados' : 'Un solo tablero (TGyFV)'}${T.sg ? ' · SmartGuard' : ''}${T.bat ? ' · batería' : ''}${T.ev ? (T.tev ? ' · cargador con su tablero (TEV)' : ' · cargador en el TG') : ''}${T.bc ? ' · bomba de calor' : ''}. Define los tramos de las tablas, de la Lámina 02 y de las canalizaciones.</p>${T.bc && p.uni?.extras?.bc == null && bombaCalor(p) === 'zonos' ? '<p class="mut">La bomba de calor se agregó porque los comentarios de ZonOS nombran una bomba. Si no corresponde, apágala aquí.</p>' : ''}`;
 }
 function cambiarTopo(p, k) {
   const U = uni(), T = topologia(p), B = baseUni(p);
   if (k === 'tfv') { const par = basePar(B);
     if (par && !!par.tfv !== T.tfv) { U.base = par.id; if (U.topo) delete U.topo.tfv; }
     else { U.topo = { ...(U.topo || {}), tfv: !T.tfv }; if (!!B.tfv === U.topo.tfv) delete U.topo.tfv; } }
+  else if (k === 'bc') { U.extras ||= {}; const v = !T.bc; if (v === !!bombaCalor(p)) delete U.extras.bc; else U.extras.bc = v; }   // se guarda solo si contradice lo que se reconoce solo
   else { U.extras ||= {}; if (U.extras[k]) { delete U.extras[k]; if (k === 'ev') delete U.extras.tev; } else U.extras[k] = true; }
   if (U.topo && !Object.keys(U.topo).length) delete U.topo;
 }
@@ -417,6 +418,7 @@ export function panelUnilineal(p) {
   /* Arreglo de paso 1: un solo aviso plegable con el detalle (antes salía uno por dato) */
   const nD = DP.diferencias.length;
   if (nD) h += `<details class="aviso warn uni-dif"><summary>${ic('alert', 15)}<span>La ficha y el dibujo no coinciden en ${nD} ${nD === 1 ? 'dato' : 'datos'} · se usa el dibujo</span></summary><div class="uni-dif-l">${DP.diferencias.map(d => `<div class="uni-dif-i"><span>${esc(d.n)}: ficha ${esc(d.ficha)} ${esc(d.u)}, dibujo ${esc(d.dibujo)} ${esc(d.u)}</span>${d.celda ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(d.celda)}">${d.fila ? 'fila ' + d.fila : 'Ir a la ficha'}</button>` : ''}</div>`).join('')}</div>${p.ficha ? `<button class="btn sm" data-act="uni-ficha-dibujo">Actualizar la ficha con el dibujo</button><p class="mut">Cambia solo estos ${nD} valores en la ficha del proyecto (no el Excel original).</p>` : ''}</details>`;
+  h += revisarInversor(p).map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div><button class="btn sm" data-act="uni-inv-ficha" data-id="${a.id}">Usar ${esc(a.modelo)}</button>`).join('');
   /* Avisos de caída de tensión de los tramos (js/tramos.js) */
   h += ca.avisos.map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div>`).join('');
   /* Campos por completar: los que salen «----» en el unilineal; clic lleva al dato del panel (o a la ficha) */
@@ -460,7 +462,8 @@ export function panelUnilineal(p) {
     <div class="sub">Agregar</div>
     ${chk('x.bat', 'Batería', U.extras.bat)}${U.extras.bat || B.bat ? `<div class="row">${inp('x.batModulo', 'Módulo DC/DC', U.extras.batModulo, 'Huawei LUNA2000-10KW-C1')}${inp('x.batModelo', 'Baterías', U.extras.batModelo, 'Huawei LUNA2000-7-S1')}</div><div class="row">${inp('x.batQuim', 'Tecnología', U.extras.batQuim, 'Litio-ferrofosfato LiFePO4')}${inp('x.batCap', 'Energía total', U.extras.batCap, '6,9', 'kWh')}</div><div class="row">${inp('x.batPmax', 'Potencia máx.', U.extras.batPmax, '3,5', 'kW')}${inp('x.batPeak', 'Potencia peak', U.extras.batPeak, '5,1', 'kW / s')}</div><div class="row">${inp('x.batV', 'Tensión de operación', U.extras.batV, '350 – 560', 'V')}</div>` : ''}
     ${chk('x.sg', 'SmartGuard (respaldo)', U.extras.sg)}${U.extras.sg || B.sg ? inp('x.sgModelo', 'Modelo del SmartGuard', U.extras.sgModelo, '') : ''}
-    ${chk('x.ev', 'Circuito del cargador EV', U.extras.ev)}${U.extras.ev ? chk('x.tev', 'Con tablero de electromovilidad propio (TEV)', U.extras.tev) : ''}${U.extras.ev ? `<div class="row">${inp('x.evProt', 'Protección', U.extras.evProt, '2x32 A Curva C')}${inp('x.evDif', 'Diferencial', U.extras.evDif, '2x40 A 30 mA Tipo A-SI')}</div><div class="row">${inp('x.evMarca', 'Marca y modelo del cargador', U.extras.evMarca, '')}${inp('x.evKw', 'Potencia', U.extras.evKw, '7,4', 'kW')}</div><div class="row">${inp('x.evI', 'Corriente máx.', U.extras.evI, '32', 'A')}</div>` : ''}`);
+    ${chk('x.ev', 'Circuito del cargador EV', U.extras.ev)}${U.extras.ev ? chk('x.tev', 'Con tablero de electromovilidad propio (TEV)', U.extras.tev) : ''}${U.extras.ev ? `<div class="row">${inp('x.evProt', 'Protección', U.extras.evProt, '2x32 A Curva C')}${inp('x.evDif', 'Diferencial', U.extras.evDif, '2x40 A 30 mA Tipo A-SI')}</div><div class="row">${inp('x.evMarca', 'Marca y modelo del cargador', U.extras.evMarca, '')}${inp('x.evKw', 'Potencia', U.extras.evKw, '7,4', 'kW')}</div><div class="row">${inp('x.evI', 'Corriente máx.', U.extras.evI, '32', 'A')}</div>` : ''}
+    ${topologia(p).bc ? `<div class="sub">Bomba de calor</div>${inp('x.bcProt', 'Protección', U.extras.bcProt, '2x16 A Curva C')}<div class="row">${inp('x.bcMarca', 'Marca', U.extras.bcMarca, 'CHINT…')}${inp('x.bcKA', 'Poder de corte', U.extras.bcKA, '6', 'kA')}</div>` : ''}`);
   h += sec(`Textos cambiados a mano${mods.length ? ` (${mods.length})` : ''}`, mods.length ? `<div class="uni-mods">${mods.map(([k, v]) => `<div class="row uni-mod"><span title="${esc(k)}">${esc(v.trim() ? v : '(oculto)')}</span><button class="btn sm" data-act="uni-reset" data-k="${esc(k)}" title="Volver al texto calculado">↺</button></div>`).join('')}</div>
     <button class="btn sm" data-act="uni-reset-all">Volver todos al texto calculado</button>` : '<p class="mut">Ninguno. Haz clic en un texto del diagrama para escribirlo (los cambiados se ven en azul aquí, no en el PDF). Déjalo vacío para volver al calculado; escribe un espacio para ocultarlo.</p>', mods.length > 0);
   return h;
@@ -505,6 +508,7 @@ export function accionUnilineal(a, b) {
   if (a === 'uni-regenerar') { if (confirm('¿Volver a armar el unilineal desde la base con los datos del proyecto? Se pierde lo dibujado a mano (se puede deshacer con Ctrl+Z).')) { antes(); delete uni().libre; S.sel.clear(); S.tool = 'sel'; listo(); barra(); } }
   if (a === 'uni-bases') galeria();
   if (a === 'uni-parte') { S.parte = b.dataset.k; S.zoom = null; dibujarSVG(); S.cb.panel && S.cb.panel(); }
+  if (a === 'uni-inv-ficha') { usarInversor(S.p, b.dataset.id); listo(); toast('Inversor cambiado en el proyecto y en la ficha; revisa los strings'); }
   if (a === 'uni-inv') { S.p.inversor = b.dataset.id; listo(); toast('Inversor cambiado; revisa los strings en el paso Strings'); }
   if (a === 'uni-z') { const k = +b.dataset.k, fit = S.zoom ? null : S.z; S.zoom = k === 0 ? null : Math.max(.3, Math.min(12, (S.zoom || fit || 1) * (k > 0 ? 1.25 : .8))); ajustar(); }
   if (a === 'uni-foco') {   // ir al dato que falta: el input del panel; si no hay, la ficha
@@ -628,6 +632,7 @@ function panelLibre(p, sec) {
   const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo', c: 'círculo', p: 'trazo', m: 'límites del proyecto' };
   let h = sec('Dibujo editable', `<p class="mut">${L.desde === 'blanco' ? 'El unilineal se dibuja desde cero (hoja en blanco):' : `El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo:`} elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo (Shift + Enter baja de línea).</p>
     <p class="mut">Los datos del proyecto (inversor, strings, largos) ya no cambian este dibujo solos.</p>
+    ${L.inv && L.inv !== inversorDe(p).id ? `<div class="aviso warn">${ic('alert', 15)}<span>Este dibujo se hizo con otro inversor. El proyecto usa ${esc(inversorDe(p).modelo)}: «Volver a la base» lo arma de nuevo.</span></div>` : ''}
     <div class="row wrap"><button class="btn sm" data-act="uni-bases">Elegir otra base</button><button class="btn sm" data-act="uni-regenerar">Volver a la base</button></div>`);
   h += secHoja(sec);
   if (!el.length) return h + sec('Selección', '<p class="mut">Nada elegido. Clic en una parte, o arrastra una ventana: de izquierda a derecha toma lo que queda adentro; de derecha a izquierda, lo que toca.</p>');

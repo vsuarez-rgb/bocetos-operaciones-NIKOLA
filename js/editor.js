@@ -5,7 +5,7 @@
    ========================================================================== */
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, DIAMETROS, DIA_DUCTO, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
-import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
+import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, largoReal, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
 import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible, CON_TUBO, celdasFigura } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
@@ -21,7 +21,7 @@ import { anguloDe, dirDe, puntoPolar, girarPunto, cambiarLado, seCruza } from '.
 import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 import { pisoDe } from './muro/motor.js';
-import { puntosMuro, pasarAMuro, resumenPaso, tieneMuro } from './muro/puente.js';
+import { puntosMuro, frentesMuro, pasarAMuro, resumenPaso, tieneMuro } from './muro/puente.js';
 import { crearVistaMuro, esHojaMuro, fotoNuevaMuro, HERR_MURO, limpiarFotos, recordarFotos, reponerFotos } from './muro/vista.js';
 import { dialogoPerspectiva, fuentes } from './persp-dialogo.js';
 import { panelesPersp } from './perspectiva.js';
@@ -191,7 +191,7 @@ function render() {
   if (E.step === 'lamina') { vistaLamina($('#laminaWrap'), E.proyecto, E.R, E.SI); return; }
   if (E.step === 'informe') { vistaInforme($('#informeWrap'), E.proyecto, { cambio: cambioPagina, panel: () => panel() }); return; }
   if (E.step === 'unilineal') { vistaUnilineal($('#uniWrap'), E.proyecto, { cambio: () => { E.guardado = false; estadoGuardado(); programarGuardado(); }, panel: () => panel() }); return; }
-  if (E.step === 'ficha') { vistaFicha($('#fichaWrap'), E.proyecto, { cambio: () => { E.guardado = false; estadoGuardado(); programarGuardado(); }, panel: () => panel() }); return; }
+  if (E.step === 'ficha') { vistaFicha($('#fichaWrap'), E.proyecto, { cambio: () => { recalcular(); E.guardado = false; estadoGuardado(); programarGuardado(); }, panel: () => panel() }); return; }
   if (E.verFoto) junto($('#fotoPop'), $('[data-act="foto-ver"]'));
   if (E.verCapas && E.capasLat) junto($('#capasPop'), $('[data-act="capas-lat"]'));
   const cv = $('#cv');
@@ -524,15 +524,24 @@ function avisosNormas(g) {
     g.fillStyle = '#fff'; g.font = "700 11px Arial"; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('!', x1, y0 - 2);
   });
 }
-/* Punto sobre el elemento más cercano (canalización, cota, borde de equipo o techo) para anclar una referencia */
-function puntoSobreElemento(q) {
+/* Contorno (4 esquinas, px de la foto) de cada equipo de la hoja, girado como se ve, y de los del muro de equipos */
+function contornosEquipos() {
+  const p = E.p, out = p.equipos.map(e => { const Q = tamEquipoPx(p, e), a = (e.ang || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return (e.k === 'med' && esReal(p, e) ? esquinasMed(e, Q.w, Q.h) : [[-Q.w / 2, -Q.h / 2], [Q.w / 2, -Q.h / 2], [Q.w / 2, Q.h / 2], [-Q.w / 2, Q.h / 2]]).map(([x, y]) => [e.x + x * c - y * s, e.y + x * s + y * c]); });
+  return [...out, ...frentesMuro(p, imgDe).map(f => f.q)];
+}
+/* Punto sobre el elemento más cercano (canalización, cota, borde de equipo, figura o techo). soloEq: solo bordes de equipos */
+function puntoSobreElemento(q, soloEq) {
   const p = E.p, tolP = 10 / E.V.k; let best = tolP, bq = null;
   const proy = (a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / L2)); return [a[0] + vx * t, a[1] + vy * t]; };
   const prueba = (a, b) => { const r = proy(a, b), d = dist(r, q); if (d < best) { best = d; bq = r; } };
+  contornosEquipos().forEach(C => C.forEach((v, i) => prueba(C[(i + 3) % 4], v)));
+  if (soloEq) return bq;
   p.rutas.forEach(r => r.pts.forEach((v, i) => { if (i) prueba(r.pts[i - 1], v); }));
   p.cotas.forEach(c => prueba(c.a, c.b));
+  (p.figuras || []).filter(f => f.f !== 'circ').forEach(f => { const P = f.f === 'rect' ? rectDe(f.pts[0], f.pts[1]) : f.pts; P.forEach((v, i) => { if (i || esCerrada(f)) prueba(P[(i + P.length - 1) % P.length], v); }); });
+  (p.figPaneles || []).forEach(f => f.pts.forEach((v, i) => prueba(f.pts[(i + f.pts.length - 1) % f.pts.length], v)));
   p.roofs.forEach(r => r.poly.forEach((v, i) => prueba(r.poly[(i + r.poly.length - 1) % r.poly.length], v)));
-  p.equipos.forEach(e => { const Q = tamEquipoPx(p, e), x0 = e.x - Q.w / 2, x1 = e.x + Q.w / 2, y0 = e.y - Q.h / 2, y1 = e.y + Q.h / 2; [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]].forEach(([a, b]) => prueba(a, b)); });
   return bq;
 }
 function formu() {
@@ -589,7 +598,7 @@ function cursor(g, W, H) {
 function temporal(g, T) {
   const t = E.temp, m = E.mouse ? cursorFoto() : null;
   const linea = (pts, col, dash = []) => { g.beginPath(); pts.forEach((q, i) => { const a = T(q); i ? g.lineTo(a[0], a[1]) : g.moveTo(a[0], a[1]); }); g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); };
-  const etiqueta = (a, b) => { const s = escala(E.p); if (!s) return; const q = T(lerp(a, b, .5)), txt = `${fmt(dist(a, b) * s / 1000, 2)} m`; g.font = "12px 'Archivo Narrow', Arial"; g.fillStyle = 'rgba(0,0,0,.75)'; const w = g.measureText(txt).width; g.fillRect(q[0] + 6, q[1] - 16, w + 8, 16); g.fillStyle = '#FAB704'; g.fillText(txt, q[0] + 10, q[1] - 4); };
+  const etiqueta = (a, b) => { const L = largoReal(E.p, a, b); if (L == null) return; const q = T(lerp(a, b, .5)), txt = `${fmt(L / 1000, 2)} m`; g.font = "12px 'Archivo Narrow', Arial"; g.fillStyle = 'rgba(0,0,0,.75)'; const w = g.measureText(txt).width; g.fillRect(q[0] + 6, q[1] - 16, w + 8, 16); g.fillStyle = '#FAB704'; g.fillText(txt, q[0] + 10, q[1] - 4); };
   if (t && t.tipo === 'poly' && m && E.tool === 'ruta' && E.rutaK === 'perfil') { lineaDoble(g, [...t.pts, m].map(T), CANAL.perfil.c, 1, mediaPerfil(E.p, E.V.k)); etiqueta(t.pts[t.pts.length - 1], m); }   // el perfil se ve como rectángulo mientras se dibuja
   else if (t && t.tipo === 'poly' && m) { const pts = [...t.pts, m]; linea(pts, t.col || '#FAB704', t.dash || [6, 4]); if (t.pts.length) etiqueta(t.pts[t.pts.length - 1], m); }
   if (t && t.tipo === 'linea' && m && E.tool === 'figura') { g.beginPath(); if (E.figK === 'circ') { const a = T(t.a); g.arc(a[0], a[1], dist(a, T(m)), 0, Math.PI * 2); } else rectDe(T(t.a), T(m)).forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.setLineDash([6, 4]); g.strokeStyle = E.figCol; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
@@ -606,11 +615,13 @@ function temporal(g, T) {
 }
 
 /* ---------- Refent / orto ---------- */
+/* Esquinas y mitad de cada lado de los equipos */
+const puntosEquipos = () => contornosEquipos().flatMap(C => C.flatMap((v, i) => [v, lerp(v, C[(i + 1) % 4], .5)]));
 function puntosRef() {
   const p = E.p, pts = [];
   p.roofs.forEach(r => r.poly.forEach(q => pts.push(q)));
   p.rutas.forEach(r => r.pts.forEach(q => pts.push(q)));
-  p.equipos.forEach(e => pts.push([e.x, e.y]));
+  pts.push(...puntosEquipos());
   p.cotas.forEach(c => { pts.push(c.a); pts.push(c.b); });
   (p.figPaneles || []).forEach(f => f.pts.forEach(q => pts.push(q)));
   (p.figuras || []).forEach(f => f.pts.forEach(q => pts.push(q)));
@@ -625,8 +636,14 @@ function cursorFoto() {
 }
 function cursorLibre() {
   let q = aFoto(...E.mouse); E.snap = null;
-  if (E.refent && ['ref', 'roof', 'ruta', 'cota', 'equipo', 'figpan', 'figura'].includes(E.tool)) {
-    let best = 10 / E.V.k, bq = null; puntosRef().forEach(v => { const d = dist(v, q); if (d < best) { best = d; bq = v; } });
+  // al arrastrar la punta de una línea o cota que ya existe, se engancha a los equipos (no a sí misma)
+  const gr = E.D && E.D.kind === 'grip' ? E.D.gr : null, punta = !!gr && (!!gr.arr || (!!gr.obj && ['a', 'b'].includes(gr.k)));
+  if (E.refent && (punta || (!gr && ['ref', 'roof', 'ruta', 'cota', 'medir', 'equipo', 'figpan', 'figura'].includes(E.tool)))) {
+    let best = 10 / E.V.k, bq = null; const cerca = (v, r) => { const d = dist(v, q); if (d < Math.min(best, r)) { best = d; bq = v; } };
+    (punta ? puntosEquipos() : puntosRef()).forEach(v => cerca(v, Infinity));
+    E.p.equipos.forEach(e => cerca([e.x, e.y], 4 / E.V.k));      // el centro, solo apuntándole justo: lo normal es tomar el borde
+    // sin esquina ni mitad cerca, cualquier punto del borde; al acotar o medir sirven también líneas, figuras y techos
+    if (!bq && (punta || ['ruta', 'cota', 'medir', 'figura'].includes(E.tool))) bq = puntoSobreElemento(q, punta || !['cota', 'medir'].includes(E.tool));
     if (bq) { E.snap = bq; return [...bq]; }
   }
   const base = E.temp && (E.temp.pts ? E.temp.pts[E.temp.pts.length - 1] : E.temp.a);
@@ -841,12 +858,12 @@ function down(ev) {
   // Medir distancia (DIST): dos clics, no deja nada dibujado
   if (E.tool === 'medir') {
     if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('DIST  Precise el segundo punto:'); }
-    else { const sc = escala(p), dpx = dist(E.temp.a, q); E.temp = null;
-      const txt = sc ? `Distancia = ${fmt(dpx * sc / 1000, 3)} m` : 'Esta hoja no tiene escala: no se puede medir'; log(`DIST  ${txt}`); toast(txt); prompt('DIST  Precise el primer punto (Esc para terminar):'); }
+    else { const L = largoReal(p, E.temp.a, q); E.temp = null;
+      const txt = L != null ? `Distancia = ${fmt(L / 1000, 3)} m` : 'Esta hoja no tiene escala: no se puede medir'; log(`DIST  ${txt}`); toast(txt); prompt('DIST  Precise el primer punto (Esc para terminar):'); }
     dibujarTodo(); return; }
   if (E.tool === 'cortar') { cortarEn(raw, ev.shiftKey); dibujarTodo(); return; }
   if (E.tool === 'cota') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('COTA  Precise el segundo punto:'); } else { antes(); const c = { id: uid('c'), a: E.temp.a, b: q }; p.cotas.push(c); E.temp = null; E.sel = { t: 'cota', id: c.id }; despues();
-      if (escala(p)) { log(`COTA  ${fmt(dist(c.a, c.b) * escala(p) / 1000, 2)} m`); prompt('COTA  Precise el primer punto (Esc para terminar):'); }
+      if (largoReal(p, c.a, c.b) != null) { log(`COTA  ${fmt(largoReal(p, c.a, c.b) / 1000, 2)} m`); prompt('COTA  Precise el primer punto (Esc para terminar):'); }
       else { E.esperando = 'cota'; prompt('COTA  Medida en metros (o un texto; Enter la deja con «?»):'); setTimeout(() => $('#cmdIn')?.focus(), 0); } } dibujarTodo(); return; }
   if (E.tool === 'guia') {
     const ancla = puntoSobreElemento(raw) || q;
@@ -1011,7 +1028,7 @@ function textoRapido(sp) {
   if (h && h.t === 'etq') { const ow = duenoEtq({ t: 'etq', of: h.of, id: h.id }); if (!ow) return null;
     return { sel: { t: 'etq', of: h.of, id: h.id }, titulo: 'Etiqueta', txt: h.txt, propio: h.of === 'equipo' ? ow.rotulo : ow.etqTxt, campo: 'etq.txt', fijo: !!(ow.etq && ow.etq.fijo), movida: !!ow.etq && (ow.etq.dx != null || ow.etq.ax != null), tam: pc('etq.tam', ow.etq && ow.etq.tam, 20, 1000) }; }
   if (h && h.k === 'cota') { const c = p.cotas.find(x => x.id === h.id); if (!c) return null;
-    return { sel: { t: 'cota', id: c.id }, titulo: 'Cota', txt: h.txt, propio: c.txt, campo: 'cota.txt', tam: pc('cota.tam', c.tam, 20, 500), nota: escala(p) ? 'Vacío = la medida automática.' : 'En metros (o un texto).' }; }
+    return { sel: { t: 'cota', id: c.id }, titulo: 'Cota', txt: h.txt, propio: c.txt, campo: 'cota.txt', tam: pc('cota.tam', c.tam, 20, 500), nota: largoReal(p, c.a, c.b) != null ? 'Vacío = la medida real.' : 'En metros (o un texto).' }; }
   if (h && (h.k === 'medW' || h.k === 'medH')) { const e = p.equipos.find(x => x.id === h.id); if (!e) return null;
     return { sel: { t: 'equipo', id: e.id }, titulo: h.k === 'medW' ? 'Medida del ancho' : 'Medida del alto', txt: h.txt, propio: e[h.k], campo: 'eq.' + h.k, tam: pc('eq.tamMed', e.tamMed, 30, 400), nota: 'Solo cambia lo escrito; vacío = la medida del equipo. «Quitar cota» saca solo esta cota, no el equipo.', quitaMed: h.k === 'medW' ? 'w' : 'h' }; }
   if (h && h.k === 'strnum') { const st = p.strings.find(x => x.id === h.id); if (!st) return null;
@@ -1813,8 +1830,8 @@ function propsSel(s, { num, rango, seg }) {
       <label class="chk"><input type="checkbox" data-campo="det.ver" ${d.ver !== false ? 'checked' : ''}> Escribir el aumento bajo la burbuja</label>
       <p class="mut">${escala(p) ? 'En el informe y los planos se escribe la escala real del detalle (por ejemplo ESC. 1:50), según la escala de cada vista.' : 'Se escribe como «DETALLE ×3».'}</p>${del}`; }
   if (s.t === 'norte') return `<div class="f"><span>Color</span>${formu().seg('norte.color', p.norte.color || '', [['', 'Automático'], ['negro', 'Negro'], ['blanco', 'Blanco']])}</div><p class="mut">Automático = blanco sobre la foto y negro sin foto.</p>${rango('norte.ang', Math.round(p.norte.ang), 0, 359, 'Giro del norte')}${rango('norte.tam', Math.round((p.norte.tam || 1) * 100), 20, 500, 'Tamaño del norte', ' %')}${del}`;
-  if (s.t === 'cota') { const c = p.cotas.find(x => x.id === s.id); if (!c) return ''; const sc = escala(p), med = sc ? fmt(dist(c.a, c.b) * sc / 1000, 2) : '';
-    return `${sc ? `<dl class="dl"><dt>Largo medido</dt><dd>${fmt(dist(c.a, c.b) * sc / 1000, 3)} m</dd></dl>` : ''}
+  if (s.t === 'cota') { const c = p.cotas.find(x => x.id === s.id); if (!c) return ''; const sc = largoReal(p, c.a, c.b), med = sc != null ? fmt(sc / 1000, 2) : '';
+    return `${sc ? `<dl class="dl"><dt>Largo medido</dt><dd>${fmt(sc / 1000, 3)} m</dd></dl>` : ''}
       <label class="f"><span>Medida que se muestra</span><textarea class="in" rows="${String(c.txt || '').split('\n').length}" data-campo="cota.txt" placeholder="${sc ? med + ' (medida automática)' : 'Ej: 2,35 (en metros) o un texto'}">${esc(c.txt || '')}</textarea></label>
       <p class="mut">${sc ? 'Vacío = la medida automática según la escala.' : 'La hoja no tiene escala: escribe la medida real en metros.'}</p>
       ${rango('cota.tam', Math.round((c.tam || 1) * 100), 20, 500, 'Tamaño de esta cota', ' %')}<p class="mut">Doble clic sobre cualquier texto o número del dibujo lo edita ahí mismo.</p>

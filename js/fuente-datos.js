@@ -20,6 +20,7 @@ import { cargarDatosFicha } from './ficha/datos.js';
 import { calcularFicha } from './ficha/motor.js';
 import { calcular, calcStrings, calcCA } from './geom.js';
 import { distanciaFicha, TRAMOS } from './tramos.js';
+import { INVERSORES } from './catalogo.js';
 
 let DF = null;                     // datos de la ficha ya cargados (diccionario, plantilla, personas)
 const alCargar = new Set();
@@ -75,6 +76,30 @@ export const textoDato = v => typeof v === 'number' ? String(Math.round(v * 100)
 export function campoFicha(id) { const c = id && DF?.dic.campos.find(x => x.tipo === 'campo' && x.id === id); return c ? { ficha: id, fila: c.fila, celda: c.celdaInfo } : {}; }
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? Number(v.replace(',', '.')) : NaN;
 const f2 = v => String(Math.round(v * 100) / 100).replace('.', ',');
+
+/* ---------- Inversor: el del proyecto, el de Campos Autocad y el que vendió ZonOS ---------- */
+const normInv = s => String(s || '').toUpperCase().replace(/[\s_\-]+/g, '').replace(/KTL/g, 'K');
+export const inversorPorNombre = m => normInv(m) && INVERSORES.find(x => normInv(x.modelo) === normInv(m)) || null;
+/* ZonOS trae la familia («Huawei SUN2000-(2-6KTL)-L1») y la potencia nominal («5 kW»): juntas dan el modelo */
+export function inversorZonos(z) {
+  const kw = num(String(z?.AB ?? '').replace(/\s*kW.*$/i, '')), fam = [...String(z?.AG || '').toUpperCase().matchAll(/\b(LC0|LB0|L1|MAP0|MB0|MG0|M1|M2|M3|M5)\b/g)].pop()?.[1];
+  return kw > 0 && fam ? INVERSORES.find(x => x.kw === kw && x.modelo.toUpperCase().endsWith('-' + fam)) || null : null;
+}
+/* Avisos cuando no calzan: [{ t, id, modelo }] (id = el inversor que se propone usar) */
+export function revisarInversor(p) {
+  const F = valoresFicha(p); if (!F) return [];
+  const act = INVERSORES.find(x => x.id === p.inversor), deF = inversorPorNombre(F.crudo.get('INVERSOR A Modelo')?.valor), deZ = inversorZonos(p.ficha.zonos), out = [];
+  if (deF && act && deF.id !== act.id) out.push({ t: `Campos Autocad dice ${deF.modelo}, pero el proyecto usa ${act.modelo}.`, id: deF.id, modelo: deF.modelo });
+  if (deZ && act && deZ.id !== act.id && deZ.id !== deF?.id && (p.cantInv || 1) === 1) out.push({ t: `ZonOS dice ${deZ.modelo} (${deZ.kw} kW), pero el proyecto usa ${act.modelo}.`, id: deZ.id, modelo: deZ.modelo });
+  return out;
+}
+/* Cambia el inversor del proyecto y el de la ficha a la vez, para que protecciones y conductores se calculen con el mismo */
+export function usarInversor(p, id) {
+  const I = INVERSORES.find(x => x.id === id); if (!I) return;
+  p.inversor = id;
+  const c = DF?.dic.campos.find(x => x.id === 'INVERSOR A Modelo')?.celdaInfo, m = DF?.catalogos.inversores.inversores.find(x => normInv(x.modelo) === normInv(I.modelo));
+  if (p.ficha && c && m) { (p.ficha.entradas ||= {})[c] = m.modelo; if (p.ficha.sobrescritos) delete p.ficha.sobrescritos[c]; }
+}
 
 /* Tramos del dibujo ↔ filas de la ficha (Distancia): ver distanciaFicha en js/tramos.js. En TGyFV el tramo «Inversor - TFV»
    de la ficha es el del inversor al TGyFV; con SmartGuard, «TG - Empalme» es el del SmartGuard al empalme. */

@@ -15,6 +15,7 @@ import { opcionesLista } from './listas.js';
 import { cargarDatosFicha, olvidarDatosFicha } from './datos.js';
 import { guardarAjuste } from '../ajustes.js';
 import { abrirLibroBytes } from '../xlsx/libro.js';
+import { inversorPorNombre } from '../fuente-datos.js';
 
 const HOJA = 'Información proyecto';
 const S = { q: '', filtro: 'todos', abiertas: null, ult: null, el: null, p: null, cb: {} };
@@ -165,14 +166,21 @@ async function cambiar(celda, raw) {
   if (f.manual) { if (v == null && S.p.ficha.origen?.tipo !== 'campos-autocad') delete F.entradas[celda]; else F.entradas[celda] = v; }
   else if (v == null && f.tipo !== 'sobrescrito') return;
   else F.sobrescritos[celda] = { valor: v, campo: f.c.id, editado: new Date().toISOString() };
-  await recalcular();
+  await recalcular(celda);
 }
 async function volver(celda) {
   const F = S.p.ficha;
   if (F.sobrescritos?.[celda]) delete F.sobrescritos[celda]; else delete F.entradas?.[celda];
-  await recalcular();
+  await recalcular(celda);
 }
-async function recalcular() { await calcular(); pintar(); S.cb.cambio && S.cb.cambio(); S.cb.panel && S.cb.panel(); }
+/* El inversor que se elige en la ficha es el del proyecto: cambia también en Strings, Unilineal y láminas */
+function seguirInversor(celda) {
+  const f = S.ult.filas.find(x => x.c.celdaInfo === celda), p = S.p; if (!f) return;
+  if (f.c.id === 'INVERSOR A Modelo') { const I = inversorPorNombre(f.v); if (I && I.id !== p.inversor) { p.inversor = I.id; toast(`Inversor del proyecto: ${I.modelo}. Revisa los strings`); }
+    else if (!I && f.v) toast(`${f.v} no está en el catálogo de dibujo: el proyecto sigue con el inversor anterior`); }
+  if (f.c.id === 'INVERSOR Cantidad' && +f.v > 0) p.cantInv = +f.v;
+}
+async function recalcular(celda) { await calcular(); if (celda) seguirInversor(celda); pintar(); S.cb.cambio && S.cb.cambio(); S.cb.panel && S.cb.panel(); }
 
 /* ---------- Panel lateral ---------- */
 export function panelFicha(p) {
