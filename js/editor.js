@@ -1007,7 +1007,7 @@ function textoRapido(sp) {
   const p = E.p, h = [...(E.hits || [])].reverse().find(x => (x.t === 'etq' || x.t === 'txt') && sp[0] >= x.caja[0] && sp[0] <= x.caja[2] && sp[1] >= x.caja[1] && sp[1] <= x.caja[3]);
   const pc = (campo, val, min, max) => ({ campo, val: Math.round((val || 1) * 100), min, max, u: ' %' });
   if (h && h.t === 'etq') { const ow = duenoEtq({ t: 'etq', of: h.of, id: h.id }); if (!ow) return null;
-    return { sel: { t: 'etq', of: h.of, id: h.id }, titulo: 'Etiqueta', txt: h.txt, propio: h.of === 'equipo' ? ow.rotulo : ow.etqTxt, campo: 'etq.txt', tam: pc('etq.tam', ow.etq && ow.etq.tam, 20, 1000) }; }
+    return { sel: { t: 'etq', of: h.of, id: h.id }, titulo: 'Etiqueta', txt: h.txt, propio: h.of === 'equipo' ? ow.rotulo : ow.etqTxt, campo: 'etq.txt', fijo: !!(ow.etq && ow.etq.fijo), movida: !!ow.etq && (ow.etq.dx != null || ow.etq.ax != null), tam: pc('etq.tam', ow.etq && ow.etq.tam, 20, 1000) }; }
   if (h && h.k === 'cota') { const c = p.cotas.find(x => x.id === h.id); if (!c) return null;
     return { sel: { t: 'cota', id: c.id }, titulo: 'Cota', txt: h.txt, propio: c.txt, campo: 'cota.txt', tam: pc('cota.tam', c.tam, 20, 500), nota: escala(p) ? 'Vacío = la medida automática.' : 'En metros (o un texto).' }; }
   if (h && (h.k === 'medW' || h.k === 'medH')) { const e = p.equipos.find(x => x.id === h.id); if (!e) return null;
@@ -1165,13 +1165,14 @@ function editarRapido(sp) {
   div.innerHTML = `<b>${esc(D.titulo)}</b>${D.multi ? `<textarea class="in" rows="${Math.min(5, String(val).split('\n').length + 1)}">${esc(val)}</textarea>` : `<input class="in" value="${esc(val)}">`}
     ${T.num ? `<label class="f"><span>Altura</span><span class="fi"><input class="in er-tam" value="${T.val}" inputmode="decimal"><em>${T.u}</em></span></label>`
       : `<label class="f"><span>Tamaño</span><span class="fr"><input type="range" class="er-tam" min="${T.min}" max="${T.max}" step="1" value="${T.val}"><output>${T.val}${T.u}</output></span></label>`}
-    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
+    ${D.fijo != null ? `<label class="chk"><input type="checkbox" class="er-fijo" ${D.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>` : ''}
+    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${D.movida ? '<button class="btn sm" data-er="lugar" title="Devolver la etiqueta a su posición automática">Volver a su lugar</button>' : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
   document.body.appendChild(div);
   const x = Math.min(rc.left + sp[0] + 14, innerWidth - div.offsetWidth - 8), y = Math.min(rc.top + sp[1] + 14, innerHeight - div.offsetHeight - 8);
   div.style.left = Math.max(8, x) + 'px'; div.style.top = Math.max(8, y) + 'px';
-  const inp = div.querySelector('textarea, input:not(.er-tam)'), tam = div.querySelector('.er-tam'); let cambioTam = false;
+  const inp = div.querySelector('textarea, input:not(.er-tam)'), tam = div.querySelector('.er-tam'), chFijo = div.querySelector('.er-fijo'); let cambioTam = false;
   inp.focus(); inp.select();
-  const guardar = v => { const t = String(v).trim(); if (D.multi ? t && t !== D.propio : t !== D.txt || D.propio) aplicar(D.campo, D.multi ? v : (!D.propio && t === D.txt ? '' : t)); cerrarRapido(); $('#cv')?.focus(); };
+  const guardar = v => { const t = String(v).trim(); if (chFijo && chFijo.checked !== D.fijo) aplicar('etq.fijo', chFijo.checked); if (D.multi ? t && t !== D.propio : t !== D.txt || D.propio) aplicar(D.campo, D.multi ? v : (!D.propio && t === D.txt ? '' : t)); cerrarRapido(); $('#cv')?.focus(); };
   const cancelar = () => { if (cambioTam) deshacer(); cerrarRapido(); $('#cv')?.focus(); };
   tam.addEventListener('input', () => { if (T.num) return; cambioTam = true; div.querySelector('output').textContent = tam.value + T.u; aplicar(T.campo, tam.value, false, true); });
   tam.addEventListener('change', () => { cambioTam = true; aplicar(T.campo, tam.value); });
@@ -1182,6 +1183,7 @@ function editarRapido(sp) {
   div.addEventListener('click', ev => { const b = ev.target.closest('[data-er]'); if (!b) return; const k = b.dataset.er;
     if (k === 'ok') { if (T.num && tam.value !== String(T.val)) aplicar(T.campo, tam.value); guardar(inp.value); } else if (k === 'auto') { aplicar(D.campo, ''); cerrarRapido(); }
     else if (k === 'med') { if (cambioTam) deshacer(); cerrarRapido(); quitarMedida(D.sel.id, D.quitaMed); $('#cv')?.focus(); }
+    else if (k === 'lugar') { cerrarRapido(); const ow = duenoEtq(D.sel); if (ow && ow.etq) { antes(); ['dx', 'dy', 'ax', 'ay'].forEach(c => delete ow.etq[c]); despues(); } $('#cv')?.focus(); }
     else if (k === 'del') { if (cambioTam) deshacer(); cerrarRapido(); E.sel = D.sel; borrarSel(); $('#cv')?.focus(); } else cancelar(); });
 }
 function zonaDeArrastre(a, b) {
@@ -1440,7 +1442,7 @@ function textoPista() {
     equipo: `Clic donde va ${EQUIPOS[E.eqK].n.toLowerCase()}`, ruta: 'Clic en cada punto del recorrido · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo',
     cortar: 'Clic en un tramo de una línea: se quita solo ese tramo · Shift+clic la parte en dos en ese punto · Esc termina',
     pendiente: 'Clic en lo alto del techo y después en lo bajo: la flecha marca hacia dónde baja el agua · Tab para escribir el ángulo', cota: 'Clic en dos puntos para acotar', detalle: 'Clic en el centro de lo que quieres ampliar y después donde va la burbuja', medir: 'Clic en dos puntos para medir la distancia (no deja nada dibujado) · Esc termina', guia: 'Clic sobre el elemento al que se refiere (se engancha a la línea más cercana) y después donde va el texto', relleno: 'Clic en un equipo para rellenarlo (si tienes varios elegidos con la ventana, se aplica a todos) · Esc termina', piso: 'Clic a la altura del piso terminado (nivel ±0,00): desde ahí se miden las alturas de las normas', conjunto: 'Clic donde va la esquina superior izquierda del conjunto', figpan: E.figForma === 'poly' ? 'Clic en cada esquina de la figura · Enter o clic en la primera cierra' : 'Clic en las 4 esquinas (arriba-izq, arriba-der, abajo-der, abajo-izq): sirve en perspectiva', figura: E.figK === 'poly' ? 'Clic en cada esquina · Enter, doble clic o clic en la primera esquina cierra' : ['rect', 'circ'].includes(E.figK) ? (E.figK === 'circ' ? 'Clic en el centro y después en el borde · o escribe el radio en metros' : 'Clic en una esquina y después en la opuesta · o escribe el ancho, Tab y el alto en metros') : 'Clic en cada punto · Enter o doble clic termina · escribe el largo en metros y Tab para el ángulo', texto: 'Clic donde va el texto', norte: 'Clic donde va el norte', pan: 'Arrastra para mover la vista',
-    sel: E.step === 'etiquetas' ? 'Clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
+    sel: E.step === 'etiquetas' ? 'Doble clic en una etiqueta, cota o texto para editarla · arrástrala para moverla · Supr la quita' : E.step === 'paneles' ? (techoAct() && techoAct().modo === 'manual' ? 'Clic en un lugar vacío del techo para poner un bloque · clic en un bloque para editarlo' : 'Clic en un techo para elegirlo · clic en un panel lo saca o devuelve') : 'Clic para seleccionar · arrastra para mover · Supr borra'
   }[t] || '';
 }
 function pista() {
@@ -1561,8 +1563,8 @@ function panel() {
   const caja = cajaP;
   const { num, rango, seg } = formu();
   const sl = E.sel;
-  // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles.
-  const propiedades = () => sl && !(sl.t === 'roof' && ['techos', 'paneles'].includes(E.step)) && !(sl.t === 'bloque' && E.step === 'paneles') ? caja(`Propiedades · ${nombreSel(sl)}`, propsSel(sl, { num, rango, seg }), 'pp-prop') : '';
+  // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles; la etiqueta se edita con doble clic (editarRapido).
+  const propiedades = () => sl && sl.t !== 'etq' && !(sl.t === 'roof' && ['techos', 'paneles'].includes(E.step)) && !(sl.t === 'bloque' && E.step === 'paneles') ? caja(`Propiedades · ${nombreSel(sl)}`, propsSel(sl, { num, rango, seg }), 'pp-prop') : '';
 
   if (escMuro()) h += MV.panelEscala(num) + propiedades();
   else if (E.step === 'escala') {
@@ -1776,13 +1778,6 @@ function propsSel(s, { num, rango, seg }) {
   if (s.t === 'multi') { const N = { equipo: 'equipo(s)', ruta: 'línea(s) o canalización(es)', cota: 'cota(s)', texto: 'texto(s)', fig: 'figura(s) de paneles', zona: 'zona(s)', forma: 'figura(s)' }, c = {};
     s.items.forEach(x => { c[x.t] = (c[x.t] || 0) + 1; });
     return `<p class="mut">${Object.entries(c).map(([t, n]) => `${n} ${N[t] || t}`).join(' · ')}</p><p class="mut">Arrastra cualquiera para mover todo junto. Mayús + clic suma o quita uno. Supr borra todo lo elegido.</p>${del}`; }
-  if (s.t === 'etq') { const ow = duenoEtq(s); if (!ow) return ''; const et = ow.etq || {};
-    const txt = s.of === 'equipo' ? (ow.rotulo || '') : (ow.etqTxt || ''), ph = s.of === 'incl' || s.of === 'inclb' ? 'Inclinación (ej: 15º)' : s.of === 'equipo' ? EQUIPOS[ow.k]?.n : s.of === 'muro' ? ow.n.toUpperCase() : s.of === 'zona' ? (ZONAS[ow.k] || ZONAS.obs).n : s.of === 'string' ? `String ${p.strings.indexOf(ow) + 1}` : CANAL[ow.k]?.corto;
-    return `<label class="f"><span>Texto</span><input class="in" data-campo="etq.txt" value="${esc(txt)}" placeholder="${esc(ph || '')}"></label>
-      ${rango('etq.tam', Math.round((et.tam || 1) * 100), 20, 1000, 'Tamaño', ' %')}
-      <label class="chk"><input type="checkbox" data-campo="etq.fijo" ${et.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>
-      <p class="mut">Arrástrala para ponerla donde quieras; la línea guía la sigue. Arrastra el punto azul de la punta para cambiar dónde indica.</p>
-      <div class="row wrap">${et.dx != null || et.ax != null ? '<button class="btn sm" data-act="etq-reset">Volver a su lugar</button>' : ''}<button class="btn sm del" data-act="etq-quitar">${ic('trash', 14)} Quitar etiqueta</button></div>`; }
   if (s.t === 'fig') { const f = (p.figPaneles || []).find(x => x.id === s.id); if (!f) return '';
     return `${f.pts.length === 4 ? seg('fig.tipo', f.tipo, [['grid', 'Cuadrícula'], ['poly', 'Figura entera']]) : ''}
       ${f.tipo === 'grid' ? `<div class="f"><span>Paneles</span><span class="row">${stepper('fig.f', f.f)} filas × ${stepper('fig.c', f.c)} col.</span></div>` : ''}
@@ -1964,8 +1959,6 @@ document.addEventListener('click', ev => {
       p.zonas.forEach(z => { if (k2 === 'quitar' && z.etq) delete z.etq.ver; if (k2 === 'lugar' && z.etq) { delete z.etq.dx; delete z.etq.dy; } }); E.sel = null; despues(); break; }
     case 'hoja-renombrar': renombrarHoja(); break;
     case 'hoja-duplicar': duplicarHoja(); break;
-    case 'etq-reset': { const ow = duenoEtq(E.sel); if (ow && ow.etq) { antes(); delete ow.etq.dx; delete ow.etq.dy; delete ow.etq.ax; delete ow.etq.ay; despues(); } break; }
-    case 'etq-quitar': borrarSel(); break;
     case 'eq-guardar': guardarComoEquipo(); break;
     case 'eq-esq0': { const e = E.sel && p.equipos.find(x => x.id === E.sel.id); if (e) { antes(); delete e.esq; despues(); } break; }
     case 'eq-tam0': { const e = E.sel && p.equipos.find(x => x.id === E.sel.id); if (e) { antes(); delete e.mw; delete e.mh; delete e.f; despues(); } break; }
