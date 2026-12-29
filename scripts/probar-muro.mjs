@@ -256,11 +256,27 @@ const nuevoTrazo = (tool = 'mcan:ac') => { const h = { t: tool }, p = { muro: { 
   ok([[10, 40], [120, 200], [fin * .8, 60], [k + (der ? 5 : -5), 150]].every(([x, y]) => { const r = h.aMuro(...h.aFoto(x, y)); return casi(r[0], x, 1e-6) && casi(r[1], y, 1e-6); }), '  ida y vuelta entre foto y muro, en los dos');
   const p1 = h.aFoto(k + (der ? 100 : -100), 100), i = M.agregar('tg', { x: p1[0], y: p1[1] }); ok(casi(i.x + 20, k + (der ? 100 : -100)) && casi(i.y + 25, 100), '  un equipo se pone en el segundo muro', JSON.stringify(i));
   const e = h.aFoto(k - 5, 60), j = M.agregar('lc0', { x: e[0], y: e[1] }); ok(casi(j.x + j.w, k, 1e-6), '  ninguno queda montado en la esquina', '' + j.x);
+  { const c = { id: 900, ty: 'ac', dia: 32, m: 0, a: { x: k - 60, y: 100 }, b: { x: k + 60, y: 100 } }; m.cond.push(c); const E = M.ejeTubo(c), pasos = E.slice(1).map((q, n) => [q.x - E[n].x, q.y - E[n].y]), giros = pasos.slice(1).map((v, n) => Math.abs(Math.atan2(v[1] * pasos[n][0] - v[0] * pasos[n][1], v[0] * pasos[n][0] + v[1] * pasos[n][1]))).filter(Number.isFinite);
+    ok(Math.max(...giros) < .15 && pasos.every(v => v[0] > 0), '  el tubo dobla la arista sin quiebres', '' + Math.max(...giros)); m.cond = []; }
   M.usar(3); const I = m.items, t = de(I, 'tab'), inv = de(I, 'inv'); ok(casi(t.x, k, 1e-6) && inv.x + inv.w < k && I.every(i => i.k === 'bpc' || i.x >= k - 1e-6 || i.x + i.w <= k + 1e-6), '  el emplazamiento se dobla justo antes del tablero', JSON.stringify([inv.x, t.x]));
   mide(lado(inv, t), 35, '  inversor–TG, siguiendo el muro'); m.piso = L.q[1]; mide(pisoDe(m), CH, '  el piso se puede marcar en el segundo muro'); const F = frentesMuro(hoja({ muro: m }), () => foto); ok(F.length === I.length && F.every(f => f.q.flat().every(Number.isFinite)), '  todos los equipos dan su frente');
   if (der) { const x = t.x; M.ancho(200); ok(casi(t.x, x + 20) && casi(t.x, 200), '  al cambiar el ancho del muro 1, lo del muro 2 se corre con la esquina', '' + t.x); }
   const p = hoja({ muro: m }); cambiarMuros(p, l); ok(!m.cal && m.L.lado === l, '  hay que volver a ajustar los puntos'); cambiarMuros(p, ''); ok(!m.L, '  se puede volver a un solo muro');
 });
+
+{
+  let malos = [], casos = 0; const F = 1120;
+  for (const T of ['rincon', 'saliente']) for (const g of [20, 35, 50, 70]) for (const l of ['der', 'izq']) for (const err of [0, 6, 12]) {
+    const t = g * Math.PI / 180, s = T === 'rincon' ? -1 : 1, px = (X, y, Z) => [500 + F * X / Z, 350 + F * (y / 100 - 1) / Z], Z0 = T === 'rincon' ? 4 : 3.2;
+    const m1 = (c, y) => px(-Math.cos(t) * c / 100, y, Z0 + s * Math.sin(t) * c / 100), m2 = (c, y) => px(Math.sin(t) * c / 100, y, Z0 + s * Math.cos(t) * c / 100);
+    const e = (q, i) => [q[0] + (i % 2 ? err : -err), q[1] + (i % 3 ? err : -err)], a = [m1(180, 0), m1(0, 0), m1(0, CH), m1(180, CH)].map(e), b = [m2(180, 0), m2(180, CH)].map((q, i) => e(q, i + 1)), der = l === 'der', k = der ? 180 : 0;
+    const m = muro(der ? a : [a[1], b[0], b[1], a[2]]); Object.assign(m, { cw: 180, L: { lado: l, cw: 180, q: der ? b : [a[0], a[3]] } }); casos++;
+    for (const y of [40, 120, 190]) { const E = M.ejeTubo({ id: 1, ty: 'ac', dia: 32, m: 0, a: { x: k - 70, y }, b: { x: k + 70, y } }), h = proyMuro(m), u = E.map(q => [q.x, q.y]);
+      const D = u.slice(1).map((q, n) => Math.atan2(q[1] - u[n][1], q[0] - u[n][0])), p0 = h.aFoto(k - 70, y), p1 = h.aFoto(k, y), p2 = h.aFoto(k + 70, y), A = [Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), Math.atan2(p2[1] - p1[1], p2[0] - p1[0])];
+      if (D.some(v => v < Math.min(...A) - .13 || v > Math.max(...A) + .13)) malos.push([T, g, l, err, y].join(' ')); }   // en ningún punto se tuerce más que los dos muros
+  }
+  ok(!malos.length, `tubo que cruza la arista: sin quiebres en ${casos} fotos, con los puntos hasta 12 px corridos`, malos.length + ': ' + malos.slice(0, 8).join(' · '));
+}
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

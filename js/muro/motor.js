@@ -18,15 +18,23 @@ function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;
 export function homog(src,dst){const A=[],b=[];src.forEach(([x,y],i)=>{const[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);b.push(u,v)});const h=solve(A,b);return h&&[...h,1]}
 export const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w,w]};
 export const inv3=m=>{const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=f*g-d*i,C=d*h-e*g,D=a*A+b*B+c*C;return[A,c*h-b*i,b*f-c*e,B,a*i-c*g,c*d-a*f,C,b*g-a*h,a*e-b*d].map(v=>v/D)};
-export const muroAFoto=m=>m.quad&&homog([[0,0],[m.cw,0],[m.cw,m.ch],[0,m.ch]],m.quad);
+export const muroAFoto=m=>m.quad&&homog([[0,0],[m.cw,0],[m.cw,m.ch],[0,m.ch]],calzados(m)[0]);
 /* ---------- Dos muros en L ----------
    m.L = { lado:'der'|'izq', cw, q:[arriba, abajo] }: un segundo muro que comparte con el primero la arista de ese lado (q = sus esquinas del otro extremo).
    Las medidas siguen de corrido, como si la L estuviera desplegada: a la derecha el segundo muro va de x = cw a cw + L.cw; a la izquierda, de -L.cw a 0. */
 export const aristaDe=m=>m.L?(m.L.lado==='izq'?0:m.cw):null;
 export const quadL=m=>!m.L?null:m.L.lado==='izq'?[m.L.q[0],m.quad[0],m.quad[3],m.L.q[1]]:[m.quad[1],m.L.q[0],m.L.q[1],m.quad[2]];
+/* Los dos muros con sus esquinas corregidas para que calcen en toda la arista. Marcadas a mano, las verticales no fugan justo al mismo punto y la misma
+   altura caería en lugares distintos de la arista según el muro: se usa un punto de fuga común y los bordes de afuera se inclinan lo mínimo, girando en su centro. */
+function calzados(m){
+ if(!m.L)return[m.quad];const izq=m.L.lado==='izq',q=m.quad,L=m.L.q,[A,B]=izq?[q[0],q[3]]:[q[1],q[2]],F=[izq?[q[1],q[2]]:[q[0],q[3]],L],cr=(a,b)=>a[0]*b[1]-a[1]*b[0],r=(a,b)=>[b[0]-a[0],b[1]-a[1]],v=r(A,B);
+ let n=0,d=0;F.forEach(([c,e])=>{const u=r(c,e),c0=cr(r(c,A),u),c1=cr(v,u),t=-c0-.5*c1,p=Math.abs(cr(v,r(A,[(c[0]+e[0])/2,(c[1]+e[1])/2])))**2;if(Math.abs(t)>1e-9){n+=p*c1/t;d+=p}});
+ const k=d?n/d:0; // inverso de la distancia al punto de fuga, medida sobre la arista desde su centro (0 = verticales paralelas)
+ const G=F.map(([c,e])=>{const M=[(c[0]+e[0])/2,(c[1]+e[1])/2],O=[(A[0]+B[0])/2,(A[1]+B[1])/2],u=[v[0]+k*(O[0]-M[0]),v[1]+k*(O[1]-M[1])],corta=(a,b)=>{const w=r(a,b),t=cr(r(a,M),u)/cr(w,u);return[a[0]+w[0]*t,a[1]+w[1]*t]},z=[corta(A,c),corta(B,e)];return z.flat().every(Number.isFinite)?z:[c,e]});
+ const[[a,b],[c,e]]=G;return izq?[[A,a,b,B],[c,A,B,e]]:[[a,A,B,b],[A,c,e,B]]}
 const origenL=m=>{const a=m.L.lado==='izq'?-m.L.cw:0,b=a+m.L.cw;return[[a,0],[b,0],[b,m.ch],[a,m.ch]]}; // x del segundo muro, contada desde la arista
 /* Paso entre cm del muro y px de la foto, con uno o dos muros. null si no hay escala */
-export function proyMuro(m){const h=muroAFoto(m);if(!h)return null;const k=aristaDe(m),h2=k===null?null:homog(origenL(m),quadL(m)),i=inv3(h);
+export function proyMuro(m){const h=muroAFoto(m);if(!h)return null;const k=aristaDe(m),h2=k===null?null:homog(origenL(m),calzados(m)[1]),i=inv3(h);
  if(!h2)return{aFoto:(x,y)=>ap(h,x,y).slice(0,2),aMuro:(x,y)=>ap(i,x,y).slice(0,2)};
  const izq=m.L.lado==='izq',otro=x=>izq?x<k:x>k,i2=inv3(h2);
  return{aFoto:(x,y)=>(otro(x)?ap(h2,x-k,y):ap(h,x,y)).slice(0,2),
@@ -108,19 +116,23 @@ const PRE=[
 
 /* ---------- Geometría: homografía + profundidad ---------- */
 const convex=q=>{let s=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(z<=50)return false;s+=z}return s>0};
-let H=null,Z=[0,0,0],H2=null,Z2=[0,0,0],K=null,izq=false,rincon=1,LADO=null; // K: x de la arista entre los dos muros; rincon: 1 = hacia adentro, -1 = esquina saliente; LADO: muro obligado al dibujar un equipo
+let H=null,Z=[0,0,0],H2=null,Z2=[0,0,0],K=null,izq=false,rincon=1,giro=Math.PI/2,LADO=null; // K: x de la arista entre los dos muros; rincon: 1 = hacia adentro, -1 = esquina saliente; LADO: muro obligado al dibujar un equipo
 function calib(){
- if(!(S.cw>0&&S.ch>0))return false;const a=plano([[0,0],[S.cw,0],[S.cw,S.ch],[0,S.ch]],S.quad);if(!a)return false;
+ if(!(S.cw>0&&S.ch>0))return false;const q1=[[0,0],[S.cw,0],[S.cw,S.ch],[0,S.ch]],Q=calzados(S),a=plano(q1,Q[0]);if(!a)return false;
  if(!S.L){H=a.h;Z=a.z;H2=K=null;return true}
- const b=S.L.cw>0&&plano(origenL(S),quadL(S));if(!b)return false;
- H=a.h;Z=a.z;H2=b.h;Z2=b.z;K=aristaDe(S);izq=S.L.lado==='izq';rincon=(izq?-1:1)*b.a.reduce((t,v,i)=>t+v*a.n[i],0)>0?1:-1;return true}
+ const b=S.L.cw>0&&plano(origenL(S),Q[1]);if(!b)return false;
+ H=a.h;Z=a.z;H2=b.h;Z2=b.z;K=aristaDe(S);izq=S.L.lado==='izq';
+ // Rincón o esquina saliente: el que deja la cara de los muros hacia la cámara
+ rincon=(izq?-1:1)*(H2[0]*(H[3]*H[7]-H[6]*H[4])+H2[3]*(H[6]*H[1]-H[0]*H[7])+H2[6]*(H[0]*H[4]-H[3]*H[1]))<0?1:-1;giro=rincon*Math.PI/2;
+ // Muros a escuadra: separarse de uno es avanzar por el otro. La profundidad sale de la misma foto y los dos muros calzan en la arista
+ const W=y=>(H[6]*K+H[7]*y+1)/(H2[7]*y+1),mu=(W(0)+W(S.ch))/2,s=(izq?-1:1)*rincon;Z=[0,3,6].map(j=>s*mu*H2[j]);Z2=[0,3,6].map(j=>-s*H[j]/mu);return true}
 function plano(cm,quad){
  if(!convex(quad))return null;const h=homog(cm,quad);if(!h)return null;
  // normal del muro con focal típica de celular
  const cx=photo.width/2,cy=photo.height/2,f=.8*Math.max(photo.width,photo.height);
  const col=j=>[(h[j]-cx*h[6+j])/f,(h[3+j]-cy*h[6+j])/f,h[6+j]],a=col(0),b=col(1);
  const l=(Math.hypot(...a)+Math.hypot(...b))/2,n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]].map(v=>-v/l);
- return{h,z:[f*n[0]+cx*n[2],f*n[1]+cy*n[2],n[2]],a,n};
+ return{h,z:[f*n[0]+cx*n[2],f*n[1]+cy*n[2],n[2]]};
 }
 const esquinasOk=()=>{S=proyecto().muro;return convex(S.quad)&&(!S.L||convex(quadL(S)))};
 let V={s:1,x:0,y:0};
@@ -132,9 +144,9 @@ const unP=(px,py,z=0)=>{const de=(h,n)=>ap(inv3([h[0],h[1],h[2]+n[0]*z,h[3],h[4]
 function dobla(p,z,cierra){
  const a=p.map(q=>[q[0],q[1],q[2]??z]);if(K===null||LADO)return a.map(q=>P(...q));
  const men=a.some(q=>q[0]<K-1e-6),may=a.some(q=>q[0]>K+1e-6);if(!men||!may){const l=(izq?men:may)?2:1;return a.map(q=>P(...q,l))}
- const o=[],lado=s=>(s<0)===izq?2:1,pon=(x,y,z,s)=>o.push(P(x,y,z,lado(s)));
- a.forEach((q,j)=>{const s=Math.sign(q[0]-K)||1;pon(rincon>0&&Math.abs(q[0]-K)<q[2]?K+s*q[2]:q[0],q[1],q[2],s);const r=a[j+1]||(cierra?a[0]:null);if(!r||(q[0]-K)*(r[0]-K)>=0)return;
-  const t=(K-q[0])/(r[0]-q[0]),y=q[1]+(r[1]-q[1])*t,h=q[2]+(r[2]-q[2])*t;pon(K+s*rincon*h,y,h,s);pon(K-s*rincon*h,y,h,-s)});return o}
+ const o=[],tg=Math.tan(giro/2),lado=s=>(s<0)===izq?2:1,pon=(x,y,z,s)=>o.push(P(x,y,z,lado(s)));
+ a.forEach((q,j)=>{const s=Math.sign(q[0]-K)||1;pon(rincon>0&&Math.abs(q[0]-K)<q[2]*tg?K+s*q[2]*tg:q[0],q[1],q[2],s);const r=a[j+1]||(cierra?a[0]:null);if(!r||(q[0]-K)*(r[0]-K)>=0)return;
+  const t=(K-q[0])/(r[0]-q[0]),y=q[1]+(r[1]-q[1])*t,h=q[2]+(r[2]-q[2])*t;pon(K+s*tg*h,y,h,s);pon(K-s*tg*h,y,h,-s)});return o}
 /* Un equipo se dibuja entero en su muro, con la luz de ese muro */
 let medias=[[205,205,205]];
 const cruza=i=>K!==null&&i.x<K-.01&&i.x+i.w>K+.01;
@@ -266,15 +278,43 @@ function ribbon(p,w,sx=0,sy=0){const L=[],R=[];for(let i=0;i<p.length;i++){const
 function tube(p,r,z,c){ // cilindro con luz desde arriba a la izquierda
  [[1,0,.6],[.86,.06,.8],[.62,.17,.98],[.34,.3,1.13],[.12,.38,1.32]].forEach(([w,o,m])=>fill(ribbon(p,r*w,-r*o,-r*o),z,C(c,m)));
 }
+/* ---------- Tubo con dos muros: una sola pieza en 3D ----------
+   Eje [u, v, y]: u a lo largo del primer muro (0 en la arista, negativo hacia adentro del muro), v separación del muro, y altura.
+   En la arista lleva un codo de verdad; cada punto se proyecta con su muro y cerca de la arista se mezclan los dos, así nunca queda cortado. */
+function tubo3(pts,z,r,R){
+ const sg=izq?-1:1,c=Math.cos(giro),s=Math.sin(giro),d=z*Math.tan(giro/2),V=[-d,z],en3=(x,y)=>{let u=sg*(x-K);if(u<=0){if(d>0)u=Math.min(u,-d);return[u,z,y]}if(d>0)u=Math.max(u,d);return[u*c-z*s,u*s+z*c,y]};
+ const E=[],pon=(q,a)=>{const l=E[E.length-1];if(!l||Math.hypot(q[0]-l[0],q[1]-l[1],q[2]-l[2])>.05)E.push(Object.assign(q,{ar:a}))};
+ pts.forEach((q,j)=>{const a=pts[j-1];if(a&&(a[0]-K)*(q[0]-K)<0)pon([...V,a[1]+(q[1]-a[1])*(K-a[0])/(q[0]-a[0])],true);pon(en3(...q))});
+ const pro=p=>{const a=p[0]+d,b=p[1]-z,q2=a*c+b*s,w=clamp(.5+(q2+a)/20,0,1),u2=p[0]*c+p[1]*s,v2=p[1]*c-p[0]*s,pr=(l,y)=>l===1?P(K+sg*p[0],y,p[1],1):P(K+sg*u2,y,v2,2);
+  const de=y=>{if(w<=0)return pr(1,y);if(w>=1)return pr(2,y);const A=pr(1,y),B=pr(2,y);return[A[0]+(B[0]-A[0])*w,A[1]+(B[1]-A[1])*w]},m=de(p[2]),t=de(p[2]+1);return{x:m[0],y:m[1],k:Math.hypot(t[0]-m[0],t[1]-m[1]),l:w<.5?1:2,mx:K+sg*(w<.5?p[0]:u2),w}};
+ const mez=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),largo=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ if(!r)return{eje:E.map(pro),rectos:[],pro}; // cable: ya viene curvo
+ const eje=[E[0]],rectos=[];let ini=E[0],codo=false;
+ for(let j=1;j<E.length;j++){const a=E[j-1],b=E[j],n=E[j+1];if(!n){rectos.push([ini,b,codo,false]);eje.push(b);break}
+  const la=largo(a,b),lb=largo(b,n),cs=clamp(((b[0]-a[0])*(n[0]-b[0])+(b[1]-a[1])*(n[1]-b[1])+(b[2]-a[2])*(n[2]-b[2]))/(la*lb),-.99,1),an=Math.acos(cs);if(an<.02)continue;
+  const rad=b.ar&&giro<0?Math.max(R*1.2,Math.min(r,(z*1.414-R)/.414)):r,T=Math.min(rad*Math.tan(an/2),la/2,lb/2),A=mez(b,a,T/la),B=mez(b,n,T/lb),w=Math.cos(an/2);
+  rectos.push([ini,A,codo,true]);for(let i=0;i<=12;i++){const t=i/12,p=(1-t)*(1-t),q=2*t*(1-t)*w,o=t*t,D=p+q+o;eje.push(A.map((v,i)=>(p*v+q*b[i]+o*B[i])/D))}ini=B;codo=true}
+ return{eje:eje.map(pro),rectos,pro}}
+/* Franja de ancho w (en radios), corrida o radios hacia la luz */
+function franja(e,R,w,o,col){const L=[],D=[];e.forEach((q,i)=>{const a=e[Math.max(0,i-1)],b=e[Math.min(e.length-1,i+1)],l=Math.hypot(b.x-a.x,b.y-a.y)||1,r=R*q.k,n=[-(b.y-a.y)/l,(b.x-a.x)/l],h=-(n[0]+n[1])*o*r;L.push([q.x+n[0]*(h+r*w),q.y+n[1]*(h+r*w)]);D.push([q.x+n[0]*(h-r*w),q.y+n[1]*(h-r*w)])});
+ g.beginPath();L.concat(D.reverse()).forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();g.fillStyle=col;g.fill()}
+const LUZ=[[1,0,.6],[.86,.06,.8],[.62,.17,.98],[.34,.3,1.13],[.12,.38,1.32]];
+function tuboL(c,pts,R,z,base){
+ const t=tubo3(pts,z,R*4.2,R),e=t.eje.filter((q,i,a)=>!i||Math.hypot(q.x-a[i-1].x,q.y-a[i-1].y)>.01);if(e.length<2)return;LUZ.forEach(([w,o,m])=>franja(e,R,w,o,C(base,m)));
+ t.rectos.forEach(([a,b,c0,c1],j)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);if(l<2.5)return;const u=b.map((v,i)=>(v-a[i])/l),en=s=>a.map((v,i)=>v+u[i]*s),anillo=(s,h,w,m)=>{const q=[t.pro(en(s-h)),t.pro(en(s+h))];[[1,0,.55],[.86,.06,.78],[.6,.18,.97],[.3,.32,1.14]].forEach(([x,o,k])=>franja(q,R*w,x,o,C(base,k*m)))};
+  if(c0)anillo(1,1,1.14,.96);if(c1)anillo(l-1,1,1.14,.96);if(!j&&c.a.i!==undefined)anillo(.9,.9,1.3,.86);if(j===t.rectos.length-1&&c.b.i!==undefined)anillo(l-.9,.9,1.3,.86);
+  if(l>28){const n=Math.max(1,Math.round(l/70));for(let i=0;i<n;i++){const s=l*(i+.5)/n,p=en(s),q=t.pro(p),v=Math.abs(u[2])>.5,m=v?[1,0]:[0,1];if(q.w>0&&q.w<1)continue; // la abrazadera va pegada a su muro
+   const L0=LADO;LADO=q.l;fill(ribbon([[q.mx-m[0]*R*2,p[2]-m[1]*R*2],[q.mx+m[0]*R*2,p[2]+m[1]*R*2]],.75),.4,C('#A9B1B5',.95));[-1,1].forEach(k=>fill(circ(q.mx+m[0]*R*1.62*k,p[2]+m[1]*R*1.62*k,.32),.5,C('#5b6469')));LADO=L0;anillo(s,.75,1.12,S.lay.col?.8:1.04)}}})}
 const MAT={emt:'#B9C0C4',pvc:'#9BA3A8',bco:'#EDEFEF'},WIRE={r:'#D5252B',k:'#24282B',a:'#4A5055',c:'#6E7E8A',g:'#4FA83D'};
 const colorOf=c=>S.lay.col?CIR[c.ty][1]:MAT[c.mat]||MAT.emt;
 function cond(c,sh){
  const r=route(c);if(!r)return;wallMean=medias[muroDe(r.pts[0][0])-1]||medias[0];
- if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(S.lay.lin){if(!sh)line(p,4,WIRE[w],1.3*GL,false)}else if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else tube(p,R,4,WIRE[w])});return}
+ if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(S.lay.lin){if(!sh)line(p,4,WIRE[w],1.3*GL,false)}else if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else if(K!==null){const e=tubo3(p,4,0,R).eje;LUZ.forEach(([a,o,m])=>franja(e,R,a,o,C(WIRE[w],m)))}else tube(p,R,4,WIRE[w])});return}
  if(S.lay.lin){if(!sh){g.lineJoin='round';line(r.pts,2,CIR[c.ty][1],2.2*GL,false)}return} // como líneas: del color del circuito
  const R=c.dia/20,z=R+.6,p=fillet(r.pts,R*4.2),k=kAt(...p[0]);
  if(sh){shadow(ribbon(p,R),k,1.1,1.7,2.4,.42);return}
- const base=colorOf(c);tube(p,R,z,base);
+ const base=colorOf(c);if(K!==null){tuboL(c,r.pts,R,z,base);return}
+ tube(p,R,z,base);
  const P0=r.pts,ring=(x,y,ux,uy,l,w,m)=>{const s=[[x-ux*l,y-uy*l],[x+ux*l,y+uy*l]];[[1,0,.55*m],[.86,.06,.78*m],[.6,.18,.97*m],[.3,.32,1.14*m]].forEach(([a,o,t])=>fill(ribbon(s,w*a,-w*o*Math.abs(uy),-w*o*Math.abs(ux)),z+.1,C(base,t)))};
  for(let i=0;i<P0.length-1;i++){const a=P0[i],b=P0[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1)continue;const u=[(b[0]-a[0])/l,(b[1]-a[1])/l],b0=i?Math.min(R*4.2,l/2):0,b1=i<P0.length-2?Math.min(R*4.2,l/2):0;
   if(b0)ring(a[0]+u[0]*b0,a[1]+u[1]*b0,...u,1.1,R*1.14,.96);if(b1)ring(b[0]-u[0]*b1,b[1]-u[1]*b1,...u,1.1,R*1.14,.96);
@@ -429,6 +469,7 @@ function doblar(p0,r){
  c.w=W.map(q=>[...q]);delete c.m;sel=c.id;return true}
 function simple(){S=proyecto().muro;const c=S.cond.find(c=>c.id===sel);if(!c)return;delete c.w;delete c.m}
 const hay=(p0,r)=>{if(!prep())return false;const p=[p0.x,p0.y],i=hitItem(p);return!!(i&&i.k!=='zona')||!!hitCond(p,r*.65)}; // ¿hay un equipo o una canalización en ese punto?
+const ejeTubo=c=>prep()&&K!==null?tubo3(route(c).pts,c.dia/20+.6,c.dia/20*4.2,c.dia/20).eje:null; // para las pruebas
 const nEsquinas=c=>{S=proyecto().muro;return Math.max(0,(route(c)?.pts.length||2)-2)};
 function dibujar(c,im,edita){
  if(im)c.drawImage(im,0,0);if(!prep()&&herramienta().t!=='mcal')return;const t=c.getTransform(),h=herramienta(),W=c.canvas.width,A=c.canvas.height;
@@ -479,5 +520,5 @@ const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
 function enderezar(src,q,i){const M=Math.min(1100,Math.max(src.width,src.height)),k=M/Math.max(i.w,i.h),w=Math.round(i.w*k),h=Math.round(i.h*k),hm=homog([[0,0],[w,0],[w,h],[0,h]],q),sd=src.getContext('2d').getImageData(0,0,src.width,src.height),a=sd.data,W=src.width,o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d'),im=x.createImageData(w,h),d=im.data;
  for(let Y=0,n=0;Y<h;Y++)for(let X=0;X<w;X++,n+=4){const s=ap(hm,X+.5,Y+.5),u=clamp(s[0]-.5,0,W-1.001),v=clamp(s[1]-.5,0,src.height-1.001),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=(iy*W+ix)*4,r=iy<src.height-1?W*4:0,t=ix<W-1?4:0;for(let c=0;c<4;c++)d[n+c]=(a[j+c]*(1-fx)+a[j+t+c]*fx)*(1-fy)+(a[j+r+c]*(1-fx)+a[j+r+t+c]*fx)*fy}
  x.putImageData(im,0,0);return{c:o,al:hasA(o)}}
-return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,hay,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
+return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,hay,ejeTubo,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
 }
