@@ -116,6 +116,7 @@ export function dibujar(g, p, V, o) {
   else if (!im && !plot) { g.strokeStyle = '#3a4652'; g.setLineDash([6, 6]); g.strokeRect(-V.ox, -V.oy, p.w * k, p.h * k); g.setLineDash([]); }
   if (plot && im && vis('foto')) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-V.ox, -V.oy, p.w * k, p.h * k); }
   if (o.soloFoto) return;
+  if (o.fondo) o.fondo(g);   // muro de equipos: entre la foto y el resto del dibujo
 
   // Techos
   if (vis('techos')) p.roofs.forEach((r, i) => {

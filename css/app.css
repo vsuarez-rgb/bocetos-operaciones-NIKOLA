@@ -887,3 +887,22 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
 .ed-det-svg { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; user-select: none; }
 .ed-det-papel { fill: #fff; stroke: rgba(0,0,0,.25); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ed-det-pie { padding: 6px 14px; font-size: 11.5px; border-top: 1px solid var(--line); }
+
+/* Muro de equipos (js/muro/vista.js) */
+.props .btn[aria-pressed="true"] { border-color: var(--nk-amarillo); box-shadow: inset 0 0 0 1px var(--nk-amarillo); }
+.muro-empl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.muro-empl button { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 8px; border: 1px solid var(--ed-line); border-radius: 8px; background: #1C2228; font-size: 11.5px; line-height: 1.3; text-align: left; }
+.muro-empl button:hover { border-color: var(--ed-mut); }
+.muro-empl button.va { border-color: var(--nk-amarillo); }
+.muro-empl button:disabled { opacity: .45; cursor: default; }
+.muro-empl svg { width: 100%; height: 84px !important; background: #2E3A45; border-radius: 5px; padding: 5px; }
+.muro-empl .e { fill: #fff; } .muro-empl .c { fill: #8FA3B1; }
+.muro-cond { display: flex; flex-wrap: wrap; gap: 6px; }
+.muro-cond span { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #1C2228; border: 1px solid var(--ed-line); }
+.muro-col { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.dlg.muro-rec { width: min(1100px, 94vw); height: min(760px, 90vh); padding: 0; overflow: hidden; }
+.dlg.muro-rec[open] { display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
+.muro-lz { position: relative; background: #1E242B; min-height: 0; overflow: hidden; }
+.muro-lz canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.muro-rec aside { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 700px) { .dlg.muro-rec[open] { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } }

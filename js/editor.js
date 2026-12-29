@@ -20,6 +20,7 @@ import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
 import { anguloDe, dirDe, puntoPolar, girarPunto, cambiarLado, seCruza } from './lados.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
+import { crearVistaMuro, esHojaMuro, fotoNuevaMuro, HERR_MURO, limpiarFotos, recordarFotos, reponerFotos } from './muro/vista.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
 
 export const PASOS = [
@@ -42,6 +43,12 @@ const hojaCorta = () => !!E.hojaId || tipoPrincipal(E.proyecto) !== 'techo';    
 const pasosVisibles = () => hojaCorta() ? PASOS.filter(([k]) => !['techos', 'strings'].includes(k)) : PASOS;
 const nombrePaso = (k, n) => n;
 let alSalir = null;
+/* ---------- Muro de equipos (js/muro/): reemplaza a los equipos y rutas en las hojas «Zona de equipos» ---------- */
+let MV = null;
+const hojaMuro = () => !!E && esHojaMuro(E.p, E.hojaId ? hojaActiva()?.tipo : tipoPrincipal(E.proyecto));
+const enMuro = () => hojaMuro() && E.step === 'equipos';
+/* Al entrar al paso sin la escala lista, parte ajustándola */
+const herrMuro = () => { if (enMuro() && E.tool === 'sel' && E.p.img && E.p.muro?.cal !== true && E.p.muro?.modoEsc !== 'linea' && !escala(E.p)) E.tool = 'mcal'; };
 
 export function abrirEditor(p, volver) {
   alSalir = volver;
@@ -52,6 +59,9 @@ export function abrirEditor(p, volver) {
     zonaK: 'obs', zonaForma: 'rect', lineaColor: '#FFFFFF', lineaDash: false, figK: 'linea', figCol: '#FFFFFF', figDash: false, figGr: 1, figRel: '', figForma: 'grid', figFC: { f: 2, c: 5 }, eqK: 'inv', rutaK: 'cc', blk: { f: 2, c: 4 }, strAct: p.strings[0]?.id || null, selPanels: new Set(), mouse: null, snap: null,
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
+  limpiarFotos(p);
+  MV = crearVistaMuro({ E: () => E, antes, despues, render, panel, pista, dibujarTodo, centro: () => { const [W, H] = tam(); return aFoto(W / 2, H / 2); } });
+  herrMuro();
   cargarNormas().then(n => { if (E) { E.normas = n; refrescarRiel(); if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
   // la ficha (Campos Autocad) se carga una vez: al llegar, el unilineal, la barra y los avisos se vuelven a armar con sus datos
   if (!fichaCargada()) precargarFicha().then(d => { if (E && d) { E.DP = null; render(); } });
@@ -89,11 +99,12 @@ const snap = () => JSON.stringify(E.proyecto, (k, v) => k === 'img' ? undefined 
 function antes() { E.hist.push(snap()); if (E.hist.length > 80) E.hist.shift(); E.fut = []; }
 function despues(redibujarPanel = true) { E.guardado = false; recalcular(); if (redibujarPanel) panel(); refrescarRiel(); dibujarTodo(); estadoGuardado(); programarGuardado(); }
 function restaurarDatos(json) {
-  const P = E.proyecto, imgs = { _: P.img }; (P.hojas || []).forEach(h => { imgs[h.id] = h.img; });
+  const P = E.proyecto, imgs = { _: P.img }; recordarFotos(P); (P.hojas || []).forEach(h => { imgs[h.id] = h.img; });
   Object.keys(P).forEach(k => delete P[k]); Object.assign(P, JSON.parse(json), { img: imgs._ });
   (P.hojas || []).forEach(h => { if (h.id in imgs) h.img = imgs[h.id]; });
+  reponerFotos(P);
   if (E.hojaId && !(P.hojas || []).some(h => h.id === E.hojaId)) E.hojaId = null;
-  E.p = vistaHoja(P, E.hojaId); E.sel = null; E.selPanels.clear(); }
+  E.p = vistaHoja(P, E.hojaId); E.sel = null; E.selPanels.clear(); MV?.limpiar(); }
 function restaurar(json) {
   restaurarDatos(json);
   if (conDeshacerPagina()) { E.ultimo = snap(); E.guardado = false; recalcular(); estadoGuardado(); programarGuardado(); if (E.step === 'informe') { repintarInforme(); panel(); } else render(); return; }
@@ -205,7 +216,7 @@ const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-
 /* ---------- Barra de opciones (bajo el riel, como la de Photoshop) ----------
    A la izquierda la herramienta activa; a la derecha sus ajustes y las acciones del paso.
    Si la herramienta no tiene ajustes, el texto de ayuda en gris. Las herramientas están en la barra lateral. */
-const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar', pendiente: 'Pendiente del techo' };
+const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', texto: 'Texto', guia: 'Texto con línea', mcal: 'Ajustar 4 esquinas', mtodo: 'Mover todo', 'mcan:dc': 'Canalización DC', 'mcan:ac': 'Canalización AC', 'mcan:int': 'Interconexión', 'mcan:bat': 'Canalización de batería', 'mcan:com': 'Comunicación', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar', pendiente: 'Pendiente del techo' };
 function herrActiva() { return todosGrupos().flatMap(g => g.vs).find(esActiva) || { n: NOMBRE_HERR[E.tool] || E.tool, ico: ic('cursor', 20) }; }
 function barraPaso() {
   if (E.step === 'informe') return barraInforme();
@@ -248,7 +259,7 @@ function accionesPaso() {
     case 'paneles': return leyendaColores();
     case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
       ${p.strings.length ? `${sbSep}<span class="op-strs">${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}</span>` : ''}`;
-    case 'equipos': return `${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
+    case 'equipos': if (enMuro()) return ''; return `${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
     case 'etiquetas': return `${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
       ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
   }
@@ -309,7 +320,7 @@ function gruposPaso() {
       { id: 'estr', tecla: 'U', vs: ['riel', 'perfil'].map(k => vr('ruta', CANAL[k].n, icLinea(CANAL[k].c), '', `${CANAL[k].corto} a mano: clic en cada punto, Enter o doble clic termina`, { rutaK: k })) },
       { id: 'norte', vs: [norte] }];
     case 'strings': return [{ id: 'str', vs: [vr('str', 'Asignar paneles', ic('string', 20), 'ST', 'Clic en un panel lo agrega o quita del string activo · ventana para varios')] }];
-    case 'equipos': { const pend = normasHoja();
+    case 'equipos': { if (enMuro()) return []; const pend = normasHoja();
       return [
         { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
         { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
@@ -448,11 +459,12 @@ function pasoOk(k) {
   if (k === 'etiquetas') return !!E.proyecto.etqVisto;
   if (k === 'unilineal') return !!(E.proyecto.uni && Object.keys(E.proyecto.uni).length);
   if (k === 'ficha') return !!(p.ficha && (Object.keys(p.ficha.entradas || {}).length || Object.keys(p.ficha.zonos || {}).length));
-  if (k === 'escala') return !!escala(p) || (!!p.img && !!p.sinEscala);
+  if (k === 'escala') return !!escala(p) || (hojaMuro() && !!p.muro?.cal) || (!!p.img && !!p.sinEscala);
   if (k === 'techos') return p.roofs.some(r => r.closed);
   if (k === 'elementos') return p.zonas.length > 0 || !!p.sinElementos;
   if (k === 'paneles') return hojaCorta() ? ((p.figPaneles || []).length + p.rutas.filter(r => r.k === 'riel').length) > 0 : R.n > 0;
   if (k === 'strings') { const S = E.SI || calcStrings(p, R); return p.strings.length > 0 && !S.sinString && S.lista.every(x => x.ok); }
+  if (k === 'equipos' && hojaMuro()) return !!p.muro?.items.length;
   if (k === 'equipos') return E.hojaId ? (p.rutas.length + p.equipos.length + p.cotas.length + p.textos.length + (p.figPaneles || []).length) > 0 : p.equipos.some(e => e.k === 'inv') && p.rutas.length > 0;
   if (k === 'lamina') return !!(p.lamina.jefe && p.lamina.ingeniero && p.codigo);
 }
@@ -522,7 +534,8 @@ function dibujarTodo() {
   const p = E.p, s = escala(p);
   const selBloque = E.sel && E.sel.t === 'bloque' ? E.sel : null;
   E.hits = [];
-  dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala',
+  dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala' || (enMuro() && p.muro?.modoEsc === 'linea' && (E.tool === 'ref' || !p.muro.cal)),
+    fondo: hojaMuro() ? g2 => MV.pintar(g2, enMuro()) : null,
     temp: (g2, T) => temporal(g2, T) });
   if (E.rejilla && s) rejilla(g, W, H, s);
   flechasPendiente(g);
@@ -792,6 +805,11 @@ function down(ev) {
   if (ev.button === 1 || E.tool === 'pan' || E.espacio) { E.D = { kind: 'pan', s: sp, o: [E.V.ox, E.V.oy] }; return; }
   if (ev.button !== 0) return;
   const q = cursorFoto(), raw = aFoto(...sp), p = E.p;
+  if (enMuro() && (E.tool === 'sel' || HERR_MURO.test(E.tool))) {   // muro: primero textos, cotas y figuras de la hoja; después los equipos
+    const o = E.tool === 'sel' ? objetoEn(raw) : null, r = (ev.pointerType === 'touch' ? 22 : 11) / E.V.k;
+    if (o && !(o.t === 'forma' && MV.agarra(raw, r))) MV.limpiar();
+    else { E.sel = null; const prev = snap(); E.D = { kind: 'muro', s: sp, q: raw, prev, arr: MV.agarra(raw, r), o: [E.V.ox, E.V.oy], mov: false }; panel(); dibujarTodo(); return; }
+  }
   E.dyn = null;   // el punto ya se tomó con lo que estaba fijo; el tramo siguiente parte libre
   // Herramientas de dibujo
   if (E.tool === 'ref') { if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('Precise el segundo punto de la referencia:'); } else { antes(); p.ref = { a: E.temp.a, b: q, mm: p.ref && !p.ref.dron && p.ref.mm || null }; E.temp = null; E.tool = 'sel'; E.sel = { t: 'ref' }; despues(); render(); pedirMedidaRef(); } return; }
@@ -903,7 +921,11 @@ function move(ev) {
   if (c) c.textContent = s ? `X ${fmt(q[0] * s / 1000, 2)}  Y ${fmt((E.p.h - q[1]) * s / 1000, 2)} m` : `X ${fmt(q[0], 0)}  Y ${fmt(q[1], 0)} px`;
   const D = E.D;
   if (D) {
-    if (D.kind === 'pan') { E.V.ox = D.o[0] - (sp[0] - D.s[0]); E.V.oy = D.o[1] - (sp[1] - D.s[1]); }
+    if (D.kind === 'muro') {
+      if (!D.mov && dist(D.s, sp) > 6) { D.mov = true; if (D.arr) { E.hist.push(D.prev); if (E.hist.length > 80) E.hist.shift(); E.fut = []; } }
+      if (D.mov && D.arr) MV.arrastra(q); else if (D.mov) { E.V.ox = D.o[0] - (sp[0] - D.s[0]); E.V.oy = D.o[1] - (sp[1] - D.s[1]); }
+    }
+    else if (D.kind === 'pan') { E.V.ox = D.o[0] - (sp[0] - D.s[0]); E.V.oy = D.o[1] - (sp[1] - D.s[1]); }
     else if (D.kind === 'grip' && D.gr.rect) {             // estirar el rectángulo: medidas nuevas en mm y centro entre las dos esquinas
       const g2 = D.gr, e = g2.rect, v = [q[0] - g2.fijo[0], q[1] - g2.fijo[1]], ca = Math.cos(-g2.a), sa = Math.sin(-g2.a), l = [v[0] * ca - v[1] * sa, v[0] * sa + v[1] * ca];
       if (simboloCuadrado(E.p, e)) {                          // símbolo: cuadrado, el lado mayor manda
@@ -930,6 +952,9 @@ function move(ev) {
 function up(ev) {
   const D = E.D; E.D = null; if (!D) return;
   const p = E.p;
+  if (D.kind === 'muro') {
+    if (D.mov) { MV.suelta(); if (D.arr) despues(); else dibujarTodo(); return; }
+    if (MV.toca(D.q)) { E.hist.push(D.prev); if (E.hist.length > 80) E.hist.shift(); E.fut = []; despues(); } else { panel(); dibujarTodo(); } pista(); return; }
   if (D.kind === 'nuevaZona') {
     const z = zonaDeArrastre(D.a, D.b);
     if (z.w * E.V.k > 6 && z.h * E.V.k > 6) { antes(); z.id = uid('z'); p.zonas.push(z); E.sel = { t: 'zona', id: z.id }; log(`ZONA  ${ZONAS[z.k].n}`); despues(); }
@@ -1213,6 +1238,7 @@ function nuevaForma(pts) {
   log(`FIGURA  ${NOMBRE_FORMA[k]}`); prompt(`${NOMBRE_FORMA[k].toUpperCase()}  Precise el primer punto (Esc para terminar):`); despues();
 }
 function terminar() {
+  if (HERR_MURO.test(E.tool)) { if (E.tool === 'mcal') MV.listoEsquinas(); else cancelar(); return; }
   const t = E.temp;
   if (E.tool === 'figura' && t) { if (t.pts && t.pts.length >= (E.figK === 'poly' ? 3 : 2)) nuevaForma(t.pts); else { E.temp = null; dibujarTodo(); } return; }
   if (E.tool === 'figpan' && t) { if (t.pts.length >= 3) cerrarFigura(); else { E.temp = null; dibujarTodo(); } return; }
@@ -1225,7 +1251,7 @@ function terminar() {
   if (t) { E.temp = null; dibujarTodo(); }
   prompt('Comando:');
 }
-function cancelar() { E.temp = null; E.D = null; E.esperando = null; if (!['ref', 'roof', 'zona', 'str'].includes(E.tool)) E.tool = 'sel'; prompt('Comando:'); log('*Cancelar*'); render(); }
+function cancelar() { MV.limpiar(); E.temp = null; E.D = null; E.esperando = null; if (enMuro() || !['ref', 'roof', 'zona', 'str'].includes(E.tool)) E.tool = 'sel'; prompt('Comando:'); log('*Cancelar*'); render(); }
 function asignarPaneles(keys, quitar, ventana) {
   const p = E.p; let st = p.strings.find(x => x.id === E.strAct);
   if (!st) { st = nuevoString(); }
@@ -1288,8 +1314,9 @@ function teclas(ev) {
     if (ev.key === 'Escape' && dynFijo()) { ev.preventDefault(); E.dyn.v = [null, null]; dibujarTodo(); return; }
   }
   if (ev.key === 'Escape' && $('#flyout')) { ev.preventDefault(); cerrarFlyout(); return; }
-  if (ev.key === 'Escape') { ev.preventDefault(); if (E.temp || E.D) cancelar(); else { E.sel = null; E.esperando = null; panel(); dibujarTodo(); prompt('Comando:'); } return; }
+  if (ev.key === 'Escape') { ev.preventDefault(); if (E.temp || E.D || HERR_MURO.test(E.tool)) cancelar(); else { MV.limpiar(); E.sel = null; E.esperando = null; panel(); dibujarTodo(); prompt('Comando:'); } return; }
   if (ev.key === ' ' && ev.target.id !== 'cmdIn') { ev.preventDefault(); if (!E.espacio) { E.espacio = true; } return; }
+  if (enMuro() && ev.key.startsWith('Arrow') && ev.target.id !== 'cmdIn' && !E.sel && MV.flecha(ev.key)) { ev.preventDefault(); return; }
   if ((ev.key === 'Delete' || ev.key === 'Supr') && ev.target.id !== 'cmdIn') { borrarSel(); return; }
   if (ev.key === 'Enter' && ev.target.id !== 'cmdIn') { terminar(); return; }
   // Shift+letra: herramienta del grupo (y la siguiente variante si ya está activo); sin Shift la letra va a la línea de comandos
@@ -1333,6 +1360,7 @@ function ejecutar(v) {
   if (['DIST', 'DI', 'MEDIR'].includes(k)) { E.tool = 'medir'; E.temp = null; render(); pista(); prompt('DIST  Precise el primer punto:'); return; }
   if (['TEXTO', 'T', 'TX'].includes(k)) return herr('texto');
   if (k === 'NORTE') return herr('norte');
+  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde el panel de la derecha.'); }
   if (['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB'].includes(k)) { if (['CC', 'CA', 'SUB'].includes(k)) E.rutaK = k.toLowerCase(); return herr('ruta', 'equipos'); }
   if (['EQUIPO', 'EQ', 'INV'].includes(k)) return herr('equipo', 'equipos');
   if (['BORRAR', 'B', 'E', 'SUPR'].includes(k)) return borrarSel();
@@ -1351,6 +1379,7 @@ function ejecutar(v) {
   log(`Comando desconocido "${v}". Escribe AYUDA.`);
 }
 function borrarSel() {
+  if (enMuro() && !E.sel && MV.borrar()) { log('BORRAR  1 objeto'); return; }
   if (E.sel && E.sel.t === 'multi') { const its = E.sel.items, p = E.p; antes();
     const quita = (arr, id) => { const i = arr.findIndex(x => x.id === id); if (i >= 0) arr.splice(i, 1); };
     its.forEach(it => quita({ equipo: p.equipos, ruta: p.rutas, cota: p.cotas, texto: p.textos, fig: p.figPaneles || [], zona: p.zonas, det: p.detalles || [], forma: p.figuras || [] }[it.t] || [], it.id));
@@ -1375,9 +1404,10 @@ function borrarSel() {
 }
 
 /* ---------- Pasos ---------- */
-function irPaso(k) { cerrarRapido(); E.step = k; E.tool = HERR_DEF[k]; E.temp = null; E.D = null; if (k !== 'paneles' && E.sel && E.sel.t === 'bloque') E.sel = null; if (!['techos', 'paneles'].includes(k) && E.sel && E.sel.t === 'roof') E.sel = null; render(); pista(); programarGuardado(); }
+function irPaso(k) { cerrarRapido(); MV.limpiar(); E.step = k; E.tool = HERR_DEF[k]; herrMuro(); E.temp = null; E.D = null; if (k !== 'paneles' && E.sel && E.sel.t === 'bloque') E.sel = null; if (!['techos', 'paneles'].includes(k) && E.sel && E.sel.t === 'roof') E.sel = null; render(); pista(); programarGuardado(); }
 function textoPista() {
   const p = E.p, t = E.tool;
+  if (enMuro() && (t === 'sel' || HERR_MURO.test(t))) return MV.pistaTxt();
   return {
     ref: p.ref ? 'Clic en dos puntos para trazar otra referencia' : 'Clic en los dos extremos de algo que mediste (un borde del techo)',
     roof: 'Clic en cada esquina · Enter o clic en la primera esquina cierra · escribe el largo en metros y Tab para el ángulo',
@@ -1391,7 +1421,7 @@ function textoPista() {
 }
 function pista() {
   const h = $('#hint'), txt = textoPista(), op = $('.op-pista'); if (op) op.textContent = txt; if (!h) return;
-  h.textContent = txt; h.hidden = !txt;
+  h.textContent = txt; h.hidden = !txt || enMuro();   // en el muro ese lugar es de los avisos de holgura; la ayuda queda en la barra
 }
 
 /* ---------- Hojas de diseño: pestañas, cambiar, crear, editar ---------- */
@@ -1445,7 +1475,7 @@ function cambiarHoja(id) {
   E.sel = null; E.temp = null; E.D = null; E.selPanels.clear(); E.V = null; E.strAct = E.p.strings[0]?.id || null;
   if (!pasosVisibles().some(([k]) => k === E.step)) E.step = E.p.img ? 'equipos' : 'escala';
   if (id && !['ficha', 'lamina'].includes(E.step) && !E.p.img) E.step = 'escala';
-  E.tool = HERR_DEF[E.step];
+  MV.limpiar(); E.tool = HERR_DEF[E.step]; herrMuro();
   render(); pista(); programarGuardado();
   cargarImg(E.p.img).then(() => { if (!E) return; ajustarVista(); dibujarTodo(); });
 }
@@ -1629,7 +1659,8 @@ function panel() {
       ${p.cotas.length ? `<div class="lista">${p.cotas.map(c => `<button class="li" data-act="sel-obj" data-t="cota" data-id="${c.id}" aria-pressed="${E.sel && E.sel.id === c.id}"><b>Cota</b><span>${esc(textoCota(p, c))}</span></button>`).join('')}</div>` : ''}
       ${p.textos.length ? `<div class="lista">${p.textos.map(t => `<button class="li" data-act="sel-obj" data-t="texto" data-id="${t.id}" aria-pressed="${E.sel && E.sel.id === t.id}"><b>Texto</b><span>${esc(t.s)}</span></button>`).join('')}</div>` : ''}`);
   }
-  if (E.step === 'equipos') {
+  if (enMuro()) h += propiedades() + MV.panel(num);
+  else if (E.step === 'equipos') {
     h += propiedades();
     const avisos = E.normas ? revisarNormas(p, E.normas, contextoProyecto(E.proyecto)) : [], pend = avisos.filter(a => !a.revisada);
     const chk = E.normas ? checklist(E.proyecto, E.normas) : [], chkOk = chk.filter(c => c.ok).length;
@@ -1806,6 +1837,7 @@ document.addEventListener('click', ev => {
   if (E.step === 'unilineal' && accionUnilineal(a, b)) return;
   if (E.step === 'informe' && a.startsWith('lam-') && accionLamina(a, b, E.proyecto, cambioPagina, () => panel())) return;   // cajetín de las láminas A1, dentro de Informe
   if (E.step === 'lamina' && accionLamina(a, b, E.proyecto, cambioPagina, () => panel())) return;
+  if (a.startsWith('muro-')) { if (enMuro()) MV.accion(a, b); return; }
   switch (a) {
     case 'salir': guardarYa().then(() => { cerrarEditor(); alSalir && alSalir(); }); break;
     case 'paso': irPaso(k); break;
@@ -1905,6 +1937,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => {
   if (!E) return; const t = ev.target;
   if (t.dataset.act === 'foto' && t.files[0]) { subirFoto(t.files[0]); return; }
+  if (t.dataset.act === 'muro-foto-eq' && t.files[0]) { MV.fotoEquipo(t.files[0]); return; }
   if (t.dataset.act === 'chk-ok') { E.chkAbierto = true; const P = E.proyecto, key = t.dataset.k; P.normasOk = { ...(P.normasOk || {}) }; if (t.checked) P.normasOk[key] = true; else delete P.normasOk[key]; E.guardado = false; estadoGuardado(); programarGuardado(); panel(); return; }
   if (t.dataset.act === 'norma-ok') { const p = E.p, key = t.dataset.k; p.normasOk = { ...(p.normasOk || {}) }; if (t.checked) p.normasOk[key] = true; else delete p.normasOk[key]; E.guardado = false; estadoGuardado(); programarGuardado(); panel(); dibujarTodo(); return; }
   if (esPagina()) return;
@@ -1942,6 +1975,7 @@ function aplicar(campo, v, desdeChange, vivo) {
   if (campo === '_sinEscala') { antes(); p.sinEscala = !!v; despues(); render(); return; }
   if (campo === '_fotoAlpha') return;
   if (vivo) { if (!enVivo) { antes(); enVivo = true; } } else { if (!enVivo) antes(); enVivo = false; }
+  if (campo.startsWith('muro:')) { MV.aplicar(campo, v); despues(!vivo); return; }
   const obj = { zona: () => p.zonas.find(x => x.id === s.id), eq: () => p.equipos.find(x => x.id === s.id), ruta: () => p.rutas.find(x => x.id === s.id), tx: () => p.textos.find(x => x.id === s.id), det: () => (p.detalles || []).find(x => x.id === s.id), str: () => p.strings.find(x => x.id === E.strAct), roof: () => r, b: () => bloqueSel(), norte: () => p.norte };
   const [pre, k] = campo.includes('.') ? campo.split('.') : [null, campo];
   if (pre === 'ref') { if (n > 0 && p.ref) { p.ref.mm = n * 1000; delete p.ref.dron; } }
@@ -2028,10 +2062,11 @@ async function subirFoto(file) {
   const src = c.toDataURL('image/jpeg', .92); URL.revokeObjectURL(url);
   antes();
   const habia = !!p.img;
-  p.img = src; p.w = w; p.h = h;
+  p.img = src; p.w = w; p.h = h; MV.limpiar(); fotoNuevaMuro(p);
   const alt = meta && (meta.RelativeAltitude != null ? parseFloat(meta.RelativeAltitude) : null), f35 = meta && meta.FocalLengthIn35mmFormat;
   p.drone = alt && f35 ? { alt, f35, fullW: w, roofH: 0 } : null;
-  if (habia) { p.ref = null; toast('Foto cambiada: vuelve a trazar la referencia'); }
+  if (habia) { p.ref = null; toast(hojaMuro() ? 'Foto cambiada: vuelve a ajustar la escala' : 'Foto cambiada: vuelve a trazar la referencia'); }
+  herrMuro();
   await cargarImg(src); ajustarVista(); despues(); render(); ajustarVista(); dibujarTodo();
   if (p.drone) log(`Foto de dron: altura ${fmt(alt, 1)} m · focal ${f35} mm`); else log('La foto no trae altura de vuelo del dron (usa la referencia).');
 }

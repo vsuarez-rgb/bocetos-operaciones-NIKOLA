@@ -105,6 +105,20 @@ ok(r === 'LC0, batería, Smart Guard', 'un LC0 con batería ofrece su emplazamie
 r = ofrece({}, [LC0, LC0]);
 ok(r === '2 × LC0, en línea | 2 × LC0, triangular', 'dos LC0 sin batería ofrecen los dos emplazamientos', `→ ${r}`);
 
+// ---------- Escala con una línea: el rectángulo es la foto completa y su borde de abajo no es el piso ----------
+{
+  const m = muro([[0, 0], [1000, 0], [1000, 700], [0, 700]]); Object.assign(m, { modoEsc: 'linea', cw: 400, ch: 280 }); M.usar(3);
+  const y = de(m.items, 'inv').y + 70;
+  ok(casi(y, 140, 1e-6), 'una línea: el emplazamiento va al centro de la foto, no apoyado en su borde', `→ ${y}`);
+  mide(lado(de(m.items, 'inv'), de(m.items, 'tab')), 35.0, 'una línea: inversor–TG');
+}
+// ---------- Inversor elegido: usa la holgura de su ficha si la tiene ----------
+{
+  const m = muro(RECTO); inversores = [{ modelo: 'Huawei SUN2000-30KTL-M3', anchoCm: 64, altoCm: 53, cl: [30, 30, 50, 60] }];
+  M.agregar('elegido', { x: 500, y: 330 }); ok(m.items[0].cl.join() === '30,30,50,60' && m.items[0].w === 64, 'un M3 usa las holguras de su ficha (30 / 50 / 60)', `→ ${m.items[0].cl}`);
+  inversores = [LC0]; M.agregar('elegido', { x: 500, y: 330 }); ok(m.items[1].cl.join() === '35,35,30,40', 'un LC0 conserva las del HTML', `→ ${m.items[1].cl}`); inversores = [];
+}
+
 // ---------- Perspectiva: cada esquina de la foto cae en su esquina del muro ----------
 const TORCIDO = [[120, 90], [880, 160], [860, 600], [140, 660]];
 const m = muro(TORCIDO);

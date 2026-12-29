@@ -7,7 +7,7 @@
 //   proyecto()     objeto con .muro (ver MURO_NUEVO)
 //   herramienta()  herramienta activa: { t: 'sel' | 'mcal' | 'mtodo' | 'mcan:<circuito>', … }
 //   img(id)        imagen o lienzo ya cargado, o undefined
-//   invSel()       inversores elegidos: [{ modelo, anchoCm, altoCm }]
+//   invSel()       inversores elegidos: [{ modelo, anchoCm, altoCm, cl? }]; cl = holgura de su ficha [izq, der, arriba, abajo]
 //   aviso(texto, malo), visor { d, pintar() }, COND.tri.de(), tiene('bat' | 'tri' | 'dos' | 'esq')
 
 export const MATERIALES={emt:'Acero galvanizado',pvc:'PVC gris',bco:'PVC blanco'};
@@ -267,11 +267,11 @@ const tipoDe=v=>v?.anchoCm===42.5?'lc0':v?.anchoCm===49?'map0':null;
 function nombrar(){S=proyecto().muro;const I=invSel();S.items.filter(i=>i.k==='inv').forEach((i,j)=>{const v=I[j]||I[0];if(v?.anchoCm&&(i.elegido||tipoDe(v)===i.c))Object.assign(i,{n:v.modelo.replace('Huawei ','Inversor ')},i.elegido?{w:v.anchoCm,h:v.altoCm}:{})})}
 function usar(n){
  if(!prep())return;const[,w,fn]=PRE[n];S.items=S.items.filter(i=>i.k==='zona');S.cond=[];const z=new Set(S.items.map(i=>i.id));fn();
- const full=S.ch>=190&&S.ch<=320&&S.cw>=120,c=full?[S.cw/2,0]:unP(photo.width/2,photo.height/2),dx=c[0]-w/2,dy=full?S.ch-230:c[1]-100;
+ const full=S.modoEsc!=='linea'&&S.ch>=190&&S.ch<=320&&S.cw>=120,c=full?[S.cw/2,0]:unP(photo.width/2,photo.height/2),dx=c[0]-w/2,dy=full?S.ch-230:c[1]-100;
  S.items.forEach(i=>{if(!z.has(i.id)){i.x+=dx;i.y+=dy}});
  S.cond.forEach(k=>[k.a,k.b].forEach(e=>{if(e.x!==undefined){e.x+=dx;e.y+=dy;if(full&&Math.abs(e.y-dy)<.1)e.y=0}}));
  sel=null;nombrar();if(w>S.cw&&full)aviso(`Este emplazamiento usa ${f1(w)} cm y el rectángulo mide ${f1(S.cw)} cm.`,true)}
-function agregar(c,q){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,elegido:true})}else i=mk(c,0,0);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;sel=i.id}
+function agregar(c,q){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,elegido:true,...(v.cl?{cl:[...v.cl]}:{})})}else i=mk(c,0,0);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;sel=i.id}
 function borrar(){S=proyecto().muro;const id=sel;S.items=S.items.filter(i=>i.id!==id);S.items.forEach(i=>{if(i.par===id)delete i.par});S.cond=S.cond.filter(c=>c.id!==id&&c.a.i!==id&&c.b.i!==id);sel=null}
 function duplicar(){S=proyecto().muro;const i=it(sel),c=S.cond.find(c=>c.id===sel);if(!i&&!c)return;const n=JSON.parse(JSON.stringify(i||c));n.id=S.id++;
  if(i){n.x+=8;n.y+=8;delete n.par;S.items.push(n)}else{const s=c.dia/10*2;[n.a,n.b].forEach(q=>{if(q.i===undefined){q.x+=s;q.y+=s}else if(q.t!=null){const j=it(q.i);q.t=clamp(q.t+s/(q.s==='t'||q.s==='b'?j.w:j.h),.05,.95)}});n.m=(n.m||0)+s;S.cond.push(n)}sel=n.id}
@@ -306,7 +306,7 @@ function toca(p0){
  if(a.i!==undefined&&a.i===n.a.i){aviso('Elige un destino distinto del origen.',true);return false}
  sel=mc(n.ty,n.a,a).id;h.t='sel';delete h.a;delete h.p;return true}
 function dibujar(c,im,edita){
- c.drawImage(im,0,0);if(!prep()&&herramienta().t!=='mcal')return;const t=c.getTransform(),h=herramienta(),W=c.canvas.width,A=c.canvas.height;
+ if(im)c.drawImage(im,0,0);if(!prep()&&herramienta().t!=='mcal')return;const t=c.getTransform(),h=herramienta(),W=c.canvas.width,A=c.canvas.height;
  g=c;D=edita?visor.d||1:1;V={s:t.a,x:t.e,y:t.f};const k=edita?D:Math.max(W,A)/1300;let bad='',msg='';g.save();g.setTransform(1,0,0,1,0,0);g.imageSmoothingQuality='high';
  if(edita&&h.t==='mcal'){const q=S.quad.map(p=>[p[0]*V.s+V.x,p[1]*V.s+V.y]),ok=H&&convex(S.quad);
   g.fillStyle='rgba(4,24,34,.45)';g.beginPath();g.rect(0,0,W,A);q.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill('evenodd');
