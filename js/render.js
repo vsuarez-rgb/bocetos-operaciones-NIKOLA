@@ -5,7 +5,7 @@
    ========================================================================== */
 import { ZONAS, EQUIPOS, CANAL, DIA_DUCTO, COLORES_STRING, CAPAS } from './catalogo.js';
 import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
-import { hull, centroid, lerp, dist, fmt } from './util.js';
+import { hull, centroid, lerp, dist, fmt, ALTO_RENGLON } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
 import { panelFoto, luzCielo } from './panel-foto.js';
 import { panelesPersp } from './perspectiva.js';
@@ -64,9 +64,14 @@ const hl = a => NEGRO ? 'rgba(255,255,255,.9)' : PLOT ? 'rgba(0,0,0,.9)' : a;
 /* Ancho de los perfiles: 40 mm (representación; PENDIENTE de confirmar con la ficha del perfil) */
 export const ANCHO_PERFIL = 40;
 export const mediaPerfil = (p, k) => { const s = escala(p); return s ? ANCHO_PERFIL / 2 / s * k : 2.2 * (p.w || 1000) / 1210 * k; };
+const subeTexto = (n, base) => (n - 1) * ALTO_RENGLON * (base === 'bottom' ? 1 : base === 'middle' ? .5 : 0);
+const anchoTexto = (g, txt) => Math.max(...String(txt).split('\n').map(l => g.measureText(l).width));
 function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null, nota = false } = {}) {
   g.font = `${italic ? 'italic ' : ''}${peso || (bold ? (LETRA === 'fina' ? 600 : 700) : pesoLetra())} ${size}px ${font || famLetra(nota)}`;
   g.textAlign = align; g.textBaseline = base;
+  // varios renglones (Shift + Enter): hacia abajo; los apoyados por abajo, hacia arriba; los centrados, a ambos lados
+  const ls = String(txt).split('\n');
+  if (ls.length > 1) { const y0 = y - subeTexto(ls.length, base) * size; ls.forEach((l, i) => texto(g, l, x, y0 + i * size * ALTO_RENGLON, { size, color, halo, align, base, bold, italic, font, peso, nota })); return; }
   // letra fina: borde delgado y nítido en los planos (~5 % del alto a cada lado)
   if (halo && LETRA === 'fina') { g.lineWidth = PLOT ? Math.max(1, size * .1) : Math.max(1.5, size / 7); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
   // letra de AutoCAD: sin borde en los planos (como sus planos); en la pantalla del editor, un borde tenue para leerla sobre la foto
@@ -77,10 +82,10 @@ function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = '
    info = { k: qué texto es, id }. Solo en el editor (o.hits). */
 function hitTexto(g, o, info, txt, x, y, size, align = 'left', base = 'alphabetic') {
   if (!o.hits || !txt) return;
-  g.font = fuente(size); const w = g.measureText(txt).width, x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-  const y0 = base === 'middle' ? y - size / 2 : base === 'top' ? y : base === 'bottom' ? y - size : y - size * .8;
+  g.font = fuente(size); const n = String(txt).split('\n').length, al = size * (1 + (n - 1) * ALTO_RENGLON), w = anchoTexto(g, txt), x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  const y0 = base === 'middle' ? y - size / 2 : base === 'top' ? y : base === 'bottom' ? y - size : y - size * .8, yA = y0 - subeTexto(n, base) * size;
   const M = g.getTransform(), d = globalThis.devicePixelRatio || 1;
-  const pts = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + size], [x0, y0 + size]].map(([a, b]) => [(M.a * a + M.c * b + M.e) / d, (M.b * a + M.d * b + M.f) / d]);
+  const pts = [[x0, yA], [x0 + w, yA], [x0 + w, yA + al], [x0, yA + al]].map(([a, b]) => [(M.a * a + M.c * b + M.e) / d, (M.b * a + M.d * b + M.f) / d]);
   const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
   o.hits.push({ t: 'txt', ...info, txt, caja: [Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3] });
 }
@@ -472,24 +477,29 @@ function etiqueta(g, o, { p, of, id, et = {}, txt, anchorF, def, izqDef, attach,
   const L = et.dx != null ? Tp([anchorF[0] + et.dx, anchorF[1] + et.dy]) : def;
   g.font = (cursiva ? 'italic ' : '') + fuente(size);
   const ue = UD;   // márgenes del texto, en la misma unidad que el texto
-  const wt = g.measureText(txt).width + 4 * ue, A = et.ax != null ? Tp([anchorF[0] + et.ax, anchorF[1] + et.ay]) : attach(L), izq = et.dx != null ? L[0] < A[0] : !!izqDef;
+  const wt = anchoTexto(g, txt) + 4 * ue, A = et.ax != null ? Tp([anchorF[0] + et.ax, anchorF[1] + et.ay]) : attach(L), izq = et.dx != null ? L[0] < A[0] : !!izqDef;
   const x0 = izq ? L[0] - wt : L[0], x1 = izq ? L[0] : L[0] + wt;
   g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(L[0], L[1]); g.lineTo(izq ? x0 : x1, L[1]); g.strokeStyle = tc('#222'); g.lineWidth = .55 * u; g.stroke();
   if (et.ax != null) { g.beginPath(); g.arc(A[0], A[1], Math.max(1.2, 1.4 * u), 0, 7); g.fillStyle = tc('#222'); g.fill(); }   // punto donde indica
   texto(g, txt, izq ? x1 - 2 * ue : x0 + 2 * ue, L[1] - 3 * ue, { size, color, halo: hl('rgba(0,0,0,.75)'), align: izq ? 'right' : 'left', italic: cursiva });
-  const caja = [x0 - 2, L[1] - size - 4 * ue, x1 + 2, L[1] + 3];
+  const caja = [x0 - 2, L[1] - size - 4 * ue, x1 + 2, L[1] + 3 + (String(txt).split('\n').length - 1) * size * ALTO_RENGLON];
   if (o.hits) o.hits.push({ t: 'etq', of, id, caja, txt, anchor: anchorF, pos: [(L[0] + V.ox) / k, (L[1] + V.oy) / k], punta: [(A[0] + V.ox) / k, (A[1] + V.oy) / k] });
   if (!plot && o.sel && o.sel.t === 'etq' && o.sel.of === of && o.sel.id === id) { g.setLineDash([4, 3]); g.strokeStyle = et.fijo ? '#9DB0BD' : '#FAB704'; g.lineWidth = 1; g.strokeRect(caja[0], caja[1], caja[2] - caja[0], caja[3] - caja[1]); g.setLineDash([]); if (!et.fijo) grips(g, [A]); }
 }
 /* Nombre de un elemento (zona) escrito dentro de su área, en su color, en hasta 3 líneas. Busca el tamaño más
    grande que quepa (desde el de las etiquetas hasta menos de la mitad); si no cabe, devuelve false (va como etiqueta). */
+/* Parte un texto en renglones que quepan en W, respetando los saltos escritos a mano */
+function partir(g, txt, W) {
+  const lineas = [];
+  String(txt).split('\n').forEach(r => { let l = ''; r.split(/\s+/).filter(Boolean).forEach(w => { const t = l ? l + ' ' + w : w; if (l && g.measureText(t).width > W) { lineas.push(l); l = w; } else l = t; }); if (l) lineas.push(l); });
+  return lineas;
+}
 function nombreDentro(g, txt, z, c, k, color, p, plot) {
   const fc = z.forma === 'circ' ? .7 : .9, W = z.w * k * fc, H = z.h * k * fc;
-  const base = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * ((z.etq && z.etq.tam) || 1)), pal = String(txt).split(/\s+/).filter(Boolean);
+  const base = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * ((z.etq && z.etq.tam) || 1)), maxL = Math.max(3, String(txt).split('\n').length);
   for (let size = base; size >= Math.max(3, base * .45); size *= .9) {
-    g.font = fuente(size); const lineas = []; let l = '';
-    pal.forEach(w => { const t = l ? l + ' ' + w : w; if (l && g.measureText(t).width > W) { lineas.push(l); l = w; } else l = t; }); if (l) lineas.push(l);
-    if (lineas.length > 3 || lineas.length * size * 1.15 > H || lineas.some(x => g.measureText(x).width > W)) continue;
+    g.font = fuente(size); const lineas = partir(g, txt, W);
+    if (lineas.length > maxL || lineas.length * size * 1.15 > H || lineas.some(x => g.measureText(x).width > W)) continue;
     g.save(); g.translate(c[0], c[1]); g.rotate((z.ang || 0) * Math.PI / 180);
     lineas.forEach((x, i) => texto(g, x, 0, (i - (lineas.length - 1) / 2) * size * 1.15, { size, color, halo: hl('rgba(0,0,0,.55)'), align: 'center', base: 'middle', bold: true }));
     g.restore(); return true;
@@ -499,16 +509,15 @@ function nombreDentro(g, txt, z, c, k, color, p, plot) {
 /* Texto dentro de una zona: el tamaño más grande que quepa en hasta 3 líneas (si no, letra chica en una línea) y
    las cajas de cada línea en px (giradas con la zona), para abrir el hueco en el achurado */
 function textoZona(g, txt, z, c, k, p) {
-  const fc = z.forma === 'circ' ? .7 : .9, W = z.w * k * fc, H = z.h * k * fc, pal = txt.split(/\s+/).filter(Boolean);
+  const fc = z.forma === 'circ' ? .7 : .9, W = z.w * k * fc, H = z.h * k * fc, maxL = Math.max(3, txt.split('\n').length);
   const base = Math.max(3, (p.w || 1000) / 110 * k * (p.tamEtq || 1) * ((z.etq && z.etq.tam) || 1));
   let res = null;
   for (let size = base; size >= Math.max(3, base * .45); size *= .9) {
-    g.font = fuente(size, { peso: 300 }); const lineas = []; let l = '';
-    pal.forEach(w => { const t = l ? l + ' ' + w : w; if (l && g.measureText(t).width > W) { lineas.push(l); l = w; } else l = t; }); if (l) lineas.push(l);
-    if (lineas.length > 3 || lineas.length * size * 1.15 > H || lineas.some(x => g.measureText(x).width > W)) continue;
+    g.font = fuente(size, { peso: 300 }); const lineas = partir(g, txt, W);
+    if (lineas.length > maxL || lineas.length * size * 1.15 > H || lineas.some(x => g.measureText(x).width > W)) continue;
     res = { size, lineas }; break;
   }
-  if (!res) res = { size: Math.max(3, base * .45), lineas: [txt] };
+  if (!res) res = { size: Math.max(3, base * .45), lineas: txt.split('\n') };
   g.font = fuente(res.size, { peso: 300 });
   const a = (z.ang || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), m = res.size * .25, n = res.lineas.length;
   const cajas = res.lineas.map((x, i) => { const w = g.measureText(x).width / 2 + m, y = (i - (n - 1) / 2) * res.size * 1.15, h = res.size * .6 + m * .4;

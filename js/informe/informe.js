@@ -8,7 +8,7 @@
    una celda) y las vistas se encuadran con el mouse, como una ventana gráfica
    de AutoCAD (doble clic, rueda para zoom, arrastrar para mover).
    ========================================================================== */
-import { esc, ic, toast, uid } from '../util.js';
+import { esc, ic, toast, uid, areaTexto } from '../util.js';
 import { leerAjuste, guardarAjuste } from '../ajustes.js';
 import { listaHojas, TIPOS_HOJA, resolverHoja } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
@@ -339,9 +339,9 @@ function propsBloque(b) {
   }
   if (b.tipo === 'tabla') h += `<p class="mut">Doble clic en una celda de la página para escribir en ella (Enter guarda, Tab pasa a la siguiente, Esc cancela).</p><p class="mut">Una fila con {TRAMO}, {TRAMO Calibre}, {TRAMO Ducto} o {TRAMO Distancia} se repite sola por cada tramo del sistema (chips «Configuración del sistema» del paso Unilineal).</p>
     <div class="row wrap"><button class="btn sm" data-act="in-tb" data-k="fila+">+ Fila</button><button class="btn sm" data-act="in-tb" data-k="fila-">− Fila</button><button class="btn sm" data-act="in-tb" data-k="col+">+ Columna</button><button class="btn sm" data-act="in-tb" data-k="col-">− Columna</button></div>
-    <label class="f"><span>Título</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
+    <label class="f"><span>Título</span><textarea class="in" rows="${String(b.titulo || '').split('\n').length}" data-in="b.titulo">${esc(b.titulo || '')}</textarea></label>
     ${sel('tituloColor', 'Color del título', [['negro', 'Negro'], ['rojo', 'Rojo'], ['azul', 'Azul Nikola']])}
-    <details class="in-filas"><summary>Editar como texto</summary><label class="f"><span>Una fila por línea, celdas separadas por |</span><textarea class="in mono" rows="7" data-in="b.filas">${esc((b.filas || []).map(f => f.join(' | ')).join('\n'))}</textarea></label>${campos}</details>
+    <details class="in-filas"><summary>Editar como texto</summary><label class="f"><span>Una fila por línea, celdas separadas por | (⏎ = otra línea dentro de la celda)</span><textarea class="in mono" rows="7" data-in="b.filas">${esc((b.filas || []).map(f => f.map(c => String(c ?? '').replace(/\n/g, '⏎')).join(' | ')).join('\n'))}</textarea></label>${campos}</details>
     <div class="row">${num('tam', 'Letra (pt)', .5)}<label class="f"><span>Ancho columnas (%)</span><input class="in" data-in="b.anchos" value="${esc(b.anchos || '')}" placeholder="35,30"></label></div>
     <div class="row wrap">${chk('cabecera', 'Primera fila es encabezado')}${chk('mayusculas', 'Datos en MAYÚSCULAS')}</div>${sel('cuerpo', 'Estilo', [['', 'Planos (cursiva, como AutoCAD)'], ['normal', 'Documento (texto normal)']])}`;
   if (b.tipo === 'lamina') {
@@ -591,7 +591,7 @@ function aplicar(t) {
   if (!b) return;
   const c = k.slice(2);
   if (c.startsWith('cajas.')) { if (!ponerCaja(b, c, v)) return; }
-  else if (c === 'filas') b.filas = String(v).split('\n').map(l => l.split('|').map(x => x.trim()));
+  else if (c === 'filas') b.filas = leerFilas(v);
   else if (['bordeGrosor', 'margen', 'bordeTam'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n) || n < 0) return; b[c] = n; }
   else if (['x', 'y', 'w', 'h', 'tam', 'foto'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return; b[c] = c === 'w' || c === 'h' ? Math.max(3, n) : n; }
   else b[c] = v;
@@ -614,7 +614,7 @@ document.addEventListener('input', ev => {
 function aplicarSinPanel(t) {   // mientras se escribe: actualizar la página sin rehacer el panel (no se pierde el foco)
   const pg = pagAct(), b = bloqueAct(), k = t.dataset.in; if (!pg) return;
   if (k.startsWith('pg.')) pg[k.slice(3)] = t.value;
-  else if (b) { const c = k.slice(2); if (c.startsWith('cajas.')) ponerCaja(b, c, t.value); else if (c === 'filas') b.filas = t.value.split('\n').map(l => l.split('|').map(x => x.trim())); else b[c] = t.value; }
+  else if (b) { const c = k.slice(2); if (c.startsWith('cajas.')) ponerCaja(b, c, t.value); else if (c === 'filas') b.filas = leerFilas(t.value); else b[c] = t.value; }
   cambio(); repintarPagina();
 }
 async function repintarPagina() {
@@ -659,6 +659,7 @@ async function subirImagen(f) {
 }
 
 /* ---------- Tablas: escribir en la celda, en la misma página ---------- */
+const leerFilas = v => String(v).split('\n').map(l => l.split('|').map(x => x.trim().replace(/⏎/g, '\n')));
 function editarCelda(td, b) {
   const pos = td.dataset.celda; if (!pos || td.isContentEditable) return;
   const [i, j] = pos === 't' ? [null, null] : pos.split(',').map(Number);
@@ -692,10 +693,10 @@ function editarCelda(td, b) {
 
 /* ---------- Frente del tablero: un texto se cambia en una cajita encima (p.tablero.textos; vacío = el automático) ---------- */
 function editarTextoTablero(tx) {
-  const k = tx.dataset.t, r = tx.getBoundingClientRect(), inp = document.createElement('input');
+  const k = tx.dataset.t, r = tx.getBoundingClientRect(), inp = areaTexto('in tab-ed', tx.dataset.v || '');
   const auto = S.p.tablero?.textos?.[k] == null;
-  inp.className = 'in tab-ed'; inp.value = tx.dataset.v || ''; inp.placeholder = k.endsWith('.medida') ? 'alto x ancho x prof. (ej. 500x400x200)' : 'vacío = automático';
-  inp.title = k.endsWith('.aviso') ? 'Separa las líneas con /' : 'Enter guarda · Esc cancela · vacío = vuelve al automático';
+  inp.placeholder = k.endsWith('.medida') ? 'alto x ancho x prof. (ej. 500x400x200)' : 'vacío = automático';
+  inp.title = k.endsWith('.aviso') ? 'Separa las líneas con / o con Shift + Enter' : 'Enter guarda · Shift + Enter baja de línea · Esc cancela · vacío = vuelve al automático';
   Object.assign(inp.style, { position: 'fixed', left: Math.max(4, r.left - 6) + 'px', top: Math.max(4, r.top + r.height / 2 - 15) + 'px', width: Math.max(170, r.width + 40) + 'px', zIndex: 60 });
   document.body.appendChild(inp); inp.focus(); inp.select();
   let listo = false;
@@ -706,7 +707,7 @@ function editarTextoTablero(tx) {
     if (v) S.p.tablero.textos[k] = v; else delete S.p.tablero.textos[k];
     cambio(); repintarPagina().then(panel);
   };
-  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); terminar(true); } else if (ev.key === 'Escape') { ev.preventDefault(); terminar(false); } ev.stopPropagation(); });
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); terminar(true); } else if (ev.key === 'Escape') { ev.preventDefault(); terminar(false); } ev.stopPropagation(); });
   inp.addEventListener('blur', () => terminar(true), { once: true });
 }
 

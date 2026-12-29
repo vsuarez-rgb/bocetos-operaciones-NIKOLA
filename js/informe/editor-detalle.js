@@ -13,7 +13,7 @@
    Teclas: Supr borra · Ctrl+C / Ctrl+V (pega donde está el mouse) · Ctrl+Z / Ctrl+Y · Esc · rueda = zoom · botón del
    medio o espacio + arrastrar = mover la vista. Doble clic en un texto lo edita.
    ========================================================================== */
-import { esc, toast } from '../util.js';
+import { esc, toast, areaTexto, textoDe } from '../util.js';
 import { svgElem, mover, clonar } from '../uni-dibujo.js';
 
 const COLORES = [['#111111', 'Negro'], ['#DD1111', 'Rojo'], ['#2E5BFF', 'Azul'], ['#00A000', 'Verde'], ['#C800C8', 'Magenta'], ['#D4B000', 'Amarillo'], ['#009CA8', 'Cian'], ['#FF7F00', 'Naranjo'], ['#808080', 'Gris']];
@@ -49,7 +49,7 @@ export function aFiguras(svgTxt) {
       else if (tag === 'rect') elems.push({ t: 'r', x: n(el, 'x'), y: n(el, 'y'), w: n(el, 'width'), h: n(el, 'height'), rx: n(el, 'rx') || undefined, c, sw, fill, dash });
       else if (tag === 'circle') elems.push({ t: 'c', x: n(el, 'cx'), y: n(el, 'cy'), r: n(el, 'r'), c, sw, fill, dash });
       else if (tag === 'text' && !el.querySelector('[transform]')) {
-        const fw = at(el, 'font-weight') || ''; elems.push({ t: 'x', x: n(el, 'x'), y: n(el, 'y'), s: el.textContent, size: n(el, 'font-size') || vb[0] / 60, a: at(el, 'text-anchor') || 'start',
+        const fw = at(el, 'font-weight') || ''; elems.push({ t: 'x', x: n(el, 'x'), y: n(el, 'y'), s: textoDe(el), size: n(el, 'font-size') || vb[0] / 60, a: at(el, 'text-anchor') || 'start',
           b: /bold|[6-9]00/.test(fw), it: at(el, 'font-style') === 'italic', c: at(el, 'fill') || h.fill || '#111', ff: at(el, 'font-family') || undefined });
       }
       else pieza(el, h);
@@ -132,9 +132,18 @@ export function editarDetalle(el, x, cb) {
     if (t.k === 'ventana') { const [a] = t.pts; gT.innerHTML = `<rect x="${Math.min(a[0], q[0])}" y="${Math.min(a[1], q[1])}" width="${Math.abs(q[0] - a[0])}" height="${Math.abs(q[1] - a[1])}" fill="rgba(61,123,255,.1)" stroke="#3D7BFF" stroke-width="1" vector-effect="non-scaling-stroke"/>`; }
   }
   function terminarLinea() { const t = S.temp; if (t && t.k === 'linea' && t.pts.length > 1) { antes(); x.elems.push({ t: 'l', pts: t.pts, c: S.color, w: r2(S.grosor * U) }); } S.temp = null; temporal(); dibujar(); }
+  /* Cajita encima del texto: Enter guarda, Shift + Enter baja de línea, Esc cancela */
   function escribirTexto(q, i) {
-    const e = i != null ? x.elems[i] : null, s = prompt(e ? 'Texto:' : 'Texto nuevo:', e ? e.s : ''); if (s == null) return;
-    antes();
+    const e = i != null ? x.elems[i] : null, m = svg.getScreenCTM(), size = (e ? e.size : 6 * U) * m.a, r = e && gF.querySelector(`[data-i="${i}"] text`)?.getBoundingClientRect();
+    const p0 = r ? { x: r.left, y: r.top } : new DOMPoint(q[0], q[1]).matrixTransform(m), fs = Math.max(12, Math.min(40, size)), inp = areaTexto('uni-edit', e ? e.s : '');
+    Object.assign(inp.style, { left: `${p0.x - 4}px`, top: `${p0.y - (r ? 4 : fs)}px`, width: `${Math.max(180, (r ? r.width : 0) + 40)}px`, fontSize: `${fs}px` });
+    (el.closest('dialog') || document.body).appendChild(inp); setTimeout(() => { inp.focus(); inp.select(); inp.addEventListener('blur', () => fin(true)); }, 0);   // después del clic, que deja el foco en el dibujo
+    let hecho = false;
+    const fin = ok => { if (hecho) return; hecho = true; const s = inp.value; inp.remove(); if (ok && el.isConnected && s !== (e ? e.s : '')) ponerTexto(q, i, s); };
+    inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } });
+  }
+  function ponerTexto(q, i, s) {
+    const e = i != null ? x.elems[i] : null; antes();
     if (e) { if (s.trim()) e.s = s; else x.elems.splice(i, 1); S.sel.clear(); }
     else if (s.trim()) x.elems.push({ t: 'x', x: q[0], y: q[1], s, size: r2(6 * U), a: 'start', b: false, it: true, c: S.color });
     dibujar();

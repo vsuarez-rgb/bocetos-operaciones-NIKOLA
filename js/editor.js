@@ -1164,23 +1164,24 @@ function editarRapido(sp) {
   E.sel = D.sel; if (D.strAct) E.strAct = D.strAct; panel(); dibujarTodo();
   const rc = $('#cv').getBoundingClientRect(), div = document.createElement('div'); div.id = 'editRap'; div.className = 'edit-rap';
   const T = D.tam, val = D.propio != null && D.propio !== '' ? D.propio : D.txt;
-  div.innerHTML = `<b>${esc(D.titulo)}</b>${D.multi ? `<textarea class="in" rows="${Math.min(5, String(val).split('\n').length + 1)}">${esc(val)}</textarea>` : `<input class="in" value="${esc(val)}">`}
+  div.innerHTML = `<b>${esc(D.titulo)}</b><textarea class="in" rows="${Math.min(6, String(val).split('\n').length + (D.multi ? 1 : 0))}">${esc(val)}</textarea>
     ${T.num ? `<label class="f"><span>Altura</span><span class="fi"><input class="in er-tam" value="${T.val}" inputmode="decimal"><em>${T.u}</em></span></label>`
       : `<label class="f"><span>Tamaño</span><span class="fr"><input type="range" class="er-tam" min="${T.min}" max="${T.max}" step="1" value="${T.val}"><output>${T.val}${T.u}</output></span></label>`}
     ${D.fijo != null ? `<label class="chk"><input type="checkbox" class="er-fijo" ${D.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>` : ''}
-    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${D.movida ? '<button class="btn sm" data-er="lugar" title="Devolver la etiqueta a su posición automática">Volver a su lugar</button>' : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
+    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<p class="mut">Shift + Enter = otra línea</p><div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${D.movida ? '<button class="btn sm" data-er="lugar" title="Devolver la etiqueta a su posición automática">Volver a su lugar</button>' : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
   document.body.appendChild(div);
   const x = Math.min(rc.left + sp[0] + 14, innerWidth - div.offsetWidth - 8), y = Math.min(rc.top + sp[1] + 14, innerHeight - div.offsetHeight - 8);
   div.style.left = Math.max(8, x) + 'px'; div.style.top = Math.max(8, y) + 'px';
   const inp = div.querySelector('textarea, input:not(.er-tam)'), tam = div.querySelector('.er-tam'), chFijo = div.querySelector('.er-fijo'); let cambioTam = false;
   inp.focus(); inp.select();
+  inp.addEventListener('input', () => { inp.rows = Math.max(inp.rows, Math.min(6, inp.value.split('\n').length)); });
   const guardar = v => { const t = String(v).trim(); if (chFijo && chFijo.checked !== D.fijo) aplicar('etq.fijo', chFijo.checked); if (D.multi ? t && t !== D.propio : t !== D.txt || D.propio) aplicar(D.campo, D.multi ? v : (!D.propio && t === D.txt ? '' : t)); cerrarRapido(); $('#cv')?.focus(); };
   const cancelar = () => { if (cambioTam) deshacer(); cerrarRapido(); $('#cv')?.focus(); };
   tam.addEventListener('input', () => { if (T.num) return; cambioTam = true; div.querySelector('output').textContent = tam.value + T.u; aplicar(T.campo, tam.value, false, true); });
   tam.addEventListener('change', () => { cambioTam = true; aplicar(T.campo, tam.value); });
   div.addEventListener('keydown', ev => { ev.stopPropagation();
     if (ev.key === 'Escape') { ev.preventDefault(); cancelar(); }
-    else if (ev.key === 'Enter' && !(D.multi && ev.shiftKey) && ev.target !== tam) { ev.preventDefault(); guardar(inp.value); }
+    else if (ev.key === 'Enter' && !(ev.shiftKey && ev.target === inp) && ev.target !== tam) { ev.preventDefault(); guardar(inp.value); }
     else if (ev.key === 'Enter' && ev.target === tam) { ev.preventDefault(); aplicar(T.campo, tam.value); cambioTam = true; } });
   div.addEventListener('click', ev => { const b = ev.target.closest('[data-er]'); if (!b) return; const k = b.dataset.er;
     if (k === 'ok') { if (T.num && tam.value !== String(T.val)) aplicar(T.campo, tam.value); guardar(inp.value); } else if (k === 'auto') { aplicar(D.campo, ''); cerrarRapido(); }
@@ -1814,7 +1815,7 @@ function propsSel(s, { num, rango, seg }) {
   if (s.t === 'norte') return `<div class="f"><span>Color</span>${formu().seg('norte.color', p.norte.color || '', [['', 'Automático'], ['negro', 'Negro'], ['blanco', 'Blanco']])}</div><p class="mut">Automático = blanco sobre la foto y negro sin foto.</p>${rango('norte.ang', Math.round(p.norte.ang), 0, 359, 'Giro del norte')}${rango('norte.tam', Math.round((p.norte.tam || 1) * 100), 20, 500, 'Tamaño del norte', ' %')}${del}`;
   if (s.t === 'cota') { const c = p.cotas.find(x => x.id === s.id); if (!c) return ''; const sc = escala(p), med = sc ? fmt(dist(c.a, c.b) * sc / 1000, 2) : '';
     return `${sc ? `<dl class="dl"><dt>Largo medido</dt><dd>${fmt(dist(c.a, c.b) * sc / 1000, 3)} m</dd></dl>` : ''}
-      <label class="f"><span>Medida que se muestra</span><input class="in" data-campo="cota.txt" value="${esc(c.txt || '')}" placeholder="${sc ? med + ' (medida automática)' : 'Ej: 2,35 (en metros) o un texto'}"></label>
+      <label class="f"><span>Medida que se muestra</span><textarea class="in" rows="${String(c.txt || '').split('\n').length}" data-campo="cota.txt" placeholder="${sc ? med + ' (medida automática)' : 'Ej: 2,35 (en metros) o un texto'}">${esc(c.txt || '')}</textarea></label>
       <p class="mut">${sc ? 'Vacío = la medida automática según la escala.' : 'La hoja no tiene escala: escribe la medida real en metros.'}</p>
       ${rango('cota.tam', Math.round((c.tam || 1) * 100), 20, 500, 'Tamaño de esta cota', ' %')}<p class="mut">Doble clic sobre cualquier texto o número del dibujo lo edita ahí mismo.</p>
       ${!sc && parseNum(c.txt) > 0 ? `<button class="btn sm" data-act="cota-escala">${ic('ruler', 14)} Usar esta cota como escala de la hoja</button>` : ''}${del}`; }

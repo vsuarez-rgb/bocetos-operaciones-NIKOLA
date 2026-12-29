@@ -17,7 +17,7 @@
    («tg.titulo», «tg.medida», «tg.rot.DISY. (G)», «tg.g.CONSUMOS», «tg.aviso»…).
    La medida escrita a mano también cambia el tamaño de la caja.
    ========================================================================== */
-import { esc } from './util.js';
+import { esc, lineasSVG, renglones, ALTO_RENGLON } from './util.js';
 import { datosTablero } from './lamina.js';
 import { RAYA } from './fuente-datos.js';
 
@@ -120,7 +120,7 @@ function piezas(t) {
     r.items.filter(it => it.derecha).forEach(it => equipo(it, xr - 16 - DIN, yc, alto));
     // rótulo sobre cada grupo («PLANTA FOTOVOLTAICA», «CONSUMOS»…)
     // el rótulo ocupa el ancho de su grupo (más la mitad de la separación a cada lado); la letra se achica para caber
-    grupos.forEach(gr => { const n = tx('g.' + gr.n, gr.n), cx = (gr.x0 + gr.x1) / 2, tw = gr.x1 - gr.x0 + GAP * .8, fs = Math.min(4.6, (tw - 2) / (Math.max(1, n.length) * .64)); R(cx - tw / 2, yc - alto / 2 - 15, tw, 9); X(cx, yc - alto / 2 - 10.5 + fs * .38, n, fs, { a: 'middle', b: true, k: t.k + '.g.' + gr.n, v: n }); });
+    grupos.forEach(gr => { const n = tx('g.' + gr.n, gr.n), nl = renglones(n), cx = (gr.x0 + gr.x1) / 2, tw = gr.x1 - gr.x0 + GAP * .8, fs = Math.min(4.6, 8.6 / (nl.length * ALTO_RENGLON) , (tw - 2) / (Math.max(1, ...nl.map(l => l.length)) * .64)); R(cx - tw / 2, yc - alto / 2 - 15, tw, 9); X(cx, yc - alto / 2 - 10.5 + fs * (.38 - (nl.length - 1) * ALTO_RENGLON / 2), n, fs, { a: 'middle', b: true, k: t.k + '.g.' + gr.n, v: n }); });
   });
   return P;
 
@@ -135,7 +135,7 @@ function piezas(t) {
       R(x + 2, yc - 9, w - 4, 18, { fino: true });                                     // frente con la palanca
       R(x + w / 2 - Math.min(w / 2 - 3, 6), yc - 6, Math.min(w - 6, 12), 7, { fill: '#fff' });
       if (it.k === 'dif') { R(x + w - 7, yc + 3, 4, 4, { fino: true }); X(x + w - 5, yc + 6.2, 'T', 3, { a: 'middle' }); }
-      if (it.rotulo) { const k = t.k + '.rot.' + it.rotulo, v = tx('rot.' + it.rotulo, it.rotulo), i = v.indexOf(' '), a = i < 0 ? v : v.slice(0, i), b = i < 0 ? '' : v.slice(i + 1), o = { a: 'middle', k, v };
+      if (it.rotulo) { const k = t.k + '.rot.' + it.rotulo, v = tx('rot.' + it.rotulo, it.rotulo), i = v.search(/\n/) < 0 ? v.indexOf(' ') : v.indexOf('\n'), a = i < 0 ? v : v.slice(0, i), b = i < 0 ? '' : v.slice(i + 1), o = { a: 'middle', k, v };
         R(x + w / 2 - 7, y + h + 8, 14, 10); if (b) { X(x + w / 2, y + h + 12, a, 3.2, o); X(x + w / 2, y + h + 16.4, b, 3.2, o); } else X(x + w / 2, y + h + 14.2, a, 3.2, o); }
       return;
     }
@@ -146,7 +146,7 @@ function piezas(t) {
     }
     if (it.k === 'fusible') { R(x, y, w, h, { fill: '#fff' }); borne(x + w / 2, y + 9); borne(x + w / 2, y + h - 9); L(x, y + 19, x + w, y + 19); L(x, y + h - 19, x + w, y + h - 19); const fu = tx('fusible', 'FUSIBLE'); X(x + w / 2 + 2.4, yc, fu, 6.5, { a: 'middle', rot: -90, k: t.k + '.fusible', v: fu }); return; }
     if (it.k === 'aviso') { const ah = Math.min(40, h * .5); R(x, yc - ah / 2, w, ah, { fill: '#fff' }); R(x + 4, yc - ah / 2 + 6, w - 8, ah - 12, { fino: true });
-      const av = tx('aviso', 'EN ESTA BARRA / SE CONECTA UNA / PLANTA FOTOVOLTAICA'), ls = av.split('/').map(l => l.trim()).filter(Boolean);
+      const av = tx('aviso', 'EN ESTA BARRA / SE CONECTA UNA / PLANTA FOTOVOLTAICA'), ls = av.split(/[/\n]/).map(l => l.trim()).filter(Boolean);
       ls.forEach((l, i) => X(x + w / 2, yc + (i - (ls.length - 1) / 2) * 4.4 + 1.2, l, 3.4, { a: 'middle', k: t.k + '.aviso', v: av })); return; }
     if (it.k === 'bornera') { const bh = Math.min(70, h); R(x + w / 2 - 5, yc - bh / 2, 10, bh, { fill: '#fff' }); C(x + w / 2, yc - bh / 2 + 5, 2.6, { fino: true }); C(x + w / 2, yc + bh / 2 - 5, 2.6, { fino: true });
       for (let k = 0; k < 8; k++) { const cy = yc - bh / 2 + 13 + k * (bh - 26) / 7; C(x + w / 2, cy, 2.6); L(x + w / 2 - 1.8, cy, x + w / 2 + 1.8, cy, { fino: true }); L(x + w / 2, cy - 1.8, x + w / 2, cy + 1.8, { fino: true }); }
@@ -164,7 +164,7 @@ function piezasSVG(P, dx, dy, editor) {
     if (q.t === 'line') return `<line x1="${n2(q.x1 + dx)}" y1="${n2(q.y1 + dy)}" x2="${n2(q.x2 + dx)}" y2="${n2(q.y2 + dy)}" stroke="#111" stroke-width="${sw}"/>`;
     if (q.t === 'circ') return `<circle cx="${n2(q.cx + dx)}" cy="${n2(q.cy + dy)}" r="${q.r}" fill="${f}" stroke="#111" stroke-width="${sw}"/>`;
     const x = n2(q.x + dx), y = n2(q.y + dy), falta = editor && q.falta, ed = editor && q.k ? ` data-t="${esc(q.k)}" data-v="${esc(q.v ?? q.s)}"` : '';
-    return `<text${ed} x="${x}" y="${y}" font-size="${q.size}" font-family="${FONT}" text-anchor="${q.a || 'start'}"${q.b ? ' font-weight="700"' : ''}${q.rot ? ` transform="rotate(${q.rot} ${x} ${y})" dominant-baseline="middle"` : ''}${falta ? ' data-falta="1"' : ''}>${esc(q.s)}${falta ? `<title>Falta: ${esc(q.falta.n)}</title>` : ''}</text>`;
+    return `<text${ed} x="${x}" y="${y}" font-size="${q.size}" font-family="${FONT}" text-anchor="${q.a || 'start'}"${q.b ? ' font-weight="700"' : ''}${q.rot ? ` transform="rotate(${q.rot} ${x} ${y})" dominant-baseline="middle"` : ''}${falta ? ' data-falta="1"' : ''}>${lineasSVG(q.s, x, q.size)}${falta ? `<title>Falta: ${esc(q.falta.n)}</title>` : ''}</text>`;
   }).join('');
 }
 /* Frente(s) del tablero en SVG. cual: 'tg' | 'tfv' | 'tev' | '' (todos, uno al lado del otro). Devuelve { svg, avisos, tableros } */
@@ -174,7 +174,7 @@ export function tableroSVG(p, R, SI, { cual = '', editor = false } = {}) {
   let x = 0, s = '';
   const H = Math.max(...lista.map(t => t.caja.h)) + TIT + 12;
   lista.forEach(t => {
-    if (lista.length > 1 || !cual) s += `<text${editor ? ` data-t="${t.k}.titulo" data-v="${esc(t.titulo)}"` : ''} x="${n2(x + t.caja.w / 2)}" y="11" font-size="9" font-family="${FONT}" font-weight="700" font-style="italic" text-anchor="middle">${esc(t.titulo)}</text>`;
+    if (lista.length > 1 || !cual) s += `<text${editor ? ` data-t="${t.k}.titulo" data-v="${esc(t.titulo)}"` : ''} x="${n2(x + t.caja.w / 2)}" y="11" font-size="9" font-family="${FONT}" font-weight="700" font-style="italic" text-anchor="middle">${lineasSVG(t.titulo, n2(x + t.caja.w / 2), 9)}</text>`;
     s += piezasSVG(piezas(t), x, TIT, editor); x += t.caja.w + SEP;
   });
   const W = x - SEP;

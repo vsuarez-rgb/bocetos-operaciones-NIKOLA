@@ -13,7 +13,7 @@
      svg    { t:'s', svg, x, y }   símbolo o pieza (el svg está dibujado en torno a 0,0 + su x,y)
    Bloques guardados: conjuntos de elementos con su punto base en 0,0.
    ========================================================================== */
-import { esc } from './util.js';
+import { esc, lineasSVG, textoDe } from './util.js';
 
 const FONT = "'Archivo Narrow','Arial Narrow',Arial,sans-serif";
 export const VB_UNI = [336, 240];   // espacio que necesita el unilineal completo; la hoja nunca es más chica que esto en unidades del dibujo
@@ -83,7 +83,7 @@ const rellenoDe = e => !e.fill || e.fill === 'none' ? 'none' : e.fill === 'trazo
 export function svgElem(e) {
   if (e.t === 'l') return `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${e.c || '#111'}" stroke-width="${e.w || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
   if (e.t === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.rx || 0}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
-  if (e.t === 'x') return `<text x="${e.x}" y="${e.y}" ${attrsTexto(e)}>${esc(e.s)}</text>`;
+  if (e.t === 'x') return `<text x="${e.x}" y="${e.y}" ${attrsTexto(e)}>${lineasSVG(e.s, e.x, e.size || 1.6)}</text>`;
   if (e.t === 's') return `<g transform="translate(${e.x || 0} ${e.y || 0})">${e.svg}</g>`;
   if (e.t === 'c') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
   if (e.t === 'm') return `<path d="${pathLim(e)}" fill="${rellenoDe(e)}" stroke="${e.c || '#808080'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
@@ -113,7 +113,7 @@ export function descomponer(svgTexto) {
     else if (tag === 'path' && el.hasAttribute('data-lim')) elems.push(marcoDe(el.getAttribute('data-lim').split(',').map(Number), el.getAttribute('stroke'), num(el, 'stroke-width')));
     else if (tag === 'path' && !el.getAttribute('transform')) elems.push({ t: 'p', d: el.getAttribute('d'), x: 0, y: 0, c: el.getAttribute('stroke') || 'none', sw: num(el, 'stroke-width') || LW_UNI, fill: el.getAttribute('fill') || '#111', dash: el.getAttribute('stroke-dasharray') || undefined });
     else if (tag === 'text') { el.querySelectorAll('title').forEach(t => t.remove());   // el tooltip «Falta: …» de las rayas no es parte del texto
-      if (!el.textContent.trim()) return; elems.push({ t: 'x', x: num(el, 'x'), y: num(el, 'y'), s: el.textContent, size: num(el, 'font-size') || 1.6, a: el.getAttribute('text-anchor') || 'start', b: el.getAttribute('font-weight') === '700', it: el.getAttribute('font-style') === 'italic', c: el.getAttribute('fill') || '#111', ...(/Times/.test(el.getAttribute('font-family') || '') ? { ff: el.getAttribute('font-family') } : {}) }); }
+      if (!el.textContent.trim()) return; elems.push({ t: 'x', x: num(el, 'x'), y: num(el, 'y'), s: textoDe(el), size: num(el, 'font-size') || 1.6, a: el.getAttribute('text-anchor') || 'start', b: el.getAttribute('font-weight') === '700', it: el.getAttribute('font-style') === 'italic', c: el.getAttribute('fill') || '#111', ...(/Times/.test(el.getAttribute('font-family') || '') ? { ff: el.getAttribute('font-family') } : {}) }); }
     else { el.removeAttribute('data-u'); elems.push({ t: 's', x: 0, y: 0, svg: new XMLSerializer().serializeToString(el).replace(/ xmlns="[^"]*"/g, '') }); }
   });
   return elems;

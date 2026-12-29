@@ -11,7 +11,7 @@
    Es el mismo unilineal de la lámina A1 y del bloque "Unilineal" del informe:
    lo que se cambia aquí sale en todos lados.
    ========================================================================== */
-import { esc, fmt, ic, toast, parseNum } from './util.js';
+import { esc, fmt, ic, toast, parseNum, areaTexto, renglones, textoDe } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
 import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
@@ -67,7 +67,7 @@ function dibujarSVG() {
   ajustar();
 }
 function ayuda() {
-  return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo · arrastra las esquinas o los lados de los límites · usa la barra de arriba para dibujar, elegir y mover partes',
+  return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo (Shift + Enter = otra línea) · arrastra las esquinas o los lados de los límites · usa la barra de arriba para dibujar, elegir y mover partes',
     linea: 'Clic en cada punto · Enter o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, fig: S.fig === 'circ' ? 'Clic en el centro y otro clic en el borde · Esc para terminar' : S.fig === 'rect' ? 'Clic en una esquina y otro en la esquina opuesta · Esc para terminar' : 'Clic donde va el punto · Esc para terminar', bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
 }
 
@@ -330,9 +330,9 @@ function terminarLinea() {
 function editarTextoLibre(i, nuevo) {
   const L = libre(), e = L?.elems[i], t = S.el.querySelector(`.uni-papel [data-i="${i}"] text`); if (!e || !t) return;
   document.querySelector('.uni-edit')?.remove();
-  const r = t.getBoundingClientRect(), inp = document.createElement('input'); inp.className = 'uni-edit'; inp.value = nuevo ? '' : e.s;
-  const fs = Math.max(12, r.height * .95);
-  Object.assign(inp.style, { left: `${r.left - 4}px`, top: `${r.top + r.height / 2 - fs * .8}px`, width: `${Math.max(160, r.width + 40)}px`, fontSize: `${fs}px` });
+  const r = t.getBoundingClientRect(), inp = areaTexto('uni-edit', nuevo ? '' : e.s);
+  const alto = r.height / renglones(e.s).length, fs = Math.max(12, alto * .95);
+  Object.assign(inp.style, { left: `${r.left - 4}px`, top: `${r.top + alto / 2 - fs * .8}px`, width: `${Math.max(160, r.width + 40)}px`, fontSize: `${fs}px` });
   document.body.appendChild(inp); inp.focus(); inp.select();
   let hecho = false;
   const fin = ok => {
@@ -342,7 +342,7 @@ function editarTextoLibre(i, nuevo) {
     if (!ok || v === e.s) return;
     if (!nuevo) antes(); e.s = v; listo();
   };
-  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } ev.stopPropagation(); });
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } ev.stopPropagation(); });
   inp.addEventListener('blur', () => fin(true));
 }
 document.addEventListener('keydown', ev => {
@@ -564,10 +564,10 @@ document.addEventListener('click', ev => {
 });
 function editarTexto(t) {
   document.querySelector('.uni-edit')?.remove();
-  const k = t.dataset.u, r = t.getBoundingClientRect(), original = t.textContent, modificado = t.hasAttribute('data-mod');
-  const inp = document.createElement('input'); inp.className = 'uni-edit'; inp.value = original;
-  const fs = Math.max(12, r.height * .95);
-  Object.assign(inp.style, { left: `${r.left - 4}px`, top: `${r.top + r.height / 2 - fs * .8}px`, width: `${Math.max(140, r.width + 40)}px`, fontSize: `${fs}px` });
+  const k = t.dataset.u, r = t.getBoundingClientRect(), original = textoDe(t), modificado = t.hasAttribute('data-mod');
+  const inp = areaTexto('uni-edit', original);
+  const alto = r.height / renglones(original).length, fs = Math.max(12, alto * .95);
+  Object.assign(inp.style, { left: `${r.left - 4}px`, top: `${r.top + alto / 2 - fs * .8}px`, width: `${Math.max(140, r.width + 40)}px`, fontSize: `${fs}px` });
   document.body.appendChild(inp); inp.focus(); inp.select();
   let hecho = false;
   const fin = guardar => {
@@ -579,7 +579,7 @@ function editarTexto(t) {
     else U.textos[k] = v;
     listo();
   };
-  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } ev.stopPropagation(); });
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } ev.stopPropagation(); });
   inp.addEventListener('blur', () => fin(true));
 }
 
@@ -626,7 +626,7 @@ function galeria() {
 function panelLibre(p, sec) {
   const L = p.uni.libre, el = [...S.sel].map(i => L.elems[i]).filter(Boolean), tipos = new Set(el.map(e => e.t));
   const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo', c: 'círculo', p: 'trazo', m: 'límites del proyecto' };
-  let h = sec('Dibujo editable', `<p class="mut">${L.desde === 'blanco' ? 'El unilineal se dibuja desde cero (hoja en blanco):' : `El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo:`} elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo.</p>
+  let h = sec('Dibujo editable', `<p class="mut">${L.desde === 'blanco' ? 'El unilineal se dibuja desde cero (hoja en blanco):' : `El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo:`} elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo (Shift + Enter baja de línea).</p>
     <p class="mut">Los datos del proyecto (inversor, strings, largos) ya no cambian este dibujo solos.</p>
     <div class="row wrap"><button class="btn sm" data-act="uni-bases">Elegir otra base</button><button class="btn sm" data-act="uni-regenerar">Volver a la base</button></div>`);
   h += secHoja(sec);
@@ -643,7 +643,7 @@ function panelLibre(p, sec) {
       ${el.length === 1 && el[0].t === 'c' ? `<label class="f"><span>Radio (mm de la hoja)</span><input class="in" data-ued="r" value="${String(el[0].r).replace('.', ',')}" inputmode="decimal"></label>` : ''}`;
   }
   if (tipos.has('x')) {
-    c += `${el.length === 1 ? `<label class="f"><span>Texto</span><input class="in" data-ued="s" value="${esc(el[0].s)}"></label>` : ''}
+    c += `${el.length === 1 ? `<label class="f"><span>Texto (Enter = otra línea)</span><textarea class="in" data-ued="s" rows="${Math.min(6, renglones(el[0].s).length + 1)}">${esc(el[0].s)}</textarea></label>` : ''}
       <div class="row"><label class="f"><span>Tamaño</span><input class="in" data-ued="size" value="${v('size', '')}" inputmode="decimal"></label>
       <label class="f"><span>Alinear</span><select class="in" data-ued="a">${[['start', 'Izquierda'], ['middle', 'Centro'], ['end', 'Derecha']].map(([k, n]) => `<option value="${k}" ${v('a') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div class="row wrap"><label class="chk"><input type="checkbox" data-ued="b" ${v('b') ? 'checked' : ''}> Negrita</label><label class="chk"><input type="checkbox" data-ued="it" ${v('it') !== false ? 'checked' : ''}> Cursiva</label></div>

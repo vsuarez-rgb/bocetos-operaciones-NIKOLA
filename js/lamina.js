@@ -5,7 +5,7 @@
    Se dibuja en SVG (unidades = mm). "Imprimir / PDF" abre las dos láminas en
    tamaño A1 y "DXF" exporta la geometría en mm para abrirla en AutoCAD.
    ========================================================================== */
-import { esc, fmt, ic, toast, descargar, dist, centroid, hull } from './util.js';
+import { esc, fmt, ic, toast, descargar, dist, centroid, hull, lineasSVG, renglones, ALTO_RENGLON } from './util.js';
 import { CANAL, EQUIPOS, PANELES } from './catalogo.js';
 import { escala, panelDe, inversorDe, calcCA, zonaPoly, CAIDA_MAX, medidaEquipo } from './geom.js';
 import { dibujar, cargarImg, colorString, vistaNitida, rectDe, esCerrada, textoCota } from './render.js';
@@ -22,7 +22,7 @@ const FONT = "'Archivo Narrow','Arial Narrow',Arial,sans-serif";
 let cur = { p: null, R: null, SI: null, cambio: null, rerender: null, hoja: 1, zoom: 1 };
 
 /* ---------- Helpers SVG ---------- */
-const T = (x, y, s, size = 2.2, o = {}) => `<text x="${x}" y="${y}" font-size="${size}" font-family="${o.ff || FONT}" ${o.it !== false ? 'font-style="italic"' : ''} ${o.b ? 'font-weight="700"' : ''} text-anchor="${o.a || 'start'}" ${o.fill ? `fill="${o.fill}"` : ''} ${o.base ? `dominant-baseline="${o.base}"` : ''} ${o.attr || ''}>${esc(s)}</text>`;
+const T = (x, y, s, size = 2.2, o = {}) => `<text x="${x}" y="${y}" font-size="${size}" font-family="${o.ff || FONT}" ${o.it !== false ? 'font-style="italic"' : ''} ${o.b ? 'font-weight="700"' : ''} text-anchor="${o.a || 'start'}" ${o.fill ? `fill="${o.fill}"` : ''} ${o.base ? `dominant-baseline="${o.base}"` : ''} ${o.attr || ''}>${lineasSVG(s, x, size)}</text>`;
 const Rc = (x, y, w, h, o = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${o.fill || 'none'}" stroke="${o.st || '#111'}" stroke-width="${o.sw || .25}" ${o.dash ? `stroke-dasharray="${o.dash}"` : ''}/>`;
 const Ln = (x1, y1, x2, y2, o = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.st || '#111'}" stroke-width="${o.sw || .25}" ${o.dash ? `stroke-dasharray="${o.dash}"` : ''}/>`;
 /* Tabla: cols = [{h:'Título', w}], filas = [[...]]; cab = alto cabecera */
@@ -260,7 +260,7 @@ const UC = { cond: '#E00000', barra: '#0000D0', prot: '#00A000', equipo: '#C800C
 /* F5 · legibilidad como AutoCAD: KT agranda todos los textos del unilineal ~35 % (FU 1,7 → 2,3; títulos 2,8 → 3,8) y
    también el espacio entre renglones; los conductores van en rojo puro con trazo LWC, algo más grueso que las guías (LW) */
 const LW = .13, LWC = .2, KT = 1.35, FU = 1.7, FT = 2.8, FSERIF = "'Times New Roman',Times,serif";
-const anchoT = (s, f) => String(s).length * f * .47;     // ancho aproximado de un texto (para las guías)
+const anchoT = (s, f) => Math.max(...renglones(s).map(l => l.length)) * f * .47;     // ancho aproximado de un texto (para las guías)
 const codo = (x1, y1, x2, y2, c = UC.cond) => { const r = 2, sx = Math.sign(x2 - x1) || 1; return `<path d="M${x1} ${y1}H${x2 - sx * r}Q${x2} ${y1} ${x2} ${y1 + r}V${y2}" fill="none" stroke="${c}" stroke-width="${c === UC.cond ? LWC : LW}"/>`; };
 
 /* E4 · Unilineal en dos láminas (AC y DC) solo en proyectos grandes, como el estándar «unilineal AC / DC nuevo».
@@ -279,9 +279,12 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev };   // configuración del sistema (js/tramos.js)
   /* o.falta = dato que falta en ese texto: en pantalla se resalta en ámbar con «Falta: …»; impreso sale solo la raya.
      Tamaño mínimo 1,45 × KT (~1,96): impreso en la página A4 «Unilineal y tablero» queda ≥ 1,2 mm */
-  const TU = (k, x, y, def, size, o = {}) => { const mod = U.textos[k] != null, v = mod ? U.textos[k] : def, fa = !mod && o.falta;
+  let pila = null;   // renglones agregados a mano (Shift + Enter): los textos que siguen en la misma columna bajan lo mismo para no montarse
+  const TU = (k, x, y, def, size, o = {}) => { const mod = U.textos[k] != null, v = mod ? U.textos[k] : def, fa = !mod && o.falta, alto = Math.max(size, 1.45) * KT;
     if (fa) anotar(D, fa);
-    const t = T(x, y, v, Math.max(size, 1.45) * KT, { ...o, attr: `data-u="${esc(k)}"${mod ? ' data-mod="1"' : ''}${fa ? ` data-falta="${esc(fa.k)}"` : ''}` });
+    const n = renglones(v).length - 1, sigue = pila && pila.x === x && pila.a === o.a && y > pila.y && y - pila.y < alto * 2.2, baja = sigue ? pila.baja : 0;
+    pila = n || baja ? { x, a: o.a, y, baja: baja + n * alto * ALTO_RENGLON } : null; y += baja;
+    const t = T(x, y, v, alto, { ...o, attr: `data-u="${esc(k)}"${mod ? ' data-mod="1"' : ''}${fa ? ` data-falta="${esc(fa.k)}"` : ''}` });
     return fa ? t.replace('</text>', `<title>${esc(tipFalta(fa))}</title></text>`) : t; };
   const dt = k => D.dato(k);
   const trm = id => { const t = ca.tramos.find(x => x.id === id); return t ? D.tramo(t) : null; };   // tramo de la configuración (null si no existe)
@@ -870,7 +873,9 @@ function dxf(p, R, SI) {
   const capas = [['TECHOS', 7], ['ZONAS', 1], ['PANELES', 3], ['STRINGS', 4], ['CANAL-CC', 5], ['CANAL-CA', 1], ['CANAL-SUB', 30], ['TIERRA', 8], ['EQUIPOS', 6], ['COTAS', 2], ['TEXTOS', 7], ['FIGURAS', 2], ['TABLERO', 7]];
   let e = '';
   const poly = (pts, capa, cerrar = true, color) => { e += `0\nPOLYLINE\n8\n${capa}\n${color ? `62\n${color}\n` : ''}66\n1\n70\n${cerrar ? 1 : 0}\n`; pts.forEach(q => { e += `0\nVERTEX\n8\n${capa}\n10\n${X(q)}\n20\n${Y(q)}\n30\n0\n`; }); e += '0\nSEQEND\n'; };
-  const txt = (q, h, t, capa, c = false, ang = 0) => { e += `0\nTEXT\n8\n${capa}\n10\n${X(q)}\n20\n${Y(q)}\n30\n0\n40\n${h}\n1\n${String(t).replace(/\n/g, ' ')}\n${ang ? `50\n${ang}\n` : ''}${c ? `72\n1\n11\n${X(q)}\n21\n${Y(q)}\n31\n0\n` : ''}`; };
+  const txt = (q, h, t, capa, c = false, ang = 0) => { const ls = renglones(t);   // TEXT es de un renglón: uno por línea
+    if (ls.length > 1) { const a = ang * Math.PI / 180, d = h / s * 1.45; ls.forEach((l, i) => txt([q[0] + i * d * Math.sin(a), q[1] + i * d * Math.cos(a)], h, l, capa, c, ang)); return; }
+    e += `0\nTEXT\n8\n${capa}\n10\n${X(q)}\n20\n${Y(q)}\n30\n0\n40\n${h}\n1\n${t}\n${ang ? `50\n${ang}\n` : ''}${c ? `72\n1\n11\n${X(q)}\n21\n${Y(q)}\n31\n0\n` : ''}`; };
   p.roofs.filter(r => r.closed).forEach(r => poly(r.poly, 'TECHOS'));
   p.zonas.forEach(z => poly(zonaPoly(z), 'ZONAS'));
   const strDe = new Map(); SI.lista.forEach(x => x.st.panels.forEach(k => strDe.set(k, x)));
@@ -898,7 +903,9 @@ export function dxfTableros(p, R, SI, ox = 0, oy = 0) {
   const poly = (pts, cerrar) => { g(0, 'POLYLINE', 8, C, 66, 1, 70, cerrar ? 1 : 0); pts.forEach(([x, y]) => g(0, 'VERTEX', 8, C, 10, n(x), 20, n(y), 30, 0)); g(0, 'SEQEND'); };
   /* al: 0 izquierda · 1 centro · 2 derecha · 4 centro y al medio (texto girado) */
   const txt = (x, y, h, t, al = 0, ang = 0) => {
-    g(0, 'TEXT', 8, C, 10, n(x), 20, n(y), 30, 0, 40, n(h), 1, String(t).replace(/\n/g, ' '));
+    const ls = renglones(t), a = ang * Math.PI / 180, d = h * 1.65;
+    if (ls.length > 1) { ls.forEach((l, i) => txt(x + i * d * Math.sin(a), y - i * d * Math.cos(a), h, l, al, ang)); return; }
+    g(0, 'TEXT', 8, C, 10, n(x), 20, n(y), 30, 0, 40, n(h), 1, String(t));
     if (ang) g(50, ang);
     if (al) { g(72, al === 4 ? 1 : al); if (al === 4) g(73, 2); g(11, n(x), 21, n(y), 31, 0); }
   };

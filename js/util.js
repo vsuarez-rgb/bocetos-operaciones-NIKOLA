@@ -2,6 +2,19 @@
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* ---------- Textos de varios renglones (Shift + Enter al editarlos) ----------
+   lineasSVG: el contenido de un <text> con un <tspan> por renglón · textoDe: vuelve a leerlo con sus saltos (sin el tooltip <title>)
+   areaTexto: cajita de edición que crece con los renglones; Enter lo resuelve quien la usa y Shift + Enter baja de línea */
+export const ALTO_RENGLON = 1.2;
+export const renglones = s => String(s ?? '').split('\n');
+export const lineasSVG = (s, x, size) => { const ls = renglones(s); return ls.length < 2 ? esc(s) : ls.map((l, i) => `<tspan data-l="1" x="${x}" dy="${i ? Math.round(size * ALTO_RENGLON * 1000) / 1000 : 0}">${esc(l) || '\u00a0'}</tspan>`).join(''); };
+export const textoDe = el => { const ts = [...el.querySelectorAll('tspan[data-l]')];
+  return ts.length ? ts.map(t => t.textContent.replace(/^\u00a0$/, '')).join('\n') : [...el.childNodes].filter(n => n.nodeName.toLowerCase() !== 'title').map(n => n.textContent).join(''); };
+export function areaTexto(clase, valor) {
+  const t = document.createElement('textarea'), alto = () => { t.rows = renglones(t.value).length; };
+  t.className = clase; t.value = valor; t.wrap = 'off'; t.title ||= 'Enter guarda · Shift + Enter baja de línea · Esc cancela'; alto(); t.addEventListener('input', alto);
+  return t;
+}
 export const fmt = (n, d = 1) => Number(n || 0).toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const parseNum = s => { const n = parseFloat(String(s ?? '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
 export const uid = (p = 'x') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
