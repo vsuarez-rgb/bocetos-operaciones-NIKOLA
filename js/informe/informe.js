@@ -389,7 +389,8 @@ function propsBloque(b) {
     h += `<p class="mut">Sale de la configuración del sistema y de las protecciones del unilineal; la caja, de las medidas de la ficha (alto × ancho × prof.). Doble clic en un texto para cambiarlo (vacío = vuelve al automático).</p>`
       + (n ? `<button class="btn sm" data-act="in-tab-textos">${n > 1 ? `Volver los ${n} textos cambiados a los automáticos` : 'Volver el texto cambiado al automático'}</button>` : '');
   }
-  if (b.tipo === 'unilineal') h += sel('parte', 'Qué parte', [['', 'Todo el unilineal'], ['ac', 'Solo lado AC (empalme, tableros, inversor)'], ['dc', 'Solo lado DC (inversor, strings, batería)']]) + (b.parte ? '' : chk('llenar', 'Llenar el recuadro (el unilineal toma su forma)')) + '<p class="mut">Es el unilineal del proyecto, el mismo de la lámina A1. Se edita en la pestaña «Unilineal» (datos, partes y cualquier texto con un clic). En proyectos grandes el juego de láminas lo separa en AC y DC.</p>';
+  if (b.tipo === 'unilineal') h += `<div class="row wrap"><button class="btn sm ${S.encuadre === b.id ? 'pri' : ''}" data-act="in-ajimg">${ic('ext', 14)} ${S.encuadre === b.id ? 'Terminar ajuste' : 'Mover el dibujo con el mouse'}</button>${b.rec ? '<button class="btn sm" data-act="in-ajimg-0">Volver al unilineal entero</button>' : ''}</div><p class="mut">Arrastra el recuadro para moverlo y su esquina para cambiar el tamaño. Doble clic mueve el dibujo adentro, como en las fotos: rueda = zoom, arrastrar = mover, Enter o Esc = terminar.</p>`
+    + sel('parte', 'Qué parte', [['', 'Todo el unilineal'], ['ac', 'Solo lado AC (empalme, tableros, inversor)'], ['dc', 'Solo lado DC (inversor, strings, batería)']]) + (b.parte ? '' : chk('llenar', 'Llenar el recuadro (el unilineal toma su forma)')) + '<p class="mut">Es el unilineal del proyecto, el mismo de la lámina A1. Se edita en la pestaña «Unilineal» (datos, partes y cualquier texto con un clic). En proyectos grandes el juego de láminas lo separa en AC y DC.</p>';
   h += `${b.tipo !== 'lamina' ? chk('borde', 'Con marco') + (b.borde ? `<div class="row"><label class="f"><span>Color del marco</span><input class="in" type="color" data-in="b.bordeColor" value="${esc(b.bordeColor || '#111111')}"></label>${num('bordeGrosor', 'Grosor (mm)', .05).replace('value=""', 'value="0.3"')}</div>
       <div class="row">${sel('bordeLinea', 'Línea', [['', 'Continua'], ['punteada', 'Punteada']])}${num('margen', 'Margen adentro (mm)', .5)}</div>
       <label class="f"><span>Título del marco (ej. LÍMITES DEL PROYECTO)</span><input class="in" data-in="b.bordeTitulo" value="${esc(b.bordeTitulo || '')}"></label>
@@ -716,7 +717,7 @@ const vEnc = b => enSub(b) ? b.cajas?.planta?.ventana : b.ventana;
 function ponerVEnc(b, v) { if (enSub(b)) ((b.cajas ||= {}).planta ||= {}).ventana = v; else b.ventana = v; }
 function aspEnc(b) { if (enSub(b)) { const P = cajasL01(b.cajas).planta; return P.w / P.h; } return b.w / b.h; }
 const elEnc = bq => S.encSub === 'planta' ? bq.querySelector('.bq-sub[data-sub="planta"]') : bq;
-/* S.encSub = 'img': se ajusta una imagen subida dentro de su recuadro (b.rec), en vivo, sin volver a dibujar */
+/* S.encSub = 'img': se ajusta una imagen subida (o el unilineal) dentro de su recuadro (b.rec), en vivo, sin volver a dibujar */
 function entrarAjusteImg(b) {
   salirEncuadre(false);
   S.encuadre = b.id; S.encSub = 'img'; S.sel = b.id; S.tab = 'prop';
@@ -745,7 +746,7 @@ function marcarEncuadre() {
   S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('encuadrando', S.encSub !== 'planta' && x.dataset.b === S.encuadre));
   S.el.querySelectorAll('.inf-lienzo .bq-sub').forEach(x => x.classList.toggle('encuadrando', S.encSub === 'planta' && x.dataset.sub === S.encSub && x.closest('.bq')?.dataset.b === S.encuadre));
   const a = S.el.querySelector('.inf-ayuda');
-  if (a) { a.hidden = !S.encuadre; a.textContent = (S.encSub === 'img' ? 'Ajustando la imagen' : S.encSub ? 'Encuadrando la planta' : 'Encuadrando la vista') + ': rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
+  if (a) { a.hidden = !S.encuadre; a.textContent = (S.encSub === 'img' ? (bloqueAct()?.tipo === 'unilineal' ? 'Moviendo el unilineal' : 'Ajustando la imagen') : S.encSub ? 'Encuadrando la planta' : 'Encuadrando la vista') + ': rueda del mouse = zoom · arrastrar = mover · Enter, Esc o clic afuera = terminar'; }
 }
 let dibujando = false, pendiente = false;
 async function refrescarVista() {    // dibujo rápido (borrador) mientras se encuadra
@@ -871,6 +872,7 @@ document.addEventListener('dblclick', ev => {
   if (b.tipo === 'tabla') { const td = ev.target.closest('[data-celda]'); if (td) { editarCelda(td, b); panel(); return; } }
   if (b.tipo === 'tablero') { const tx = ev.target.closest('[data-t]'); if (tx) { editarTextoTablero(tx); panel(); return; } }
   if (b.tipo === 'vista') { entrarEncuadre(b); return; }
+  if (b.tipo === 'unilineal') { entrarAjusteImg(b); return; }
   if (b.tipo === 'lamina' && ev.target.closest('.bq-sub[data-sub="planta"]')) { entrarEncuadrePlanta(b); return; }
   if (usaBiblioteca(b)) { panel(); abrirBiblioteca(b, { p: S.p, cambio, repintar: repintarPagina, panel }); return; }   // detalle de montaje: la biblioteca por secciones
   if (b.tipo === 'imagen') { if (b.src) { entrarAjusteImg(b); return; } panel(); document.querySelector('#props [data-in-img]')?.click(); }   // con foto: ajustarla (cambiarla está en el panel); vacía: subir
