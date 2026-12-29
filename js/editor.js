@@ -776,6 +776,8 @@ function cortarEn(q, partir) {
   E.sel = null; despues();
   log(partir ? 'PARTE  la línea quedó en dos' : nuevos.length ? 'CORTA  se quitó un tramo' : 'CORTA  era el único tramo: se quitó la línea');
 }
+/* Un texto nuevo sale del mismo tamaño que las etiquetas de los equipos (mm reales con escala; si no, relativo a la foto) */
+function altoNuevo() { const p = E.p, s = escala(p), px = (p.w || 1000) / 110 * (p.tamEtq || 1); return s ? { h: Math.max(10, Math.round(px * s)) } : { h: 400, f: Math.round(px / altoTextoPx(p, {}) * 100) / 100 }; }
 function textoEn(q) { return E.p.textos.find(t => { const h = Math.max(altoTextoPx(E.p, t), 7 / E.V.k), L = String(t.s).split('\n'), a = t.guia ? 0 : (t.ang || 0) * Math.PI / 180, m = 3 / E.V.k;
   const dx = q[0] - t.p[0], dy = q[1] - t.p[1], x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a);
   return x >= -m && x <= Math.max(...L.map(l => l.length)) * h * .55 && y >= -h && y <= (L.length - 1) * h * 1.45 + m; }); }
@@ -871,10 +873,10 @@ function down(ev) {
     const ancla = puntoSobreElemento(raw) || q;
     if (!E.temp) { E.temp = { tipo: 'linea', a: ancla }; prompt('REFERENCIA  Clic donde va el texto:'); dibujarTodo(); return; }
     const s = window.prompt('Texto de la referencia:'); const a = E.temp.a; E.temp = null; prompt('Comando:');
-    if (s) { antes(); const t = { id: uid('x'), p: q, s, h: 250, guia: a }; p.textos.push(t); E.sel = { t: 'texto', id: t.id }; E.tool = 'sel'; despues(); render(); } else dibujarTodo();
+    if (s) { antes(); const t = { id: uid('x'), p: q, s, ...altoNuevo(), guia: a }; p.textos.push(t); E.sel = { t: 'texto', id: t.id }; E.tool = 'sel'; despues(); render(); } else dibujarTodo();
     return;
   }
-  if (E.tool === 'texto') { const s = window.prompt('Texto:'); if (s) { antes(); const t = { id: uid('x'), p: q, s, h: 400 }; p.textos.push(t); E.sel = { t: 'texto', id: t.id }; E.tool = 'sel'; despues(); render(); } return; }
+  if (E.tool === 'texto') { const s = window.prompt('Texto:'); if (s) { antes(); const t = { id: uid('x'), p: q, s, ...altoNuevo() }; p.textos.push(t); E.sel = { t: 'texto', id: t.id }; E.tool = 'sel'; despues(); render(); } return; }
   if (E.tool === 'detalle') {
     if (!E.temp) { E.temp = { tipo: 'linea', a: q }; prompt('DETALLE  Clic donde va la burbuja:'); dibujarTodo(); return; }
     antes(); const d = { id: uid('d'), c: E.temp.a, p: q, R: Math.round((p.w || 1000) * .1), z: 3 }; (p.detalles ||= []).push(d); p.detalles = p.detalles;
@@ -1063,7 +1065,7 @@ function textoRapido(sp) {
   if (h && h.k === 'det') { const d = (p.detalles || []).find(x => x.id === h.id); if (!d) return null;
     return { sel: { t: 'det', id: d.id }, titulo: 'Rótulo de la burbuja', txt: h.txt, propio: d.rot, campo: 'det.rot', tam: pc('det.tamRot', d.tamRot, 30, 400), nota: 'Vacío = el aumento o la escala automática.' }; }
   if (h && h.k === 'piso') return { sel: null, titulo: 'Nivel de piso', txt: h.txt, propio: p.pisoTxt, campo: 'hoja.pisoTxt', tam: pc('hoja.pisoTam', p.pisoTam, 30, 400) };
-  const t = textoEn(aFoto(...sp)); if (t) return { sel: { t: 'texto', id: t.id }, titulo: 'Texto', txt: t.s, propio: t.s, multi: true, campo: 'tx.s',
+  const t = textoEn(aFoto(...sp)); if (t) return { sel: { t: 'texto', id: t.id }, titulo: 'Texto', txt: t.s, propio: t.s, multi: true, campo: 'tx.s', color: t.c || '', giro: t.guia ? null : Math.round(t.ang || 0), guia: !!t.guia,
     tam: escala(p) ? { campo: 'tx.h', val: fmt((t.h || 400) / 1000, 2), num: true, u: 'm' } : pc('tx.f', t.f, 20, 600) };
   return null;
 }
@@ -1203,6 +1205,7 @@ function quitarMedida(id, lado) {
 }
 /* Botón «borrar» del cuadrito: la etiqueta se oculta (se vuelve a mostrar desde el panel); la cota y el texto se borran enteros */
 const BORRA_RAP = { etq: ['Quitar', 'Quitar esta etiqueta'], cota: ['Borrar cota', 'Borrar la cota entera'], texto: ['Borrar', 'Borrar este texto'] };
+const COLORES_TX = [['', 'Automático (negro)'], ['#FFFFFF', 'Blanco'], ['#FFE14D', 'Amarillo'], ['#111111', 'Negro'], ['#FF3B3B', 'Rojo'], ['#00E5FF', 'Cian'], ['#FF3DFF', 'Magenta'], ['#2FD06B', 'Verde'], ['#FF9E3D', 'Naranjo'], ['#3D6BFF', 'Azul']];
 function editarRapido(sp) {
   cerrarRapido(); const D = textoRapido(sp); if (!D) return;
   E.sel = D.sel; if (D.strAct) E.strAct = D.strAct; panel(); dibujarTodo();
@@ -1211,17 +1214,21 @@ function editarRapido(sp) {
   div.innerHTML = `<b>${esc(D.titulo)}</b><textarea class="in" rows="${Math.min(6, String(val).split('\n').length + (D.multi ? 1 : 0))}">${esc(val)}</textarea>
     ${T.num ? `<label class="f"><span>Altura</span><span class="fi"><input class="in er-tam" value="${T.val}" inputmode="decimal"><em>${T.u}</em></span></label>`
       : `<label class="f"><span>Tamaño</span><span class="fr"><input type="range" class="er-tam" min="${T.min}" max="${T.max}" step="1" value="${T.val}"><output>${T.val}${T.u}</output></span></label>`}
+    ${D.color != null ? `<div class="f"><span>Color</span><div class="colores">${COLORES_TX.map(([c, n]) => `<button type="button" data-er="col" data-v="${c}" aria-pressed="${D.color === c}" style="--c:${c || 'linear-gradient(135deg,#fff 50%,#111 50%)'}" title="${n}"></button>`).join('')}</div></div>` : ''}
+    ${D.giro != null ? `<label class="f"><span>Giro</span><span class="fr"><input type="range" class="er-giro" min="-180" max="180" step="1" value="${D.giro}"><output>${D.giro}°</output></span></label>` : ''}
     ${D.fijo != null ? `<label class="chk"><input type="checkbox" class="er-fijo" ${D.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>` : ''}
-    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<p class="mut">Shift + Enter = otra línea</p><div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${D.movida ? '<button class="btn sm" data-er="lugar" title="Devolver la etiqueta a su posición automática">Volver a su lugar</button>' : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
+    ${D.nota ? `<p class="mut">${D.nota}</p>` : ''}<p class="mut">Shift + Enter = otra línea</p><div class="row"><button class="btn sm pri" data-er="ok">Guardar (Enter)</button>${D.propio && !D.multi ? '<button class="btn sm" data-er="auto">Automático</button>' : ''}<button class="btn sm" data-er="no">Cancelar</button>${D.quitaMed ? `<button class="btn sm del" data-er="med" title="Quitar esta cota del equipo (el equipo queda)">${ic('trash', 13)} Quitar cota</button>` : ''}${D.guia ? '<button class="btn sm" data-er="guia" title="Deja el texto suelto, sin la línea que indica">Quitar línea</button>' : ''}${D.movida ? '<button class="btn sm" data-er="lugar" title="Devolver la etiqueta a su posición automática">Volver a su lugar</button>' : ''}${BORRA_RAP[D.sel?.t] ? `<button class="btn sm del" data-er="del" title="${BORRA_RAP[D.sel.t][1]}">${ic('trash', 13)} ${BORRA_RAP[D.sel.t][0]}</button>` : ''}</div>`;
   document.body.appendChild(div);
   const x = Math.min(rc.left + sp[0] + 14, innerWidth - div.offsetWidth - 8), y = Math.min(rc.top + sp[1] + 14, innerHeight - div.offsetHeight - 8);
   div.style.left = Math.max(8, x) + 'px'; div.style.top = Math.max(8, y) + 'px';
-  const inp = div.querySelector('textarea, input:not(.er-tam)'), tam = div.querySelector('.er-tam'), chFijo = div.querySelector('.er-fijo'); let cambioTam = false;
+  const inp = div.querySelector('textarea, input:not(.er-tam)'), tam = div.querySelector('.er-tam'), chFijo = div.querySelector('.er-fijo'), giro = div.querySelector('.er-giro'); let cambioTam = false;
+  const tope = E.hist[E.hist.length - 1], volver = () => { if (cambioTam) while (E.hist.length && E.hist[E.hist.length - 1] !== tope) deshacer(); };   // Cancelar deshace todo lo probado (tamaño, color, giro)
   inp.focus(); inp.select();
   inp.addEventListener('input', () => { inp.rows = Math.max(inp.rows, Math.min(6, inp.value.split('\n').length)); });
   const guardar = v => { const t = String(v).trim(); if (chFijo && chFijo.checked !== D.fijo) aplicar('etq.fijo', chFijo.checked); if (D.multi ? t && t !== D.propio : t !== D.txt || D.propio) aplicar(D.campo, D.multi ? v : (!D.propio && t === D.txt ? '' : t)); cerrarRapido(); $('#cv')?.focus(); };
-  const cancelar = () => { if (cambioTam) deshacer(); cerrarRapido(); $('#cv')?.focus(); };
-  tam.addEventListener('input', () => { if (T.num) return; cambioTam = true; div.querySelector('output').textContent = tam.value + T.u; aplicar(T.campo, tam.value, false, true); });
+  const cancelar = () => { volver(); cerrarRapido(); $('#cv')?.focus(); };
+  if (giro) { const pon = () => { cambioTam = true; giro.nextElementSibling.textContent = giro.value + '°'; }; giro.addEventListener('input', () => { pon(); aplicar('tx.ang', giro.value, false, true); }); giro.addEventListener('change', () => { pon(); aplicar('tx.ang', giro.value); }); }
+  tam.addEventListener('input', () => { if (T.num) return; cambioTam = true; tam.parentElement.querySelector('output').textContent = tam.value + T.u; aplicar(T.campo, tam.value, false, true); });
   tam.addEventListener('change', () => { cambioTam = true; aplicar(T.campo, tam.value); });
   div.addEventListener('keydown', ev => { ev.stopPropagation();
     if (ev.key === 'Escape') { ev.preventDefault(); cancelar(); }
@@ -1229,9 +1236,11 @@ function editarRapido(sp) {
     else if (ev.key === 'Enter' && ev.target === tam) { ev.preventDefault(); aplicar(T.campo, tam.value); cambioTam = true; } });
   div.addEventListener('click', ev => { const b = ev.target.closest('[data-er]'); if (!b) return; const k = b.dataset.er;
     if (k === 'ok') { if (T.num && tam.value !== String(T.val)) aplicar(T.campo, tam.value); guardar(inp.value); } else if (k === 'auto') { aplicar(D.campo, ''); cerrarRapido(); }
-    else if (k === 'med') { if (cambioTam) deshacer(); cerrarRapido(); quitarMedida(D.sel.id, D.quitaMed); $('#cv')?.focus(); }
+    else if (k === 'col') { cambioTam = true; aplicar('tx.c', b.dataset.v); div.querySelectorAll('[data-er="col"]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+    else if (k === 'guia') { const t = E.p.textos.find(x => x.id === D.sel.id); guardar(inp.value); if (t) { antes(); delete t.guia; despues(); } }
+    else if (k === 'med') { volver(); cerrarRapido(); quitarMedida(D.sel.id, D.quitaMed); $('#cv')?.focus(); }
     else if (k === 'lugar') { cerrarRapido(); const ow = duenoEtq(D.sel); if (ow && ow.etq) { antes(); ['dx', 'dy', 'ax', 'ay'].forEach(c => delete ow.etq[c]); despues(); } $('#cv')?.focus(); }
-    else if (k === 'del') { if (cambioTam) deshacer(); cerrarRapido(); E.sel = D.sel; borrarSel(); $('#cv')?.focus(); } else cancelar(); });
+    else if (k === 'del') { volver(); cerrarRapido(); E.sel = D.sel; borrarSel(); $('#cv')?.focus(); } else cancelar(); });
 }
 function zonaDeArrastre(a, b) {
   const z = { k: E.zonaK, forma: E.zonaForma, ang: 0 };
@@ -1610,8 +1619,8 @@ function panel() {
   const caja = cajaP;
   const { num, rango, seg } = formu();
   const sl = E.sel;
-  // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles; la etiqueta se edita con doble clic (editarRapido).
-  const propiedades = () => sl && sl.t !== 'etq' && !(sl.t === 'roof' && ['techos', 'paneles'].includes(E.step)) && !(sl.t === 'bloque' && E.step === 'paneles') ? caja(`Propiedades · ${nombreSel(sl)}`, propsSel(sl, { num, rango, seg }), 'pp-prop') : '';
+  // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles; la etiqueta y el texto se editan con doble clic (editarRapido).
+  const propiedades = () => sl && sl.t !== 'etq' && sl.t !== 'texto' && !(sl.t === 'roof' && ['techos', 'paneles'].includes(E.step)) && !(sl.t === 'bloque' && E.step === 'paneles') ? caja(`Propiedades · ${nombreSel(sl)}`, propsSel(sl, { num, rango, seg }), 'pp-prop') : '';
 
   if (escMuro()) h += MV.panelEscala(num) + propiedades();
   else if (E.step === 'escala') {
@@ -1848,10 +1857,7 @@ function propsSel(s, { num, rango, seg }) {
       <label class="chk"><input type="checkbox" data-campo="forma.dash" ${f.dash ? 'checked' : ''}> Segmentada</label>
       ${esCerrada(f) ? `<div class="f"><span>Relleno</span>${seg('forma.rel', f.rel || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>` : ''}
       ${med ? `<dl class="dl">${med}</dl>` : ''}<p class="mut">Arrástrala para moverla; los cuadros azules mueven sus puntos.${f.f !== 'circ' ? ' Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia): un rectángulo sigue siendo rectángulo.' : ''}</p>${del}`; }
-  if (s.t === 'texto') { const t = p.textos.find(x => x.id === s.id); if (!t) return '';
-    const guiaHtml = t.guia ? `<p class="mut">Tiene línea de referencia: arrastra el punto azul del extremo para moverla.</p><button class="btn sm" data-act="guia-quitar">Quitar la línea de referencia</button>` : '';
-    const colTx = `<div class="f"><span>Color</span><div class="colores">${[['', 'Automático: blanco en pantalla, negro al imprimir'], ['#FFFFFF', 'Blanco'], ['#FFE14D', 'Amarillo'], ['#111111', 'Negro'], ['#FF3B3B', 'Rojo'], ['#00E5FF', 'Cian'], ['#FF3DFF', 'Magenta'], ['#2FD06B', 'Verde'], ['#FF9E3D', 'Naranjo'], ['#3D6BFF', 'Azul']].map(([c, n]) => `<button data-act="set" data-campo="tx.c" data-v="${c}" aria-pressed="${(t.c || '') === c}" style="--c:${c || 'linear-gradient(135deg,#fff 50%,#111 50%)'}" title="${n}"></button>`).join('')}</div></div>`;
-    return `<label class="f"><span>Texto (Enter = otra línea)</span><textarea class="in tx-area" data-campo="tx.s" rows="${Math.min(6, String(t.s).split('\n').length + 1)}">${esc(t.s)}</textarea></label>${escala(p) ? num('tx.h', fmt((t.h || 400) / 1000, 2), { l: 'Altura', u: 'm' }) : rango('tx.f', Math.round((t.f || 1) * 100), 20, 600, 'Tamaño', ' %')}${colTx}${t.guia ? guiaHtml : rango('tx.ang', Math.round(t.ang || 0), -180, 180, 'Giro')}${del}`; }
+  if (s.t === 'texto') return '';   // el texto se edita con doble clic (editarRapido)
   if (s.t === 'det') { const d = (p.detalles || []).find(x => x.id === s.id); if (!d) return '';
     return `<p class="mut">Arrastra el círculo para moverlo; el punto azul marca lo que se amplía (arrástralo para cambiarlo).</p>${rango('det.R', Math.max(2, Math.round(radioBurbuja(d) / (p.w || 1000) * 100)), 2, 60, 'Tamaño de la burbuja', ' %')}${num('det.z', fmt(d.z || 3, (d.z || 3) % 1 ? 2 : 0), { l: 'Aumento exacto (no cambia el tamaño de la burbuja)', u: '×' })}
       <label class="chk"><input type="checkbox" data-campo="det.ver" ${d.ver !== false ? 'checked' : ''}> Escribir el aumento bajo la burbuja</label>
@@ -1997,7 +2003,6 @@ document.addEventListener('click', ev => {
     case 'pasar-muro': alMuro(); break;
     case 'config': abrirConfig(b.dataset.k || 'normas'); break;
     case 'relleno': E.rellenoK = k; E.tool = 'relleno'; E.temp = null; render(); pista(); break;
-    case 'guia-quitar': { const t = E.sel && p.textos.find(x => x.id === E.sel.id); if (t) { antes(); delete t.guia; despues(); } break; }
     case 'medidas-todas': { antes(); const on = b.dataset.k === '1'; p.verMedidas = on; [...p.equipos, ...itemsMuro(p)].forEach(x => { delete x.verMed; delete x.sinMed; }); despues(); break; }
     case 'med-ojo': { const e2 = b.dataset.of === 'muro' ? duenoEtq({ t: 'etq', of: 'muro', id: b.dataset.id }) : p.equipos.find(x => x.id === b.dataset.id); if (!e2) break; antes(); const visible = medidaVisible(p, e2); e2.verMed = !visible; if (!visible) delete e2.sinMed; despues(); break; }
     case 'etq-sel': E.sel = { t: 'etq', of: b.dataset.of, id: b.dataset.id }; panel(); dibujarTodo(); break;

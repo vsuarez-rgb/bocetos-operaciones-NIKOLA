@@ -33,19 +33,19 @@ function inflar(poly, d) {
 const norm = v => { const L = Math.hypot(v[0], v[1]) || 1; return [v[0] / L, v[1] / L]; };
 function orientCW(poly) { let s = 0; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; s += (q[0] - p[0]) * (q[1] + p[1]); }); return s > 0 ? poly.slice().reverse() : poly; }
 
-/* Letra del dibujo. Por defecto, como los planos de AutoCAD de Ops: Arial normal en etiquetas, cotas y rótulos, y
-   las notas (textos libres) en letra monoespaciada; sin borde en los planos. 'fina' = la letra anterior (Roboto
+/* Letra del dibujo. Por defecto, Arial en todo, como los planos de AutoCAD de Ops; los textos que se agregan van en la misma
+   letra que las etiquetas de los equipos (Arial cursiva). Sin borde en los planos. 'fina' = la letra anterior (Roboto
    Condensed fina con borde). La elige cada vista del informe (b.letra) o el menú «Letras» de los planos. */
 export const FUENTE_CAD = "'Roboto Condensed', 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif";
 export const FUENTE_ARIAL = "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif";
 export const FUENTE_MONO = "'Lucida Console', Cousine, 'DejaVu Sans Mono', 'Courier New', monospace";
-export const LETRAS = { cad: 'AutoCAD (Arial + notas mono)', arial: 'Toda en Arial', mono: 'Toda monoespaciada', fina: 'Fina con borde (anterior)' };
+export const LETRAS = { cad: 'Arial (como AutoCAD)', mono: 'Toda monoespaciada', fina: 'Fina con borde (anterior)' };
 // el canvas no pide la fuente solo: se cargan las que usa
 if (typeof document !== 'undefined' && document.fonts?.load) { ['200', '300', '400'].forEach(w => document.fonts.load(`${w} 16px 'Roboto Condensed'`).catch(() => {})); ['Cousine', 'Arimo'].forEach(x => document.fonts.load(`400 16px ${x}`).catch(() => {})); }
 let LETRA = 'cad';
-const famLetra = nota => LETRA === 'fina' ? FUENTE_CAD : LETRA === 'mono' || (LETRA === 'cad' && nota) ? FUENTE_MONO : FUENTE_ARIAL;
+const famLetra = () => LETRA === 'fina' ? FUENTE_CAD : LETRA === 'mono' ? FUENTE_MONO : FUENTE_ARIAL;
 const pesoLetra = () => LETRA === 'fina' ? (PLOT ? 200 : 300) : 400;
-const fuente = (size, nota) => `${pesoLetra()} ${size}px ${famLetra(nota)}`;
+const fuente = size => `${pesoLetra()} ${size}px ${famLetra()}`;
 /* Unidad de dibujo (px de pantalla): proporcional a la foto, como el espacio modelo de AutoCAD. Textos, cotas,
    símbolos y marcas se miden con ella: crecen con el zoom y salen del mismo tamaño en el informe y las láminas.
    Los grosores de línea siguen en u (como las plumas de AutoCAD: iguales en pantalla). */
@@ -66,8 +66,8 @@ export const ANCHO_PERFIL = 40;
 export const mediaPerfil = (p, k) => { const s = escala(p); return s ? ANCHO_PERFIL / 2 / s * k : 2.2 * (p.w || 1000) / 1210 * k; };
 const subeTexto = (n, base) => (n - 1) * ALTO_RENGLON * (base === 'bottom' ? 1 : base === 'middle' ? .5 : 0);
 const anchoTexto = (g, txt) => Math.max(...String(txt).split('\n').map(l => g.measureText(l).width));
-function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null, nota = false } = {}) {
-  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? (LETRA === 'fina' ? 600 : 700) : pesoLetra())} ${size}px ${font || famLetra(nota)}`;
+function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = 'left', base = 'alphabetic', bold = false, italic = false, font = null, peso = null } = {}) {
+  g.font = `${italic ? 'italic ' : ''}${peso || (bold ? (LETRA === 'fina' ? 600 : 700) : pesoLetra())} ${size}px ${font || famLetra()}`;
   g.textAlign = align; g.textBaseline = base;
   // varios renglones (Shift + Enter): hacia abajo; los apoyados por abajo, hacia arriba; los centrados, a ambos lados
   const ls = String(txt).split('\n');
@@ -356,15 +356,16 @@ export function dibujar(g, p, V, o) {
   if (vis('textos')) p.textos.forEach(tx => {
     const q = T(tx.p), size = Math.max(1, altoTextoPx(p, tx) * k), sel = esSel(o, 'texto', tx.id);
     const col = colorTexto(tx.c), lineas = String(tx.s).split('\n'), ih = size * INTERLINEA;
-    g.font = fuente(size, true); const wt = Math.max(...lineas.map(l => g.measureText(l).width));
-    if (tx.guia) {                                         // línea de referencia: del elemento al texto, subrayando la primera línea
+    const cursiva = LETRA === 'cad';                     // la misma letra de las etiquetas de los equipos
+    g.font = (cursiva ? 'italic ' : '') + fuente(size); const wt = Math.max(...lineas.map(l => g.measureText(l).width));
+    if (tx.guia) {                                         // línea de referencia igual a la de las etiquetas: del elemento al texto, subrayando la primera línea
       const A = T(tx.guia), izq = A[0] > q[0] + wt / 2;
-      const xb = izq ? q[0] + wt + 3 * UD : q[0] - 3 * UD, yb = q[1] + 3 * UD;
-      g.strokeStyle = col; g.lineWidth = .9 * u; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(xb, yb); g.lineTo(izq ? q[0] - 3 * UD : q[0] + wt + 3 * UD, yb); g.stroke();
-      g.beginPath(); g.arc(A[0], A[1], 2.2 * UD, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+      const xb = izq ? q[0] + wt + 2 * UD : q[0] - 2 * UD, yb = q[1] + 3 * UD;
+      g.strokeStyle = col; g.lineWidth = .55 * u; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(xb, yb); g.lineTo(izq ? q[0] - 2 * UD : q[0] + wt + 2 * UD, yb); g.stroke();
+      g.beginPath(); g.arc(A[0], A[1], Math.max(1.2, 1.4 * u), 0, Math.PI * 2); g.fillStyle = col; g.fill();
     }
     g.save(); g.translate(q[0], q[1]); if (!tx.guia && tx.ang) g.rotate(-tx.ang * Math.PI / 180);   // giro como en AutoCAD (antihorario)
-    lineas.forEach((l, i) => texto(g, l, 0, i * ih, { size, color: col, nota: true, halo: NEGRO ? null : plot ? haloDe(col).replace(/[\d.]+\)$/, '.5)') : haloDe(col) }));
+    lineas.forEach((l, i) => texto(g, l, 0, i * ih, { size, color: col, italic: cursiva, halo: NEGRO ? null : plot ? haloDe(col).replace(/[\d.]+\)$/, '.5)') : haloDe(col) }));
     if (sel) { g.strokeStyle = '#FAB704'; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(-3, -size, wt + 6, size + 5 + (lineas.length - 1) * ih); g.setLineDash([]); }
     g.restore(); if (sel) grips(g, [q]);
   });
