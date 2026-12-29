@@ -6,7 +6,7 @@
 import { ZONAS, EQUIPOS, CANAL, COLORES_STRING, CAPAS } from './catalogo.js';
 import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt } from './util.js';
-import { pintarMuro, tieneMuro } from './muro/puente.js';
+import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
 
 const imgs = new Map();
 export function cargarImg(src) {
@@ -273,7 +273,7 @@ export function dibujar(g, p, V, o) {
     g.save(); g.translate(c[0], c[1]); g.rotate((e.ang || 0) * Math.PI / 180);
     // Medidas del equipo (ancho × profundidad en mm), como cotas pegadas al símbolo
     const real = esReal(p, e);
-    if (real && (e.verMed === true || (e.verMed !== false && p.verMedidas))) {
+    if (real && medidaVisible(p, e)) {
       const col = NEGRO ? '#111' : plot ? '#fff' : '#FAB704', off = 9 * UD, tk = 3 * UD, fs = 9.5 * UD * (e.tamMed || 1), tW = e.medW || fmt(md.w, 0), tH = e.medH || fmt(md.h, 0);
       const verW = e.sinMed !== 'w', verH = e.sinMed !== 'h';   // e.sinMed: una de las dos cotas quitada a mano
       g.strokeStyle = col; g.lineWidth = .8 * u; g.beginPath();
@@ -303,6 +303,8 @@ export function dibujar(g, p, V, o) {
     if (sel && e.k === 'med' && real) { const a = (e.ang || 0) * Math.PI / 180; grips(g, [...esquinasMed(e, w, h).map(q => [c[0] + q[0] * Math.cos(a) - q[1] * Math.sin(a), c[1] + q[0] * Math.sin(a) + q[1] * Math.cos(a)]), c]); }
     else if (sel) grips(g, [[c[0] - w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] - h / 2], [c[0] + w / 2, c[1] + h / 2], [c[0] - w / 2, c[1] + h / 2], c]);
   });
+
+  if (vis('equipos') && o.rotulos !== false) rotulosMuro(g, p, T, o, { k, V, u, plot });
 
   if (vis('figuras')) figuras(g, p, T, o, u, plot);
 
@@ -366,6 +368,29 @@ export function dibujar(g, p, V, o) {
   if (p.norte && (vis('textos') || plot)) dibujarNorte(g, T([p.norte.x, p.norte.y]), p.norte.ang, 34 * UD * (p.norte.tam || 1), p.norte.color === 'negro' ? true : p.norte.color === 'blanco' ? false : NEGRO, o.sel && o.sel.t === 'norte');
 
   if (o.temp) o.temp(g, T);
+}
+
+/* ¿Se muestran las medidas de este equipo? Lo suyo manda; si no dice nada, lo de la hoja */
+export const medidaVisible = (p, e) => e.verMed === true || (e.verMed !== false && !!p.verMedidas);
+/* Id de una etiqueta. Los equipos del muro usan números: se les antepone «m» */
+export const idEtq = (of, x) => of === 'muro' ? 'm' + x.id : x.id;
+/* Nombres y medidas de los equipos del muro: la misma etiqueta con línea guía y las mismas cotas (mm) que los demás equipos.
+   Las cotas siguen el frente del equipo, también en perspectiva: ancho arriba y alto a la derecha */
+function rotulosMuro(g, p, T, o, { k, V, u, plot }) {
+  const col = tc(), fs = 9.5 * UD * (p.tamCotas || 1);
+  const F = frentesMuro(p, imgDe).map(({ i, q }) => ({ i, q, Q: q.map(T), med: medidaVisible(p, i) }));
+  F.filter(f => f.med).forEach(({ i, Q }) => { cotaLado(g, Q[0], Q[1], fmt(i.w * 10, 0), col, fs, u); cotaLado(g, Q[1], Q[2], fmt(i.h * 10, 0), col, fs, u); });
+  F.forEach(({ i, q, Q, med }) => {
+    const abajo = i.k === 'bpc', A = abajo ? Q[3] : Q[0], sube = med ? 15 * UD + fs : 12 * UD;   // la bandeja rotula por debajo: arriba tiene los tableros
+    etiqueta(g, o, { p, of: 'muro', id: idEtq('muro', i), et: i.etq, txt: i.etqTxt || i.n.toUpperCase(), cursiva: LETRA === 'cad', anchorF: q[abajo ? 3 : 0], attach: () => A, def: [A[0] + 6 * UD, A[1] + (abajo ? 20 * UD : -sube)], izqDef: false, k, V, u, plot, color: tc() });
+  });
+}
+/* Cota pegada a un lado a→b de un equipo (px de pantalla), por fuera si el contorno va en el sentido del reloj */
+function cotaLado(g, a, b, txt, col, fs, u) {
+  const d = norm([b[0] - a[0], b[1] - a[1]]), n = [d[1], -d[0]], P = (q, m) => [q[0] + n[0] * m * UD, q[1] + n[1] * m * UD], A = P(a, 9), B = P(b, 9), c = P(lerp(a, b, .5), 11);
+  g.strokeStyle = col; g.lineWidth = .8 * u; g.beginPath();
+  [[A, B], [P(a, 2), P(a, 12)], [P(b, 2), P(b, 12)], ...[A, B].map(q => [[q[0] - 2 * UD, q[1] + 2 * UD], [q[0] + 2 * UD, q[1] - 2 * UD]])].forEach(([x, y]) => { g.moveTo(...x); g.lineTo(...y); }); g.stroke();
+  g.save(); g.translate(...c); g.rotate(Math.atan2(n[0], -n[1])); texto(g, txt, 0, 0, { size: fs, color: col, halo: hl('rgba(0,0,0,.8)'), align: 'center', base: 'bottom' }); g.restore();
 }
 
 /* Figuras libres (barra izquierda, en cualquier paso): p.figuras = [{ id, f, pts, col, dash, gr, rel }]

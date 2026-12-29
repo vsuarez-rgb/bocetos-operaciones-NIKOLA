@@ -16,6 +16,11 @@ export function asegurarMuro(p) {
   if (!p.img || !p.w) return null;
   const m = p.muro ||= { ...MURO_NUEVO(), foto: uid('f'), modoEsc: escala(p) ? 'linea' : 'esquinas', ...(p.suelo != null ? { piso: [p.w / 2, p.suelo] } : {}) };
   if (p.suelo != null) delete p.suelo;   // en el muro el piso va en m.piso
+  /* Nombres y medidas eran dos botones de todo el muro; ahora van por equipo, en «Cotas, etiquetas y textos». Se conserva lo que se veía */
+  if (m.lay && 'nom' in m.lay) {
+    m.items.forEach(i => { const caja = i.k === 'caja'; if (!m.lay.nom || caja) i.etq = { ...i.etq, oculta: true }; i.verMed = !!m.lay.dim && !caja; });
+    delete m.lay.nom; delete m.lay.dim;
+  }
   if (!m.quad) m.quad = esquinas(p);
   if (m.modoEsc === 'linea') {
     const s = escala(p); m.cal = !!s;

@@ -10,7 +10,7 @@ import { INVERSORES, EQUIPOS_USUARIO, MODELOS_EQUIPO, idModelo } from '../catalo
 import { asegurarMuro, cambiarEscala, holgura, recordarFotos } from './hoja.js';
 import { sumarConjunto } from './puente.js';
 import { inversorDe } from '../geom.js';
-import { cargarImg, imgDe } from '../render.js';
+import { cargarImg, dibujar, imgDe } from '../render.js';
 import { topologia } from '../tramos.js';
 
 export const HERR_MURO = /^(mcal|mtodo|mcan:|mpon:)/;   // herramientas propias del muro (E.tool)
@@ -67,7 +67,7 @@ export function crearVistaMuro(c) {
     if (m.foto !== foto0) { foto0 = m.foto; M.limpiar(); }
     cargarFotos();
     const cv = g.canvas, V = E().V, d = dpr(), D = E().D, s = M.elegido(), t = H.t;
-    const k = JSON.stringify([m, V, cv.width, cv.height, edita, t, H.p, s.i?.id, s.c?.id, !!imgDe(p().img), Object.values(p().fotosEq || {}).map(f => !!imgDe(f.img))]);
+    const k = JSON.stringify([m, V, cv.width, cv.height, edita, t, H.p, s.i?.id, s.c?.id, !!imgDe(p().img), Object.values(p().fotosEq || {}).map(f => !!imgDe(f.img))], (q, v) => q === 'etq' || q === 'verMed' ? undefined : v);   // nombres y medidas van aparte, en render.js
     if (k !== clave || D?.kind === 'muro' || !capa) {
       capa ||= document.createElement('canvas'); capa.width = cv.width; capa.height = cv.height;
       const x = capa.getContext('2d'); x.setTransform(d * V.k, 0, 0, d * V.k, -d * V.ox, -d * V.oy);
@@ -152,7 +152,9 @@ export function crearVistaMuro(c) {
   }
   async function descargarPng() {
     const im = imgDe(p().img); if (!im) return;
-    const cv = M.imagen(im, false); clave = '';
+    const cv = M.imagen(im), k = cv.width / p().w; clave = '';
+    const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0);
+    dibujar(x, p(), { k, ox: 0, oy: 0 }, { plot: true, textoBlanco: true, u: cv.width / 820, fondo: null, capas: new Set(['equipos']) });   // nombres y medidas que estén a la vista
     cv.toBlob(b => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `${(E().proyecto.codigo || 'proyecto').replace(/\s+/g, '_')}_muro.png`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); }, 'image/png');
   }
 
@@ -256,7 +258,8 @@ export function crearVistaMuro(c) {
         <div class="row wrap">${CABLES.map(([k, n]) => btn('canal', n, { k: 'cab-' + k, off: !ok, on: t === 'mcan:cab-' + k })).join('')}</div>
         ${sel('mat', m.mat, 'Material', Object.entries(MATERIALES))}
         ${B.length ? `<div class="sub">Cubicación</div><dl class="dl">${B.map(o => `<dt>${color(M.CIR[o.ty][1])}${M.CIR[o.ty][0]}, ${o.dia} mm</dt><dd>${fmt(o.l / 100, 1)} m · ${o.b} curva${o.b === 1 ? '' : 's'}</dd>`).join('')}</dl>${mut('Estos metros van aparte: no entran en la caída de tensión.')}` : ''}`)
-      + caja('Vista e imagen', `<div class="row wrap">${[['col', 'Color por circuito'], ['dim', 'Medidas'], ['clr', 'Holguras'], ['nom', 'Nombres']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
+      + caja('Vista e imagen', `<div class="row wrap">${[['col', 'Color por circuito'], ['clr', 'Holguras']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
+        ${mut('Los nombres y las medidas se ven y se editan en el paso Cotas, etiquetas y textos.')}
         <label class="f"><span>Adaptar equipos a la luz de la foto</span><input type="range" data-campo="muro:tone" min="0" max="1" step="0.05" value="${m.tone}"></label>
         <div class="row">${btn('png', 'Descargar imagen', { off: !m.items.length || !ok })}</div>`)
       + (ok ? c.normas(pisoDe(m) !== null, lin ? '' : btn('piso', 'El borde de abajo es el piso')) : '');
