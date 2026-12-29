@@ -9,7 +9,7 @@
 import { uid } from '../util.js';
 import { EQUIPOS, INVERSORES, modeloPorId } from '../catalogo.js';
 import { escala, inversorDe, medidaEquipo, largoM } from '../geom.js';
-import { crearMuro, MURO_NUEVO, muroAFoto, pisoDe, ap, inv3 } from './motor.js';
+import { crearMuro, MURO_NUEVO, proyMuro, pisoDe } from './motor.js';
 import { asegurarMuro, holgura } from './hoja.js';
 import { insertarConjunto } from '../conjuntos.js';
 
@@ -43,19 +43,19 @@ function libreDe(p, i) {
 }
 export function hojaNormas(p) {
   if (!tieneMuro(p) || !p.muro.cal) return p;
-  const m = p.muro, piso = pisoDe(m), h = muroAFoto(m), aCm = h && inv3(h), v = {
+  const m = p.muro, piso = pisoDe(m), h = proyMuro(m), v = {
     equipos: m.items.filter(i => A_EQUIPO[i.k]).map(i => ({ id: 'm' + i.id, k: A_EQUIPO[i.k], x: i.x + i.w / 2, y: i.y + i.h / 2, mw: i.w * 10, mh: i.h * 10, modo: 'real', rotulo: i.n, ...(i.ubic ? { ubic: i.ubic } : {}), ...(i.k === 'inv' ? { libre: libreDe(p, i) } : {}) })),
     rutas: [...con(p, M.rutas).filter(r => A_CANAL[r.c.ty]).map(r => ({ id: 'm' + r.c.id, k: A_CANAL[r.c.ty], pts: r.pts, aSuelo: piso !== null && Math.max(...r.pts.map(q => q[1])) >= piso - AL_PISO })),
       ...con(p, M.colas).map(r => ({ id: 'm' + r.c.id, k: 'cab', pts: r.pts })),
-      ...(aCm ? (p.rutas || []).map(r => ({ ...r, pts: r.pts.map(q => ap(aCm, ...q).slice(0, 2)) })) : [])],
+      ...(h ? (p.rutas || []).map(r => ({ ...r, pts: r.pts.map(q => h.aMuro(...q)) })) : [])],
     ref: { a: [0, 0], b: [100, 0], mm: 1000 }, suelo: piso, tolNorma: TOL
   };
   return Object.create(p, Object.fromEntries(Object.entries(v).map(([k, value]) => [k, { value, enumerable: true }])));
 }
 /* Puntos (px de la foto) del equipo o la canalización de un aviso, para marcarlo en el dibujo */
 export function puntosMuro(p, id) {
-  const h = tieneMuro(p) && muroAFoto(p.muro); if (!h) return [];
-  const a = q => ap(h, ...q).slice(0, 2), i = p.muro.items.find(x => 'm' + x.id === id);
+  const h = tieneMuro(p) && proyMuro(p.muro); if (!h) return [];
+  const a = q => h.aFoto(...q), i = p.muro.items.find(x => 'm' + x.id === id);
   if (i) return [[i.x, i.y], [i.x + i.w, i.y], [i.x + i.w, i.y + i.h], [i.x, i.y + i.h]].map(a);
   return (con(p, () => [...M.rutas(), ...M.colas()]).find(r => 'm' + r.c.id === id)?.pts || []).map(a);
 }
@@ -104,14 +104,14 @@ function itemDe(p, e, s) {
 }
 /* Pone en el muro un conjunto guardado por el usuario, centrado en el punto q de la foto. false si no trae equipos */
 export function sumarConjunto(p, cj, q) {
-  const m = p.muro, h = m?.cal && muroAFoto(m); if (!h || !cj.equipos.length) return false;
+  const m = p.muro, h = m?.cal && proyMuro(m); if (!h || !cj.equipos.length) return false;
   const v = { ref: { a: [0, 0], b: [100, 0], mm: 1000 }, equipos: [], rutas: [], vistaEquipos: 'elevacion' }, t = Object.create(p, Object.fromEntries(Object.entries(v).map(([k, value]) => [k, { value }])));   // hoja de paso: 1 px = 1 cm
   insertarConjunto(t, cj, [0, 0]);
-  const I = t.equipos.map(e => itemDe(t, e, 10)), c = ap(inv3(h), ...q), medio = (a, b) => (Math.min(...a) + Math.max(...b)) / 2;
+  const I = t.equipos.map(e => itemDe(t, e, 10)), c = h.aMuro(...q), medio = (a, b) => (Math.min(...a) + Math.max(...b)) / 2;
   const dx = c[0] - medio(I.map(i => i.x), I.map(i => i.x + i.w)), dy = c[1] - medio(I.map(i => i.y), I.map(i => i.y + i.h)), corre = L => L.map(([x, y]) => [x + dx, y + dy]);
-  I.forEach(i => { i.x += dx; i.y += dy; }); m.items.push(...I);
+  I.forEach(i => { i.x += dx; i.y += dy; }); m.items.push(...I); con(p, M.encajarTodo);
   con(p, () => t.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => M.tender(DE_CANAL[r.k], corre(r.pts), r.dia ? { dia: r.dia } : {})));
-  p.rutas.push(...t.rutas.filter(r => !DE_CANAL[r.k]).map(r => ({ ...r, pts: corre(r.pts).map(z => ap(h, ...z).slice(0, 2)) })));
+  p.rutas.push(...t.rutas.filter(r => !DE_CANAL[r.k]).map(r => ({ ...r, pts: corre(r.pts).map(z => h.aFoto(...z)) })));
   return true;
 }
 /* Convierte la hoja. Necesita la escala de una línea. Las líneas CC y CA quedan unidas a los equipos que tocan; las

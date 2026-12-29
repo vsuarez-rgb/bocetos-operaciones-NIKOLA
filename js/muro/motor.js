@@ -19,8 +19,20 @@ export function homog(src,dst){const A=[],b=[];src.forEach(([x,y],i)=>{const[u,v
 export const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w,w]};
 export const inv3=m=>{const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=f*g-d*i,C=d*h-e*g,D=a*A+b*B+c*C;return[A,c*h-b*i,b*f-c*e,B,a*i-c*g,c*d-a*f,C,b*g-a*h,a*e-b*d].map(v=>v/D)};
 export const muroAFoto=m=>m.quad&&homog([[0,0],[m.cw,0],[m.cw,m.ch],[0,m.ch]],m.quad);
+/* ---------- Dos muros en L ----------
+   m.L = { lado:'der'|'izq', cw, q:[arriba, abajo] }: un segundo muro que comparte con el primero la arista de ese lado (q = sus esquinas del otro extremo).
+   Las medidas siguen de corrido, como si la L estuviera desplegada: a la derecha el segundo muro va de x = cw a cw + L.cw; a la izquierda, de -L.cw a 0. */
+export const aristaDe=m=>m.L?(m.L.lado==='izq'?0:m.cw):null;
+export const quadL=m=>!m.L?null:m.L.lado==='izq'?[m.L.q[0],m.quad[0],m.quad[3],m.L.q[1]]:[m.quad[1],m.L.q[0],m.L.q[1],m.quad[2]];
+const origenL=m=>{const a=m.L.lado==='izq'?-m.L.cw:0,b=a+m.L.cw;return[[a,0],[b,0],[b,m.ch],[a,m.ch]]}; // x del segundo muro, contada desde la arista
+/* Paso entre cm del muro y px de la foto, con uno o dos muros. null si no hay escala */
+export function proyMuro(m){const h=muroAFoto(m);if(!h)return null;const k=aristaDe(m),h2=k===null?null:homog(origenL(m),quadL(m)),i=inv3(h);
+ if(!h2)return{aFoto:(x,y)=>ap(h,x,y).slice(0,2),aMuro:(x,y)=>ap(i,x,y).slice(0,2)};
+ const izq=m.L.lado==='izq',otro=x=>izq?x<k:x>k,i2=inv3(h2);
+ return{aFoto:(x,y)=>(otro(x)?ap(h2,x-k,y):ap(h,x,y)).slice(0,2),
+  aMuro:(x,y)=>{const r=ap(i,x,y);if(h[6]*r[0]+h[7]*r[1]+1>0&&!otro(r[0]))return[r[0],r[1]];const s=ap(i2,x,y);return[izq?Math.min(k,s[0]+k):Math.max(k,s[0]+k),s[1]]}}}
 /* Nivel de piso en cm del muro, o null si no se marcó. m.piso = [x, y] punto de la foto, o 'base' = borde de abajo del rectángulo */
-export function pisoDe(m){if(m?.piso==null)return null;if(m.piso==='base')return m.ch;const h=muroAFoto(m);if(!h)return null;const y=ap(inv3(h),...m.piso)[1];return Number.isFinite(y)?y:null}
+export function pisoDe(m){if(m?.piso==null)return null;if(m.piso==='base')return m.ch;const h=proyMuro(m);if(!h)return null;const y=h.aMuro(...m.piso)[1];return Number.isFinite(y)?y:null}
 
 export function crearMuro({proyecto,herramienta,img,invSel,aviso,visor,COND,tiene}){
 const f1=n=>(Math.round(n*10)/10).toString().replace('.',','),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -96,28 +108,49 @@ const PRE=[
 
 /* ---------- Geometría: homografía + profundidad ---------- */
 const convex=q=>{let s=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(z<=50)return false;s+=z}return s>0};
-let H=null,Z=[0,0,0];
+let H=null,Z=[0,0,0],H2=null,Z2=[0,0,0],K=null,izq=false,rincon=1,LADO=null; // K: x de la arista entre los dos muros; rincon: 1 = hacia adentro, -1 = esquina saliente; LADO: muro obligado al dibujar un equipo
 function calib(){
- if(!convex(S.quad)||!(S.cw>0&&S.ch>0))return false;
- const h=homog([[0,0],[S.cw,0],[S.cw,S.ch],[0,S.ch]],S.quad);if(!h)return false;
+ if(!(S.cw>0&&S.ch>0))return false;const a=plano([[0,0],[S.cw,0],[S.cw,S.ch],[0,S.ch]],S.quad);if(!a)return false;
+ if(!S.L){H=a.h;Z=a.z;H2=K=null;return true}
+ const b=S.L.cw>0&&plano(origenL(S),quadL(S));if(!b)return false;
+ H=a.h;Z=a.z;H2=b.h;Z2=b.z;K=aristaDe(S);izq=S.L.lado==='izq';rincon=(izq?-1:1)*b.a.reduce((t,v,i)=>t+v*a.n[i],0)>0?1:-1;return true}
+function plano(cm,quad){
+ if(!convex(quad))return null;const h=homog(cm,quad);if(!h)return null;
  // normal del muro con focal típica de celular
  const cx=photo.width/2,cy=photo.height/2,f=.8*Math.max(photo.width,photo.height);
  const col=j=>[(h[j]-cx*h[6+j])/f,(h[3+j]-cy*h[6+j])/f,h[6+j]],a=col(0),b=col(1);
  const l=(Math.hypot(...a)+Math.hypot(...b))/2,n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]].map(v=>-v/l);
- H=h;Z=[f*n[0]+cx*n[2],f*n[1]+cy*n[2],n[2]];return true;
+ return{h,z:[f*n[0]+cx*n[2],f*n[1]+cy*n[2],n[2]],a,n};
 }
+const esquinasOk=()=>{S=proyecto().muro;return convex(S.quad)&&(!S.L||convex(quadL(S)))};
 let V={s:1,x:0,y:0};
-const P=(x,y,z=0)=>{const w=Math.max(1e-6,H[6]*x+H[7]*y+1+Z[2]*z);return[(H[0]*x+H[1]*y+H[2]+Z[0]*z)/w*V.s+V.x,(H[3]*x+H[4]*y+H[5]+Z[1]*z)/w*V.s+V.y]};
-const unP=(px,py,z=0)=>{const m=[H[0],H[1],H[2]+Z[0]*z,H[3],H[4],H[5]+Z[1]*z,H[6],H[7],1+Z[2]*z];const r=ap(inv3(m),(px-V.x)/V.s,(py-V.y)/V.s);return[r[0],r[1]]};
+const otroMuro=x=>K!==null&&(izq?x<K:x>K),muroDe=x=>otroMuro(x)?2:1;
+const P=(x,y,z=0,l=LADO)=>{const s=(l||muroDe(x))===2,H_=s?H2:H,Z_=s?Z2:Z;if(s)x-=K;const w=Math.max(1e-6,H_[6]*x+H_[7]*y+1+Z_[2]*z);return[(H_[0]*x+H_[1]*y+H_[2]+Z_[0]*z)/w*V.s+V.x,(H_[3]*x+H_[4]*y+H_[5]+Z_[1]*z)/w*V.s+V.y]};
+const unP=(px,py,z=0)=>{const de=(h,n)=>ap(inv3([h[0],h[1],h[2]+n[0]*z,h[3],h[4],h[5]+n[1]*z,h[6],h[7],1+n[2]*z]),(px-V.x)/V.s,(py-V.y)/V.s),r=de(H,Z);
+ if(K===null||(H[6]*r[0]+H[7]*r[1]+1+Z[2]*z>0&&!otroMuro(r[0])))return[r[0],r[1]];const q=de(H2,Z2)[0]+K;return[izq?Math.min(K,q):Math.max(K,q),de(H2,Z2)[1]]};
+/* Proyecta una línea o figura. Si cruza la arista se dobla ahí, a inglete (muros a 90°) */
+function dobla(p,z,cierra){
+ const a=p.map(q=>[q[0],q[1],q[2]??z]);if(K===null||LADO)return a.map(q=>P(...q));
+ const men=a.some(q=>q[0]<K-1e-6),may=a.some(q=>q[0]>K+1e-6);if(!men||!may){const l=(izq?men:may)?2:1;return a.map(q=>P(...q,l))}
+ const o=[],lado=s=>(s<0)===izq?2:1,pon=(x,y,z,s)=>o.push(P(x,y,z,lado(s)));
+ a.forEach((q,j)=>{const s=Math.sign(q[0]-K)||1;pon(rincon>0&&Math.abs(q[0]-K)<q[2]?K+s*q[2]:q[0],q[1],q[2],s);const r=a[j+1]||(cierra?a[0]:null);if(!r||(q[0]-K)*(r[0]-K)>=0)return;
+  const t=(K-q[0])/(r[0]-q[0]),y=q[1]+(r[1]-q[1])*t,h=q[2]+(r[2]-q[2])*t;pon(K+s*rincon*h,y,h,s);pon(K-s*rincon*h,y,h,-s)});return o}
+/* Un equipo se dibuja entero en su muro, con la luz de ese muro */
+let medias=[[205,205,205]];
+const cruza=i=>K!==null&&i.x<K-.01&&i.x+i.w>K+.01;
+const en=(i,fn)=>{const l=LADO,m=wallMean,s=muroDe(i.x+i.w/2);LADO=K===null||cruza(i)?null:s;wallMean=medias[s-1]||medias[0];try{return fn()}finally{LADO=l;wallMean=m}};
+/* La bandeja puede doblar la esquina: son dos tramos que se topan */
+const partes=i=>{if(!cruza(i))return[i];const b=i.x+i.w,c1=!izq,a={...i,w:K-i.x+(rincon<0&&c1?i.d:rincon>0&&!c1?-i.d:0)},x=K+(rincon>0&&c1?i.d:rincon<0&&!c1?-i.d:0);return[{...a,lado:izq?2:1},{...i,x,w:b-x,lado:izq?1:2}].filter(q=>q.w>.5)};
+const enParte=(q,fn)=>{if(!q.lado)return en(q,fn);const l=LADO,m=wallMean;LADO=q.lado;wallMean=medias[q.lado-1]||medias[0];try{return fn()}finally{LADO=l;wallMean=m}};
 const kAt=(x,y,z=0)=>{const a=P(x,y,z),b=P(x+1,y,z),c=P(x,y+1,z);return(Math.hypot(a[0]-b[0],a[1]-b[1])+Math.hypot(a[0]-c[0],a[1]-c[1]))/2};
 
 /* ---------- Dibujo proyectado ---------- */
 let g=null;
 const hex=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16));
 const C=(c,m=1,a=1)=>{const r=typeof c==='string'?hex(c):c;return`rgba(${r.map((v,i)=>{const t=clamp(wallMean[i]/205,.4,1.06);return Math.round(clamp(v*m*(1+(t-1)*S.tone),0,255))}).join()},${a})`};
-const path=(p,z)=>{g.beginPath();p.forEach((q,i)=>{const r=P(q[0],q[1],q[2]??z);i?g.lineTo(r[0],r[1]):g.moveTo(r[0],r[1])});g.closePath()};
+const path=(p,z)=>{g.beginPath();dobla(p,z,true).forEach((r,i)=>i?g.lineTo(r[0],r[1]):g.moveTo(r[0],r[1]));g.closePath()};
 const fill=(p,z,c)=>{path(p,z);g.fillStyle=c;g.fill()};
-const line=(p,z,c,w,close=true)=>{g.beginPath();p.forEach((q,i)=>{const r=P(q[0],q[1],q[2]??z);i?g.lineTo(...r):g.moveTo(...r)});if(close)g.closePath();g.strokeStyle=c;g.lineWidth=w;g.stroke()};
+const line=(p,z,c,w,close=true)=>{g.beginPath();dobla(p,z,close).forEach((r,i)=>i?g.lineTo(...r):g.moveTo(...r));if(close)g.closePath();g.strokeStyle=c;g.lineWidth=w;g.stroke()};
 const grad=(x0,y0,x1,y1,z,st)=>{const l=g.createLinearGradient(...P(x0,y0,z),...P(x1,y1,z));st.forEach(([o,c])=>l.addColorStop(o,c));return l};
 const rr=(x,y,w,h,r)=>{r=Math.min(r,w/2,h/2);if(r<.05)return[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];const o=[],N=r>2?10:5;[[x+w-r,y+r,-90],[x+w-r,y+h-r,0],[x+r,y+h-r,90],[x+r,y+r,180]].forEach(([a,b,s])=>{for(let i=0;i<=N;i++){const t=(s+90*i/N)*Math.PI/180;o.push([a+r*Math.cos(t),b+r*Math.sin(t)])}});return o};
 const circ=(x,y,r)=>rr(x-r,y-r,2*r,2*r,r);
@@ -208,7 +241,16 @@ function endp(e,o){ // o: otro extremo, para alinear t=null
  return{p:v?[i.x+i.w*t,e.s==='t'?i.y:i.y+i.h]:[e.s==='l'?i.x:i.x+i.w,i.y+i.h*t],d:DIR[e.s]};
 }
 const mid0=e=>{const i=e.i!==undefined&&it(e.i);return i?[i.x+i.w/2,i.y+i.h/2]:[e.x,e.y]};
+const vertical=(a,b)=>Math.abs(a[0]-b[0])<Math.abs(a[1]-b[1]);
+const limpia=p=>{const o=[...p],J=.6;for(let i=1;i<o.length-1;){const[a,b,c]=[o[i-1],o[i],o[i+1]],r=k=>Math.abs(a[k]-b[k])<J&&Math.abs(b[k]-c[k])<J;if(r(0)||r(1)){o.splice(i,1);i=Math.max(1,i-1)}else i++}return o};
+/* Recorrido con esquinas puestas a mano (c.w). Los extremos se alinean solos: al mover un equipo, el tubo sigue a escuadra */
+function conEsquinas(p,da,w,q,db){const n=w.length,f=w[0],l=w[n-1],av=da?!!da[1]:null,bv=db?!!db[1]:null,sale=av??(n>1?!vertical(f,w[1]):bv!==null?!bv:vertical(p,f)),llega=bv??(n>1?!vertical(w[n-2],l):!sale);
+ return limpia([p,sale?[p[0],f[1]]:[f[0],p[1]],...w,llega?[q[0],l[1]]:[l[0],q[1]],q])}
+/* Guarda las esquinas tal como se ven; si el recorrido automático da lo mismo, no hace falta guardarlas */
+function fijar(c){const r=route(c);if(!r)return;const w=r.pts.slice(1,-1).map(q=>[...q]);delete c.m;if(!w.length||(w.length===1&&(c.a.i!==undefined||c.b.i!==undefined)))delete c.w;else c.w=w}
+const correr=(c,dx,dy)=>{[c.a,c.b].forEach(e=>{if(e.x!==undefined){e.x+=dx;e.y+=dy}});if(c.w)c.w=c.w.map(q=>[q[0]+dx,q[1]+dy])};
 function route(c){
+ if(c.w?.length&&c.ty!=='cab'){const A=endp(c.a,c.w[0]),B=endp(c.b,c.w[c.w.length-1]);return A&&B?{pts:conEsquinas(A.p,A.d,c.w,B.p,B.d),mid:-1}:null}
  let A=endp(c.a,mid0(c.b)),B;if(!A)return null;B=endp(c.b,A.p);if(!B)return null;if(c.a.t==null&&c.a.i!==undefined)A=endp(c.a,B.p);
  const p=A.p,q=B.p,dx=Math.abs(p[0]-q[0]),dy=Math.abs(p[1]-q[1]);
  if(c.ty==='cab'){const da=A.d||[0,1],db=B.d||[0,-1],L=Math.max(5,Math.hypot(dx,dy)*.5),o=[];for(let i=0;i<=28;i++){const t=i/28,u=1-t,w=(j)=>u*u*u*p[j]+3*u*u*t*(p[j]+da[j]*L)+3*u*t*t*(q[j]+db[j]*L)+t*t*t*q[j];o.push([w(0)+Math.sin(t*Math.PI*2)*(da[1]&&db[1]?-1.6:0),w(1)])}return{pts:o,mid:-1}}
@@ -227,7 +269,7 @@ function tube(p,r,z,c){ // cilindro con luz desde arriba a la izquierda
 const MAT={emt:'#B9C0C4',pvc:'#9BA3A8',bco:'#EDEFEF'},WIRE={r:'#D5252B',k:'#24282B',a:'#4A5055',c:'#6E7E8A',g:'#4FA83D'};
 const colorOf=c=>S.lay.col?CIR[c.ty][1]:MAT[c.mat]||MAT.emt;
 function cond(c,sh){
- const r=route(c);if(!r)return;
+ const r=route(c);if(!r)return;wallMean=medias[muroDe(r.pts[0][0])-1]||medias[0];
  if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(S.lay.lin){if(!sh)line(p,4,WIRE[w],1.3*GL,false)}else if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else tube(p,R,4,WIRE[w])});return}
  if(S.lay.lin){if(!sh){g.lineJoin='round';line(r.pts,2,CIR[c.ty][1],2.2*GL,false)}return} // como líneas: del color del circuito
  const R=c.dia/20,z=R+.6,p=fillet(r.pts,R*4.2),k=kAt(...p[0]);
@@ -246,8 +288,8 @@ const box=i=>[i.x,i.y,i.x+i.w,i.y+i.h],hit2=(a,b,e=.5)=>a[0]<b[2]-e&&a[2]>b[0]+e
 const zoneOf=i=>[i.x-i.cl[0],i.y-i.cl[2],i.x+i.w+i.cl[1],i.y+i.h+i.cl[3]];
 function conflicts(){const o=[];S.items.forEach(a=>{if(!MAIN[a.k]&&a.k!=='zona')return;S.items.forEach(b=>{if(a===b)return;const zb=a.k==='zona';if(!MAIN[b.k]&&!(zb&&b.k!=='zona'))return;if(hit2(zoneOf(a),box(b)))o.push([a,b])})});return o}
 function chip(x,y,t,k,bg='rgba(255,255,255,.94)',fg='#082537'){g.font=`600 ${12*k}px Montserrat,Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(t).width+12*k,h=20*k;g.fillStyle=bg;g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,5*k);g.fill();g.fillStyle=fg;g.fillText(t,x,y+.5*k)}
-function hatch(i,c,k){const b=zoneOf(i),o=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]];g.save();fill(o,0,c+'2e');path(o,0);g.clip();g.beginPath();for(let s=b[0]-(b[3]-b[1]);s<b[2];s+=9){const p=P(s,b[3]),q=P(s+b[3]-b[1],b[1]);g.moveTo(...p);g.lineTo(...q)}g.strokeStyle=c+'88';g.lineWidth=1*k;g.stroke();g.restore();g.setLineDash([7*k,5*k]);line(o,0,c,1.8*k);g.setLineDash([])}
-function lineaPiso(k){const y=pisoDe(S);if(y===null)return;const X=S.items.flatMap(i=>[i.x,i.x+i.w]),a=Math.min(0,...X)-10,b=Math.max(S.cw,...X)+10,p=P(a,y),q=P(b,y),t=()=>{g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()};
+function hatch(i,c,k){const b=zoneOf(i),o=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]];g.save();fill(o,0,c+'2e');path(o,0);g.clip();g.beginPath();for(let s=b[0]-(b[3]-b[1]);s<b[2];s+=9){dobla([[s,b[3]],[s+b[3]-b[1],b[1]]],0,false).forEach((q,j)=>j?g.lineTo(...q):g.moveTo(...q))}g.strokeStyle=c+'88';g.lineWidth=1*k;g.stroke();g.restore();g.setLineDash([7*k,5*k]);line(o,0,c,1.8*k);g.setLineDash([])}
+function lineaPiso(k){const y=pisoDe(S);if(y===null)return;const X=S.items.flatMap(i=>[i.x,i.x+i.w]),a=Math.min(K!==null&&izq?-S.L.cw:0,...X)-10,b=Math.max(S.cw+(K!==null&&!izq?S.L.cw:0),...X)+10,F=dobla([[a,y],[b,y]],0,false),p=F[0],q=F[1],t=()=>{g.beginPath();F.forEach((r,j)=>j?g.lineTo(...r):g.moveTo(...r));g.stroke()};
  g.strokeStyle='rgba(8,37,55,.6)';g.lineWidth=3.4*k;t();g.setLineDash([10*k,5*k]);g.strokeStyle='#fff';g.lineWidth=1.6*k;t();g.setLineDash([]);
  const x=Math.max(p[0],0)+12*k,u=(x-p[0])/((q[0]-p[0])||1);g.font=`600 ${12*k}px Montserrat,Arial,sans-serif`;const w=g.measureText('NIVEL DE PISO ±0,00').width+12*k;chip(x+w/2,p[1]+(q[1]-p[1])*u-13*k,'NIVEL DE PISO ±0,00',k)}
 function leyenda(k,W,A){ // qué circuito es cada color: en el muro el rojo es batería y en los planos, subterránea
@@ -260,19 +302,26 @@ function scene(k,edit){
  S.items.forEach(i=>{const z=i.k==='zona';if(z?edit:(S.lay.clr&&i.cl.some(v=>v)))hatch(i,z||bad.has(i.id)?'#E5484D':'#FAB704',k)});
  lineaPiso(k);const vis=S.items.filter(i=>i.k!=='zona');
  S.cond.forEach(c=>cond(c,true));
- vis.forEach(i=>{if(i.fotoId&&imgs[i.fotoId]&&imgs[i.fotoId].alpha)return;const o=rr(i.x,i.y,i.w,i.h,radOf(i)),q=kAt(i.x+i.w/2,i.y+i.h/2),d=i.d;shadow(o,q,d*.22,d*.42,d*.9,.36);shadow(o,q,.4,.9,1.8,.5)});
+ vis.forEach(i=>{if(i.fotoId&&imgs[i.fotoId]&&imgs[i.fotoId].alpha)return;partes(i).forEach(i=>enParte(i,()=>{const o=rr(i.x,i.y,i.w,i.h,radOf(i)),q=kAt(i.x+i.w/2,i.y+i.h/2),d=i.d;shadow(o,q,d*.22,d*.42,d*.9,.36);shadow(o,q,.4,.9,1.8,.5)}))});
  S.cond.filter(c=>c.ty!=='cab').forEach(c=>cond(c));S.cond.filter(c=>c.ty==='cab').forEach(c=>cond(c));
- [...vis].sort((a,b)=>(a.k==='bpc'?0:1)-(b.k==='bpc'?0:1)).forEach(item);
+ [...vis].sort((a,b)=>(a.k==='bpc'?0:1)-(b.k==='bpc'?0:1)).forEach(i=>partes(i).forEach(q=>enParte(q,()=>item(q))));
  return cf;
 }
 const small=(el,m=1800)=>{const k=Math.min(1,m/Math.max(el.width,el.height)),c=document.createElement('canvas');c.width=el.width*k;c.height=el.height*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);return c};
 const hasA=c=>{const s=small(c,60),d=s.getContext('2d').getImageData(0,0,s.width,s.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]<40)n++;return n>d.length/4*.02};
-function measure(){const s=small(photo,120),x=s.getContext('2d'),d=x.getImageData(0,0,s.width,s.height).data,k=s.width/photo.width,q=S.quad.map(p=>[p[0]*k,p[1]*k]),px=[[],[],[]];
+function measure(){medias=[S.quad,...(S.L?[quadL(S)]:[])].map(medir);wallMean=medias[0]}
+function medir(Q){const s=small(photo,120),x=s.getContext('2d'),d=x.getImageData(0,0,s.width,s.height).data,k=s.width/photo.width,q=Q.map(p=>[p[0]*k,p[1]*k]),px=[[],[],[]];
  const ins=(X,Y)=>{for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];if((b[0]-a[0])*(Y-a[1])-(b[1]-a[1])*(X-a[0])<0)return false}return true};
  for(let y=0;y<s.height;y++)for(let X=0;X<s.width;X++)if(ins(X,y)){const o=(y*s.width+X)*4;for(let c=0;c<3;c++)px[c].push(d[o+c])}
- if(px[0].length>9)wallMean=px.map(a=>a.sort((m,n)=>m-n)[Math.floor(a.length*.6)])}
+ return px[0].length>9?px.map(a=>a.sort((m,n)=>m-n)[Math.floor(a.length*.6)]):medias[0]}
 
 const kids=i=>S.items.filter(k=>k.par===i.id);
+/* Ningún equipo queda a caballo de la arista (la bandeja y las zonas sí pueden): pasa al muro donde está su centro, o al que indique dir. Devuelve cuánto se corrió */
+function encaja(i,dir=0){const k=aristaDe(S);if(k===null||i.k==='bpc'||i.k==='zona'||i.x>=k||i.x+i.w<=k)return 0;const d=((dir?dir>0:i.x+i.w/2>=k)?k:k-i.w)-i.x;i.x+=d;return d}
+const encajar=(i,dir)=>{const d=encaja(i,dir);if(d)kids(i).forEach(k=>{k.x+=d})};
+function encajarTodo(){S=proyecto().muro;S.items.filter(i=>!i.par).forEach(i=>encajar(i));S.items.filter(i=>i.par).forEach(i=>encaja(i))}
+/* Cambia el ancho del primer muro: lo que está en el segundo se corre con la arista */
+function ancho(n){S=proyecto().muro;const k=aristaDe(S),d=n-S.cw;S.cw=n;if(k===null||S.L.lado==='izq')return;S.items.forEach(i=>{if(i.x+i.w/2>k)i.x+=d});S.cond.forEach(c=>{[c.a,c.b].forEach(e=>{if(e.x>k)e.x+=d});c.w?.forEach(q=>{if(q[0]>k)q[0]+=d})});encajarTodo()}
 function snapMove(i,x,y){
  guides=[];const T=1.6,o=S.items.filter(b=>b!==i&&b.par!==i.id&&b.k!=='zona');let bx=null,by=null;
  o.forEach(b=>{[[b.x,x],[b.x+b.w,x+i.w],[b.x+b.w/2,x+i.w/2],[b.x+b.w,x],[b.x,x+i.w]].forEach(([t,s])=>{const d=t-s;if(Math.abs(d)<T&&(!bx||Math.abs(d)<Math.abs(bx.d)))bx={d,t,b}});
@@ -285,7 +334,7 @@ function snapMove(i,x,y){
 }
 const hitItem=p=>{for(let j=S.items.length-1;j>=0;j--){const i=S.items[j],[x,y]=unP(...p,i.d);if(x>=i.x&&x<=i.x+i.w&&y>=i.y&&y<=i.y+i.h)return i}return null};
 const segD=(p,a,b)=>{const l=(b[0]-a[0])**2+(b[1]-a[1])**2,t=l?clamp(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/l,0,1):0;return Math.hypot(p[0]-a[0]-t*(b[0]-a[0]),p[1]-a[1]-t*(b[1]-a[1]))};
-function hitCond(p,r0){let best=null;S.cond.forEach(c=>{const r=route(c);if(!r)return;const q=r.pts.map(a=>P(...a,2));for(let j=0;j<q.length-1;j++){const d=segD(p,q[j],q[j+1])-(c.ty==='cab'?0:c.dia/20*kAt(...r.pts[0]));if(d<r0&&(!best||d<best.d))best={d,c,j,r}}});return best}
+function hitCond(p,r0){let best=null;S.cond.forEach(c=>{const r=route(c);if(!r)return;for(let j=0;j<r.pts.length-1;j++){const q=dobla([r.pts[j],r.pts[j+1]],2,false),d=Math.min(...q.slice(1).map((b,n)=>segD(p,q[n],b)))-(c.ty==='cab'?0:c.dia/20*kAt(...r.pts[0]));if(d<r0&&(!best||d<best.d))best={d,c,j,r}}});return best}
 const anchor=(p,reach)=>ancla(unP(...p,3),reach);
 function ancla(w,reach=5){let b=null;S.items.forEach(i=>{if(i.k==='zona')return;const c=[clamp(w[0],i.x,i.x+i.w),clamp(w[1],i.y,i.y+i.h)];if(Math.hypot(c[0]-w[0],c[1]-w[1])>reach)return;
  [['l',Math.abs(w[0]-i.x)],['r',Math.abs(w[0]-i.x-i.w)],['t',Math.abs(w[1]-i.y)],['b',Math.abs(w[1]-i.y-i.h)]].forEach(([s,d])=>{if(!b||d<b.d)b={d,e:{i:i.id,s,t:clamp(s==='l'||s==='r'?(w[1]-i.y)/i.h:(w[0]-i.x)/i.w,.08,.92)}}})});return b?b.e:fr(w[0],w[1])}
@@ -294,76 +343,112 @@ function ancla(w,reach=5){let b=null;S.items.forEach(i=>{if(i.k==='zona')return;
 const ID={s:1,x:0,y:0};
 function prep(){ // toma el muro del proyecto abierto y recalcula la perspectiva si cambió
  S=proyecto().muro;photo=img(S.foto);if(!photo||!S.quad)return false;V=ID;
- const k=JSON.stringify([S.foto,photo.width,S.quad,S.cw,S.ch]);if(k!==clave){if(!clave.startsWith(JSON.stringify([S.foto]).slice(0,-1)))H=null;clave=k;calib();if(!drag)measure()}
+ const k=JSON.stringify([S.foto,photo.width,S.quad,S.cw,S.ch,S.L]);if(k!==clave){if(!clave.startsWith(JSON.stringify([S.foto]).slice(0,-1)))H=null;clave=k;calib();if(!drag)measure()}
  return!!H}
-const nuevo=()=>{const h=herramienta();if(!h.t.startsWith('mcan:'))return null;const[ty,cols]=h.t.slice(5).split('-');return{ty,cols,a:h.a,p:h.p}};
+const nuevo=()=>{const h=herramienta();if(!h.t.startsWith('mcan:'))return null;const[ty,cols]=h.t.slice(5).split('-');return{ty,cols,a:h.a,p:h.p,q:h.q||[]}};
 const colorDe=n=>n.ty==='cab'?WIRE[n.cols[0]]:CIR[n.ty][1];
 const tipoDe=v=>v?.anchoCm===42.5?'lc0':v?.anchoCm===49?'map0':null;
 // Los inversores del muro llevan el modelo elegido en Equipos cuando el cuerpo es el mismo
 function nombrar(){S=proyecto().muro;const I=invSel();S.items.filter(i=>i.k==='inv'&&!i.modelo).forEach((i,j)=>{const v=I[j]||I[0];if(v?.anchoCm&&(i.elegido||tipoDe(v)===i.c))Object.assign(i,{n:v.modelo.replace('Huawei ','Inversor ')},i.elegido?{w:v.anchoCm,h:v.altoCm}:{})})}
 function usar(n){
  if(!prep())return;const[,w,fn]=PRE[n];S.items=S.items.filter(i=>i.k==='zona');S.cond=[];const z=new Set(S.items.map(i=>i.id));fn();
- const full=S.modoEsc!=='linea'&&S.ch>=190&&S.ch<=320&&S.cw>=120,c=full?[S.cw/2,0]:unP(photo.width/2,photo.height/2),dx=c[0]-w/2,piso=pisoDe(S),dy=piso!==null?piso-PISO:full?S.ch-PISO:c[1]-100;
+ const ar=aristaDe(S),L=ar===null?0:corte(S.items.filter(i=>!z.has(i.id)),w),full=S.modoEsc!=='linea'&&S.ch>=190&&S.ch<=320&&(S.cw>=120||ar!==null),c=full?[S.cw/2,0]:unP(photo.width/2,photo.height/2),dx=ar===null?c[0]-w/2:ar-L,piso=pisoDe(S),dy=piso!==null?piso-PISO:full?S.ch-PISO:c[1]-100;
  S.items.forEach(i=>{if(!z.has(i.id)){i.x+=dx;i.y+=dy}});
  S.cond.forEach(k=>[k.a,k.b].forEach(e=>{if(e.x!==undefined){e.x+=dx;e.y+=dy;if(full&&Math.abs(e.y-dy)<.1)e.y=0}}));
- sel=null;nombrar();if(w>S.cw&&full)aviso(`Este emplazamiento usa ${f1(w)} cm y el rectángulo mide ${f1(S.cw)} cm.`,true)}
-function agregar(c,q,o={}){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,elegido:true,...(v.cl?{cl:[...v.cl]}:{})})}else i=mk(c,0,0,o);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;if(i.k==='bat'&&pisoDe(S)!==null)i.y=pisoDe(S)-i.h;sel=i.id;return i}
+ sel=null;nombrar();if(ar!==null){encajarTodo();const[a,b]=S.L.lado==='izq'?[S.L.cw,S.cw]:[S.cw,S.L.cw];if(L>a+.5||w-L>b+.5)aviso(`Este emplazamiento usa ${f1(L)} cm a la izquierda de la esquina y ${f1(w-L)} cm a la derecha; los muros miden ${f1(a)} y ${f1(b)} cm.`,true)}
+ else if(w>S.cw&&full)aviso(`Este emplazamiento usa ${f1(w)} cm y el rectángulo mide ${f1(S.cw)} cm.`,true)}
+/* Por dónde se dobla un emplazamiento en la L: antes del tablero, como en los planos en esquina; si no hay, entre dos equipos */
+function corte(I,w){const t=I.find(i=>i.k==='tab');if(t)return t.x;const J=I.filter(i=>i.k!=='bpc'),x=J.map(i=>i.x).filter(v=>v>1&&!J.some(i=>i.x<v-.1&&i.x+i.w>v+.1)&&J.some(i=>i.x<v));return x.sort((a,b)=>Math.abs(a-w/2)-Math.abs(b-w/2))[0]??w}
+function agregar(c,q,o={}){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,elegido:true,...(v.cl?{cl:[...v.cl]}:{})})}else i=mk(c,0,0,o);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;if(i.k==='bat'&&pisoDe(S)!==null)i.y=pisoDe(S)-i.h;encaja(i);sel=i.id;return i}
 // Caja DC, caja AC y sus cables, a la misma distancia que en los planos. false si el inversor ya tiene cajas
 function conCajas(id){S=proyecto().muro;const i=it(id);if(i?.k!=='inv'||kids(i).some(k=>k.k==='caja'))return false;cajas(i,{ac:1,bat:tiene('bat'),sinTubos:true});return true}
 /* Extremos de un cable a la vista: sale por abajo de un equipo y entra por arriba del otro, o por los lados si están a la misma altura */
 function ladosCable(a,b,wa,wb){const A=it(a.i),B=it(b.i),pon=(e,i,s,w)=>{e.s=s;e.t=clamp(s==='l'||s==='r'?(w[1]-i.y)/i.h:(w[0]-i.x)/i.w,.08,.92)};if(!A||!B)return;const s=B.y>=A.y+A.h-1?'bt':A.y>=B.y+B.h-1?'tb':A.x<B.x?'rl':'lr';pon(a,A,s[0],wa);pon(b,B,s[1],wb)}
 function borrar(){S=proyecto().muro;const id=sel;S.items=S.items.filter(i=>i.id!==id);S.items.forEach(i=>{if(i.par===id)delete i.par});S.cond=S.cond.filter(c=>c.id!==id&&c.a.i!==id&&c.b.i!==id);sel=null}
 function duplicar(){S=proyecto().muro;const i=it(sel),c=S.cond.find(c=>c.id===sel);if(!i&&!c)return;const n=JSON.parse(JSON.stringify(i||c));n.id=S.id++;
- if(i){n.x+=8;n.y+=8;delete n.par;S.items.push(n)}else{const s=c.dia/10*2;[n.a,n.b].forEach(q=>{if(q.i===undefined){q.x+=s;q.y+=s}else if(q.t!=null){const j=it(q.i);q.t=clamp(q.t+s/(q.s==='t'||q.s==='b'?j.w:j.h),.05,.95)}});n.m=(n.m||0)+s;S.cond.push(n)}sel=n.id}
+ if(i){n.x+=8;n.y+=8;delete n.par;encaja(n);S.items.push(n)}else{const s=c.dia/10*2;[n.a,n.b].forEach(q=>{if(q.i===undefined){q.x+=s;q.y+=s}else if(q.t!=null){const j=it(q.i);q.t=clamp(q.t+s/(q.s==='t'||q.s==='b'?j.w:j.h),.05,.95)}});if(n.w)n.w=n.w.map(q=>[q[0]+s,q[1]+s]);else n.m=(n.m||0)+s;S.cond.push(n)}sel=n.id}
 function modulos(id,n){S=proyecto().muro;const i=it(id),b=i.y+i.h;i.mod=n;i.h=batH(i);i.y=b-i.h}
-function mover(dx,dy){S=proyecto().muro;const i=it(sel);if(!i)return false;[i,...kids(i)].forEach(k=>{k.x+=dx;k.y+=dy});return true}
+function mover(dx,dy){S=proyecto().muro;const i=it(sel);if(!i)return false;[i,...kids(i)].forEach(k=>{k.x+=dx;k.y+=dy});encajar(i,Math.sign(dx));return true}
 function agarra(p0,r){
  const p=[p0.x,p0.y],h=herramienta();S=proyecto().muro;drag=null;if(!S.quad)return false;const ok=prep();
- if(h.t==='mcal'){let b=0,m=1e9;S.quad.forEach((q,j)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<m){m=d;b=j}});if(m>r*4)return false;drag={c:b,o:[S.quad[b][0]-p[0],S.quad[b][1]-p[1]]};return true}
+ if(h.t==='mcal'){let b=0,m=1e9;const Q=puntosCal();Q.forEach((q,j)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<m){m=d;b=j}});if(m>r*4)return false;drag={c:b,o:[Q[b][0]-p[0],Q[b][1]-p[1]]};return true}
  if(!ok||h.t.startsWith('mcan:')||h.t.startsWith('mpon:'))return false;
  if(h.t==='mtodo'){drag={all:unP(...p)};return true}
- const sc=S.cond.find(c=>c.id===sel);if(sc){const q=route(sc);if(q)for(const[k,e]of[['a',q.pts[0]],['b',q.pts[q.pts.length-1]]]){const s=P(...e,2);if(Math.hypot(s[0]-p[0],s[1]-p[1])<r*1.4){drag={end:k,cd:sc};return true}}}
+ const sc=S.cond.find(c=>c.id===sel);if(sc){const q=route(sc);if(q)for(const[k,e]of[['a',q.pts[0]],['b',q.pts[q.pts.length-1]]]){const s=P(...e,2);if(Math.hypot(s[0]-p[0],s[1]-p[1])<r*1.4){drag={end:k,cd:sc};return true}}
+  if(q&&sc.ty!=='cab')for(let j=1;j<q.pts.length-1;j++){const s=P(...q.pts[j],2);if(Math.hypot(s[0]-p[0],s[1]-p[1])<r){const w=unP(...p);drag={esq:j,cd:sc,o:[q.pts[j][0]-w[0],q.pts[j][1]-w[1]]};return true}}}
  const i=hitItem(p),c=hitCond(p,r*.65);
  if(i&&i.k!=='zona'||i&&!c){sel=i.id;const w=unP(...p,i.d);drag={it:i,o:[w[0]-i.x,w[1]-i.y],k:kids(i).map(k=>[k,k.x-i.x,k.y-i.y])};return true}
  if(c){sel=c.c.id;const a=c.r.pts[c.j],b=c.r.pts[c.j+1];drag=c.c.ty==='cab'?{nada:1}:{cd:c.c,j:c.j,mid:c.r.mid,n:c.r.pts.length,v:Math.abs(a[0]-b[0])<Math.abs(a[1]-b[1]),w:unP(...p)};return true}
  return false}
+const puntosCal=()=>S.L?[...S.quad,...S.L.q]:S.quad;
+ const mueveExt=(q,eje,d)=>{if(q.i===undefined){q[eje?'y':'x']+=d;return}const i=it(q.i),sv=q.s==='t'||q.s==='b';if(sv===!eje&&q.t!=null)q.t=clamp(q.t+d/(eje?i.h:i.w),.05,.95)};
+/* Lleva un extremo a la coordenada v y devuelve hasta dónde llegó (un equipo solo deja correrlo por su borde) */
+const extA=(q,eje,v)=>{const o=eje?[0,v]:[v,0];mueveExt(q,eje,v-endp(q,o).p[eje]);return endp(q,o).p[eje]};
+function mueveEsquina(c,j,x,y){const R=drag.base,n=R.length,vp=vertical(R[j-1],R[j]),t=[x,y];
+ [[j-1,vp?0:1,c.a,0],[j+1,vp?1:0,c.b,n-1]].forEach(([m,eje,ext,fin])=>{if(m!==fin)[j-2,j+2].forEach(s=>{if(R[s]&&(s<j)===(m<j)&&Math.abs(t[eje]-R[s][eje])<1.5)t[eje]=R[s][eje]});if(m===fin)t[eje]=extA(ext,eje,t[eje]);else c.w[m-1][eje]=t[eje]});c.w[j-1]=t}
+function mueveTramo(c,j,eje,v){const R=drag.base,n=R.length;if(j>0&&j<n-2)[R[j-1],R[j+2]].forEach(q=>{if(Math.abs(q[eje]-v)<1.5)v=q[eje]});
+ if(j===0)v=extA(c.a,eje,v);if(j===n-2)v=extA(c.b,eje,v);if(j>0)c.w[j-1][eje]=v;if(j<n-2)c.w[j][eje]=v}
 let raf=0;const pinta=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;visor.pintar()})};
 function arrastra(p0){
  const p=[p0.x,p0.y];if(!drag||drag.nada)return;S=proyecto().muro;V=ID;
- if(drag.c!==undefined)S.quad[drag.c]=[clamp(p[0]+drag.o[0],-photo.width*.5,photo.width*1.5),clamp(p[1]+drag.o[1],-photo.height*.5,photo.height*1.5)];
- else if(drag.all){const w=unP(...p),d=[w[0]-drag.all[0],w[1]-drag.all[1]];drag.all=w;S.items.forEach(i=>{if(i.k!=='zona'){i.x+=d[0];i.y+=d[1]}});S.cond.forEach(c=>[c.a,c.b].forEach(q=>{if(q.x!==undefined){q.x+=d[0];q.y+=d[1]}}))}
- else if(drag.it){const i=drag.it,w=unP(...p,i.d),[x,y]=snapMove(i,w[0]-drag.o[0],w[1]-drag.o[1]);i.x=x;i.y=y;drag.k.forEach(([k,a,b])=>{k.x=x+a;k.y=y+b})}
+ if(drag.c!==undefined)(drag.c>3?S.L.q:S.quad)[drag.c%4]=[clamp(p[0]+drag.o[0],-photo.width*.5,photo.width*1.5),clamp(p[1]+drag.o[1],-photo.height*.5,photo.height*1.5)];
+ else if(drag.all){const w=unP(...p),d=[w[0]-drag.all[0],w[1]-drag.all[1]];drag.all=w;S.items.forEach(i=>{if(i.k!=='zona'){i.x+=d[0];i.y+=d[1]}});S.cond.forEach(c=>correr(c,...d))}
+ else if(drag.it){const i=drag.it,w=unP(...p,i.d),[x,y]=snapMove(i,w[0]-drag.o[0],w[1]-drag.o[1]);i.x=x;i.y=y;if(encaja(i))guides=[];drag.k.forEach(([k,a,b])=>{k.x=i.x+a;k.y=y+b})}
  else if(drag.end){const o=drag.end==='a'?'b':'a',n=anchor(p);if(n.i===undefined||n.i!==drag.cd[o].i)drag.cd[drag.end]=n}
- else if(drag.cd){const c=drag.cd,w=unP(...p),a=drag.v?0:1,d=w[a]-drag.w[a];drag.w=w;const mv=q=>{if(q.i===undefined){q[a?'y':'x']+=d;return}const i=it(q.i),sv=q.s==='t'||q.s==='b';if(sv===!a&&q.t!=null)q.t=clamp(q.t+d/(a?i.h:i.w),.05,.95)};
+ else if(drag.esq||drag.cd?.w){const c=drag.cd,w=unP(...p);if(!drag.base){drag.base=route(c).pts.map(q=>[...q]);c.w=drag.base.slice(1,-1).map(q=>[...q]);delete c.m}
+  if(drag.esq)mueveEsquina(c,drag.esq,w[0]+drag.o[0],w[1]+drag.o[1]);else{const a=drag.v?0:1;mueveTramo(c,drag.j,a,drag.base[drag.j][a]+w[a]-drag.w[a])}}
+ else if(drag.cd){const c=drag.cd,w=unP(...p),a=drag.v?0:1,d=w[a]-drag.w[a];drag.w=w;const mv=q=>mueveExt(q,a,d);
   if(drag.j===drag.mid)c.m=(c.m||0)+d;else{if(drag.j===0)mv(c.a);if(drag.j===drag.n-2)mv(c.b)}}
  pinta()}
-function suelta(){const m=drag&&drag.c!==undefined;drag=null;guides=[];if(m)clave=clave.replace(/.$/,'')}
+function suelta(){const m=drag&&drag.c!==undefined;if(drag?.all)encajarTodo();if(drag?.cd?.w)fijar(drag.cd);drag=null;guides=[];if(m)clave=clave.replace(/.$/,'')}
 // Devuelve true si cambió el diseño
 function toca(p0){
  const p=[p0.x,p0.y],h=herramienta(),n=nuevo();guides=[];if(drag){drag=null;return false}if(!prep())return false;
  if(!n){if(h.t==='sel')sel=null;return false}
- const a=anchor(p);if(!n.a){h.a=a;h.p=endp(a,[0,0]).p;h.w=unP(...p,3);return false}
+ const a=anchor(p);if(!n.a){h.a=a;h.p=endp(a,[0,0]).p;h.w=unP(...p,3);h.q=[];return false}
  if(a.i!==undefined&&a.i===n.a.i){aviso('Elige un destino distinto del origen.',true);return false}
- if(n.ty==='cab')ladosCable(n.a,a,h.w,unP(...p,3));sel=mc(n.ty,n.a,a,n.cols?{cols:n.cols}:{}).id;h.t='sel';delete h.a;delete h.p;return true}
+ if(n.ty!=='cab'&&a.i===undefined){const q=recto(n,unP(...p,3)),u=n.q[n.q.length-1]||n.p;if(Math.hypot(q[0]-u[0],q[1]-u[1])>1)h.q=[...n.q,q];return false} // en el muro: una esquina más
+ if(n.ty==='cab')ladosCable(n.a,a,h.w,unP(...p,3));return cerrar(n,a)}
+function cerrar(n,b){const h=herramienta(),c=mc(n.ty,n.a,b,n.cols?{cols:n.cols}:n.q.length?{w:n.q}:{});if(c.w)fijar(c);sel=c.id;h.t='sel';delete h.a;delete h.p;delete h.q;return true}
+/* Mientras se traza: el tramo siguiente va a escuadra desde la última esquina; el primero, según el lado del equipo de donde sale */
+function recto(n,w){const u=n.q[n.q.length-1]||n.p,v=!n.q.length&&n.a.i!==undefined?n.a.s==='t'||n.a.s==='b':vertical(u,w);return v?[u[0],w[1]]:[w[0],u[1]]}
+const trazando=()=>{const n=nuevo();return!!(n?.a&&n.q.length&&n.ty!=='cab')};
+function terminar(){const n=nuevo();S=proyecto().muro;if(!trazando())return false;const u=n.q[n.q.length-1];return cerrar({...n,q:n.q.slice(0,-1)},fr(...u))} // termina en el muro, en la última esquina
+/* Lo trazado más el tramo que sigue al cursor, en px de la foto */
+function previa(p0){const n=nuevo();if(!n?.a||n.ty==='cab'||!prep())return null;const p=[p0.x,p0.y],b=anchor(p),e=b.i!==undefined&&b.i!==n.a.i,w=unP(...p,3);
+ const pts=e?route({ty:n.ty,a:n.a,b,w:n.q})?.pts:[n.p,...n.q,recto(n,w)];return pts&&{pts:dobla(pts,2,false),esq:n.q.map(q=>P(...q,2)),color:colorDe(n)}}
+/* Agrega un escalón (2 esquinas) en el tramo tocado, o en el más largo de la canalización elegida. Un tramo recto entre dos extremos fijos hace un rodeo (4) */
+function doblar(p0,r){
+ if(!prep())return false;let c,j,w;if(p0){const h=hitCond([p0.x,p0.y],r);if(!h||h.c.ty==='cab')return false;c=h.c;j=h.j;w=unP(p0.x,p0.y)}else{c=S.cond.find(c=>c.id===sel);if(!c||c.ty==='cab')return false}
+ const R=route(c)?.pts,l=k=>Math.hypot(R[k+1][0]-R[k][0],R[k+1][1]-R[k][1]);if(!R)return false;if(!p0){j=0;for(let k=1;k<R.length-1;k++)if(l(k)>l(j))j=k;w=[(R[j][0]+R[j+1][0])/2,(R[j][1]+R[j+1][1])/2]}
+ const a=R[j],b=R[j+1],n=R.length,L=l(j),e=vertical(a,b)?1:0,o=1-e,D=Math.max(12,c.dia*.35),pt=(x,y)=>e?[y,x]:[x,y];if(L<15){aviso('Ese tramo es muy corto para agregarle esquinas.',true);return false}
+ const s=clamp(w[e],Math.min(a[e],b[e])+L*.25,Math.max(a[e],b[e])-L*.25),B=a[o],hacia=v=>{const d=v-B;return B+(Math.abs(d)>2*D?1:-1)*(Math.sign(d)||1)*D};let W;
+ if(j+1<n-1){const y=hacia(R[j+2][o]);W=[...R.slice(1,j+1),pt(s,B),pt(s,y),pt(b[e],y),...R.slice(j+2,n-1)]}
+ else if(j>0){const y=hacia(R[j-1][o]);W=[...R.slice(1,j),pt(a[e],y),pt(s,y),pt(s,B)]}
+ else{const q=Math.min(L*.2,15)*Math.sign(b[e]-a[e]);W=[pt(s-q,B),pt(s-q,B+D),pt(s+q,B+D),pt(s+q,B)]}
+ c.w=W.map(q=>[...q]);delete c.m;sel=c.id;return true}
+function simple(){S=proyecto().muro;const c=S.cond.find(c=>c.id===sel);if(!c)return;delete c.w;delete c.m}
+const hay=(p0,r)=>{if(!prep())return false;const p=[p0.x,p0.y],i=hitItem(p);return!!(i&&i.k!=='zona')||!!hitCond(p,r*.65)}; // ¿hay un equipo o una canalización en ese punto?
+const nEsquinas=c=>{S=proyecto().muro;return Math.max(0,(route(c)?.pts.length||2)-2)};
 function dibujar(c,im,edita){
  if(im)c.drawImage(im,0,0);if(!prep()&&herramienta().t!=='mcal')return;const t=c.getTransform(),h=herramienta(),W=c.canvas.width,A=c.canvas.height;
  g=c;D=edita?visor.d||1:1;V={s:t.a,x:t.e,y:t.f};const k=edita?D:Math.max(Math.max(W,A)/1300,visor.k||0);GL=k;let bad='',msg='';g.save();g.setTransform(1,0,0,1,0,0);g.imageSmoothingQuality='high';
- if(edita&&h.t==='mcal'){const q=S.quad.map(p=>[p[0]*V.s+V.x,p[1]*V.s+V.y]),ok=H&&convex(S.quad);
-  g.fillStyle='rgba(4,24,34,.45)';g.beginPath();g.rect(0,0,W,A);q.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill('evenodd');
-  if(ok){g.strokeStyle='rgba(250,183,4,.5)';g.lineWidth=k;g.beginPath();for(let i=1;i<6;i++){g.moveTo(...P(S.cw*i/6,0));g.lineTo(...P(S.cw*i/6,S.ch));g.moveTo(...P(0,S.ch*i/6));g.lineTo(...P(S.cw,S.ch*i/6))}g.stroke()}
-  g.beginPath();q.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.strokeStyle=ok?'#FAB704':'#E5484D';g.lineWidth=2.5*k;g.stroke();
+ if(edita&&h.t==='mcal'){const q=puntosCal().map(p=>[p[0]*V.s+V.x,p[1]*V.s+V.y]),ok=H&&esquinasOk(),der=S.L&&S.L.lado==='der',M4=[[0,1,2,3],...(S.L?[der?[1,4,5,2]:[4,0,3,5]]:[])].map(r=>r.map(j=>q[j])),marco=()=>M4.forEach(r=>{r.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath()});
+  g.fillStyle='rgba(4,24,34,.45)';g.beginPath();g.rect(0,0,W,A);marco();g.fill('evenodd');
+  if(ok){g.strokeStyle='rgba(250,183,4,.5)';g.lineWidth=k;g.beginPath();for(let i=1;i<6;i++){g.moveTo(...P(S.cw*i/6,0));g.lineTo(...P(S.cw*i/6,S.ch));g.moveTo(...P(0,S.ch*i/6));g.lineTo(...P(S.cw,S.ch*i/6));if(K!==null&&S.L){const u=izq?-1:1;g.moveTo(...P(K+u*S.L.cw*i/6,0));g.lineTo(...P(K+u*S.L.cw*i/6,S.ch));g.moveTo(...P(K,S.ch*i/6));g.lineTo(...P(K+u*S.L.cw,S.ch*i/6))}}g.stroke()}
+  g.beginPath();marco();g.strokeStyle=ok?'#FAB704':'#E5484D';g.lineWidth=2.5*k;g.stroke();
   q.forEach(p=>{g.beginPath();g.arc(p[0],p[1],10*k,0,7);g.fillStyle='rgba(8,37,55,.55)';g.fill();g.strokeStyle='#fff';g.lineWidth=2.5*k;g.stroke();g.beginPath();g.arc(p[0],p[1],2*k,0,7);g.fillStyle='#FAB704';g.fill()});
-  const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];chip(...m(q[0],q[1]),f1(S.cw)+' cm',k);chip(...m(q[0],q[3]),f1(S.ch)+' cm',k);
-  if(drag&&drag.c!==undefined){const c=S.quad[drag.c],p=q[drag.c],R=62*k,left=p[0]<W/2,lx=left?W-R-14*k:R+14*k,ly=R+14*k,zs=V.s*3.2;g.save();g.beginPath();g.arc(lx,ly,R,0,7);g.fillStyle='#041822';g.fill();g.clip();g.drawImage(photo,lx-c[0]*zs,ly-c[1]*zs,photo.width*zs,photo.height*zs);g.strokeStyle='#FAB704';g.lineWidth=1.2*k;g.beginPath();[[1,0],[0,1]].forEach(([a,b])=>{g.moveTo(lx-R*a,ly-R*b);g.lineTo(lx+R*a,ly+R*b)});g.stroke();g.restore();g.beginPath();g.arc(lx,ly,R,0,7);g.strokeStyle='#fff';g.lineWidth=3*k;g.stroke()}
+  const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];chip(...m(q[0],q[1]),f1(S.cw)+' cm',k);chip(...m(q[0],q[3]),f1(S.ch)+' cm',k);if(S.L)chip(...m(q[der?1:0],q[4]),f1(S.L.cw)+' cm',k);
+  if(drag&&drag.c!==undefined){const c=puntosCal()[drag.c],p=q[drag.c],R=62*k,left=p[0]<W/2,lx=left?W-R-14*k:R+14*k,ly=R+14*k,zs=V.s*3.2;g.save();g.beginPath();g.arc(lx,ly,R,0,7);g.fillStyle='#041822';g.fill();g.clip();g.drawImage(photo,lx-c[0]*zs,ly-c[1]*zs,photo.width*zs,photo.height*zs);g.strokeStyle='#FAB704';g.lineWidth=1.2*k;g.beginPath();[[1,0],[0,1]].forEach(([a,b])=>{g.moveTo(lx-R*a,ly-R*b);g.lineTo(lx+R*a,ly+R*b)});g.stroke();g.restore();g.beginPath();g.arc(lx,ly,R,0,7);g.strokeStyle='#fff';g.lineWidth=3*k;g.stroke()}
   if(!ok)bad='Las esquinas se cruzan. Ordénalas como un rectángulo.';
  }else{const cf=scene(k,edita)||[];
   if(edita){const n=nuevo();
   guides.forEach(q=>{g.setLineDash([6*k,4*k]);line([q[0],q[1]],0,'#FAB704',1.5*k,false);g.setLineDash([]);if(q[2]){const a=P(...q[0]),b=P(...q[1]);chip((a[0]+b[0])/2,(a[1]+b[1])/2,q[2],k)}});
   const o=sel&&it(sel),c=sel&&S.cond.find(c=>c.id===sel);
-  if(o){line(rr(o.x-1,o.y-1,o.w+2,o.h+2,Math.min(radOf(o)+1,9)),o.d,'#FAB704',2.2*k)}
-  if(c){const r=route(c);if(r){line(r.pts,c.ty==='cab'?4:c.dia/20,'#FAB704',2*k,false);[r.pts[0],r.pts[r.pts.length-1]].forEach(p=>{const q=P(...p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#FAB704';g.lineWidth=3*k;g.stroke()})}}
+  if(o)en(o,()=>line(rr(o.x-1,o.y-1,o.w+2,o.h+2,Math.min(radOf(o)+1,9)),o.d,'#FAB704',2.2*k));
+  if(c){const r=route(c);if(r){line(r.pts,c.ty==='cab'?4:c.dia/20,'#FAB704',2*k,false);if(c.ty!=='cab')r.pts.slice(1,-1).forEach(p=>{const q=P(...p,2);g.fillStyle='#FAB704';g.strokeStyle='#082537';g.lineWidth=1.2*k;g.beginPath();g.rect(q[0]-4.5*k,q[1]-4.5*k,9*k,9*k);g.fill();g.stroke()});[r.pts[0],r.pts[r.pts.length-1]].forEach(p=>{const q=P(...p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#FAB704';g.lineWidth=3*k;g.stroke()})}}
   if(n&&n.p){const q=P(...n.p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle=colorDe(n);g.fill();g.strokeStyle='#fff';g.lineWidth=2*k;g.stroke()}
-  if(cf.length)bad=textoConflicto(cf[0]);msg=n?(n.a?'Toca el destino':'Toca el origen'):h.t==='mtodo'?'Arrastra un punto para mover todo el conjunto':''}
+  if(cf.length)bad=textoConflicto(cf[0]);msg=n?(!n.a?'Toca el origen':n.ty==='cab'?'Toca el destino':n.q.length?'Otra esquina, el equipo de destino o Enter para terminar':'Toca el destino, o el muro para poner una esquina'):h.t==='mtodo'?'Arrastra un punto para mover todo el conjunto':''}
  }
  if((S.lay.col||S.lay.lin)&&visor.leyenda!==false&&h.t!=='mcal')leyenda(k,W,A);
  if(edita&&(msg||bad))chip(W/2,24*D,msg||bad,D,msg?'#FAB704':'#B42318',msg?'#082537':'#fff');
@@ -371,9 +456,9 @@ function dibujar(c,im,edita){
 const textoConflicto=([a,b])=>a.k==='zona'?`${b.n} invade ${a.n.toLowerCase()}`:hit2(box(a),box(b))?`${a.n} y ${b.n} se superponen`:`${b.n} invade la holgura de ${a.n}`;
 function imagen(im){ // foto a tamaño completo, con los equipos dibujados en alta resolución
  const L=Math.max(im.width,im.height);let s=clamp(2800/L,1,3);s=Math.min(s,Math.sqrt(16e6/(im.width*im.height)));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.setTransform(s,0,0,s,0,0);dibujar(x,im,false);return c}
-function cubicacion(){S=proyecto().muro;const r={};S.cond.forEach(c=>{if(c.ty==='cab')return;const p=route(c);if(!p)return;const k=c.ty+c.dia,o=r[k]||(r[k]={ty:c.ty,dia:+c.dia,l:0,b:0});for(let j=1;j<p.pts.length;j++)o.l+=Math.hypot(p.pts[j][0]-p.pts[j-1][0],p.pts[j][1]-p.pts[j-1][1]);o.b+=p.pts.length-2});return Object.values(r)}
+function cubicacion(){S=proyecto().muro;const r={};S.cond.forEach(c=>{if(c.ty==='cab')return;const p=route(c);if(!p)return;const k=c.ty+c.dia,o=r[k]||(r[k]={ty:c.ty,dia:+c.dia,l:0,b:0});for(let j=1;j<p.pts.length;j++)o.l+=Math.hypot(p.pts[j][0]-p.pts[j-1][0],p.pts[j][1]-p.pts[j-1][1]);o.b+=p.pts.length-2;const ar=aristaDe(S);if(ar!==null)for(let j=1;j<p.pts.length;j++)if((p.pts[j][0]-ar)*(p.pts[j-1][0]-ar)<0)o.b++});return Object.values(r)} // doblar la esquina de la L también es una curva
 // Frente de cada equipo en px de la foto (arriba izq., arriba der., abajo der., abajo izq.): ahí van su nombre y sus medidas (render.js)
-function frentes(){if(!prep())return[];return S.items.filter(i=>i.k!=='zona').map(i=>({i,q:[[i.x,i.y],[i.x+i.w,i.y],[i.x+i.w,i.y+i.h],[i.x,i.y+i.h]].map(r=>P(...r,i.d))}))}
+function frentes(){if(!prep())return[];return S.items.filter(i=>i.k!=='zona').map(i=>({i,q:[[i.x,i.y],[i.x+i.w,i.y],[i.x+i.w,i.y+i.h],[i.x,i.y+i.h]].map(r=>en(i,()=>P(...r,i.d)))}))}
 // Largo de cada cable a la vista que llega a un inversor, en cm
 function colas(){S=proyecto().muro;const inv=e=>it(e.i)?.k==='inv';return S.cond.filter(c=>c.ty==='cab'&&(inv(c.a)||inv(c.b))).map(c=>({c,pts:route(c)?.pts})).filter(r=>r.pts)}
 // Recorrido de cada canalización (sin los cables a la vista), en cm
@@ -394,5 +479,5 @@ const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
 function enderezar(src,q,i){const M=Math.min(1100,Math.max(src.width,src.height)),k=M/Math.max(i.w,i.h),w=Math.round(i.w*k),h=Math.round(i.h*k),hm=homog([[0,0],[w,0],[w,h],[0,h]],q),sd=src.getContext('2d').getImageData(0,0,src.width,src.height),a=sd.data,W=src.width,o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d'),im=x.createImageData(w,h),d=im.data;
  for(let Y=0,n=0;Y<h;Y++)for(let X=0;X<w;X++,n+=4){const s=ap(hm,X+.5,Y+.5),u=clamp(s[0]-.5,0,W-1.001),v=clamp(s[1]-.5,0,src.height-1.001),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=(iy*W+ix)*4,r=iy<src.height-1?W*4:0,t=ix<W-1?4:0;for(let c=0;c<4;c++)d[n+c]=(a[j+c]*(1-fx)+a[j+t+c]*fx)*(1-fy)+(a[j+r+c]*(1-fx)+a[j+r+t+c]*fx)*fy}
  x.putImageData(im,0,0);return{c:o,al:hasA(o)}}
-return{CAT,CIR,MAIN,f1,radOf,convex,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
+return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,hay,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
 }

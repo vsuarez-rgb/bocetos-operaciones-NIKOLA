@@ -1,8 +1,8 @@
 // Pruebas de js/muro/motor.js: emplazamientos, medidas y perspectiva del muro (node scripts/probar-muro.mjs)
-import { crearMuro, MURO_NUEVO, pisoDe } from '../js/muro/motor.js';
+import { crearMuro, MURO_NUEVO, pisoDe, proyMuro } from '../js/muro/motor.js';
 import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, frentesMuro, pasarAMuro, resumenPaso, sumarConjunto } from '../js/muro/puente.js';
 import { conjuntosPara, CONJUNTOS_INCLUIDOS, conjuntoDeHoja } from '../js/conjuntos.js';
-import { asegurarMuro, cambiarEscala } from '../js/muro/hoja.js';
+import { asegurarMuro, cambiarEscala, cambiarMuros } from '../js/muro/hoja.js';
 import { revisarNormas, contextoProyecto, NORMAS_BASE } from '../js/normas.js';
 import { INVERSORES } from '../js/catalogo.js';
 import { largoTramo } from '../js/geom.js';
@@ -226,6 +226,41 @@ TABLA.forEach(([nombre], n) => {
   const v0 = viejo({ dim: false, nom: false }), v1 = viejo({ dim: true, nom: true });
   ok(v0.items[0].etq.oculta && v0.items[0].verMed === false && !v1.items[0].etq?.oculta && v1.items[0].verMed === true && !('nom' in v1.lay) && !('dim' in v1.lay) && v1.lay.col, 'un muro de antes conserva lo que se veía', JSON.stringify([v0, v1]));
 }
+
+// ==================== Canalización con más esquinas ====================
+const escuadra = L => L.every((q, j) => !j || Math.min(Math.abs(q[0] - L[j - 1][0]), Math.abs(q[1] - L[j - 1][1])) < .6);
+const nuevoTrazo = (tool = 'mcan:ac') => { const h = { t: tool }, p = { muro: { ...MURO_NUEVO(), foto: 'f', cal: true, cw: CW, ch: CH, quad: RECTO.map(q => [...q]) } };
+  const N = crearMuro({ proyecto: () => p, herramienta: () => h, img: () => foto, invSel: () => [], aviso() {}, visor: { d: 1, pintar() {} }, COND: { tri: { de: () => undefined } }, tiene: () => false });
+  globalThis.requestAnimationFrame ||= () => 1; const px = (x, y) => ({ x: 100 + x * 2, y: 100 + y * 2 });
+  return { h, p, N, clic: (x, y) => { N.agarra(px(x, y), 5); return N.toca(px(x, y)); }, arrastra: (a, b) => { N.agarra(px(...a), 5); N.arrastra(px(...b)); N.suelta(); }, pts: () => N.rutas()[0].pts, px }; };
+{
+  const T = nuevoTrazo(), a = T.N.agregar('lc0', T.px(60, 50)), b = T.N.agregar('tg', T.px(300, 60)); T.clic(60, a.y + a.h);
+  [[62, 120], [150, 118], [148, 180], [240, 178], [243, 140]].forEach(q => ok(T.clic(...q) === false, '  cada clic en el muro pone una esquina')); ok(T.clic(300, b.y + b.h), 'canalización trazada con varios clics termina en el equipo');
+  const c = T.p.muro.cond[0]; ok(T.pts().length === 8 && escuadra(T.pts()) && c.b.i === b.id && T.N.cubicacion()[0].b === 6, '  queda con 6 esquinas, a escuadra', JSON.stringify(T.pts()));
+  a.x += 25; b.y -= 10; ok(T.pts().length === 8 && escuadra(T.pts()) && casi(T.pts()[0][0], T.pts()[1][0]), '  al mover los equipos sigue a escuadra y con las mismas esquinas', JSON.stringify(T.pts()));
+  const s = T.pts(); T.arrastra([(s[2][0] + s[3][0]) / 2, (s[2][1] + s[3][1]) / 2], [(s[2][0] + s[3][0]) / 2 + 20, (s[2][1] + s[3][1]) / 2]); ok(casi(T.pts()[2][0], s[2][0] + 20) && T.pts().length === 8 && escuadra(T.pts()), '  un tramo del medio se arrastra', JSON.stringify(T.pts()));
+  const e = T.pts(); T.arrastra(e[4], [e[4][0] + 10, e[4][1] + 15]); ok(casi(T.pts()[4][0], e[4][0] + 10) && casi(T.pts()[4][1], e[4][1] + 15) && escuadra(T.pts()), '  una esquina se arrastra', JSON.stringify(T.pts()));
+  T.N.simple(); ok(!c.w && T.pts().length < 8, '  «Recorrido simple» vuelve al automático'); const n0 = T.pts().length; T.N.doblar(null); ok(T.pts().length === n0 + 2 && escuadra(T.pts()), '  «Agregar esquinas» suma dos', JSON.stringify(T.pts()));
+  ok(T.h.t === 'sel' && !T.h.q, '  al terminar se suelta la herramienta');
+}
+{
+  const T = nuevoTrazo(); T.clic(50, 50); T.clic(150, 52); T.clic(148, 120); T.clic(220, 121); ok(T.N.trazando() && T.N.terminar() && T.pts().length === 4 && escuadra(T.pts()), 'Enter termina en el muro, en la última esquina', JSON.stringify(T.pts()));
+  T.p.muro.cond = []; T.h.t = 'mcan:ac'; const a = T.N.agregar('cdc', T.px(50, 50)), b = T.N.agregar('cac', T.px(200, 50)); T.clic(a.x + 15, 50); T.clic(b.x, 50); ok(T.pts().length === 2 && !T.p.muro.cond[0].w, 'origen y destino directo: igual que antes', JSON.stringify(T.pts()));
+  T.N.doblar(null); ok(T.pts().length === 6 && escuadra(T.pts()), '  un tubo recto entre dos equipos hace un rodeo de 4 esquinas', JSON.stringify(T.pts()));
+}
+// ==================== Dos muros en L ====================
+['der', 'izq'].forEach(l => {
+  const der = l === 'der', Q = der ? [[80, 60], [500, 160], [500, 540], [80, 640]] : [[500, 160], [920, 60], [920, 640], [500, 540]], L = { lado: l, cw: 200, q: der ? [[920, 40], [920, 660]] : [[80, 40], [80, 660]] };
+  const m = muro(Q); Object.assign(m, { cw: 180, L }); const h = proyMuro(m), k = der ? 180 : 0, fin = der ? 380 : -200;
+  ok([[k, 0, [500, 160]], [k, CH, [500, 540]], [fin, 0, L.q[0]], [fin, CH, L.q[1]]].every(([x, y, q]) => Math.hypot(h.aFoto(x, y)[0] - q[0], h.aFoto(x, y)[1] - q[1]) < 1e-6), `L (${l}): cada punto cae en su lugar de la foto`);
+  ok([[10, 40], [120, 200], [fin * .8, 60], [k + (der ? 5 : -5), 150]].every(([x, y]) => { const r = h.aMuro(...h.aFoto(x, y)); return casi(r[0], x, 1e-6) && casi(r[1], y, 1e-6); }), '  ida y vuelta entre foto y muro, en los dos');
+  const p1 = h.aFoto(k + (der ? 100 : -100), 100), i = M.agregar('tg', { x: p1[0], y: p1[1] }); ok(casi(i.x + 20, k + (der ? 100 : -100)) && casi(i.y + 25, 100), '  un equipo se pone en el segundo muro', JSON.stringify(i));
+  const e = h.aFoto(k - 5, 60), j = M.agregar('lc0', { x: e[0], y: e[1] }); ok(casi(j.x + j.w, k, 1e-6), '  ninguno queda montado en la esquina', '' + j.x);
+  M.usar(3); const I = m.items, t = de(I, 'tab'), inv = de(I, 'inv'); ok(casi(t.x, k, 1e-6) && inv.x + inv.w < k && I.every(i => i.k === 'bpc' || i.x >= k - 1e-6 || i.x + i.w <= k + 1e-6), '  el emplazamiento se dobla justo antes del tablero', JSON.stringify([inv.x, t.x]));
+  mide(lado(inv, t), 35, '  inversor–TG, siguiendo el muro'); m.piso = L.q[1]; mide(pisoDe(m), CH, '  el piso se puede marcar en el segundo muro'); const F = frentesMuro(hoja({ muro: m }), () => foto); ok(F.length === I.length && F.every(f => f.q.flat().every(Number.isFinite)), '  todos los equipos dan su frente');
+  if (der) { const x = t.x; M.ancho(200); ok(casi(t.x, x + 20) && casi(t.x, 200), '  al cambiar el ancho del muro 1, lo del muro 2 se corre con la esquina', '' + t.x); }
+  const p = hoja({ muro: m }); cambiarMuros(p, l); ok(!m.cal && m.L.lado === l, '  hay que volver a ajustar los puntos'); cambiarMuros(p, ''); ok(!m.L, '  se puede volver a un solo muro');
+});
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);
