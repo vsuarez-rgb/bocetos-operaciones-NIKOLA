@@ -19,6 +19,8 @@ prueba('bomba de agua o solar no cuenta', !bombaCalor(con('bomba de agua')) && !
 prueba('bomba dibujada en otra hoja', bombaCalor({ equipos: [], hojas: [{ equipos: [{ k: 'bc' }] }] }) === 'dibujo');
 prueba('se puede apagar a mano', topologia({ ...con('bomba'), uni: { extras: { bc: false } } }).bc === false && topologia(con('bomba')).bc === true);
 
+prueba('generador: solo si se prende a mano', topologia(con('')).gen === false && topologia({ ...con(''), uni: { extras: { gen: true } } }).gen === true);
+
 const z = (AB, AG) => inversorZonos({ AB, AG })?.modelo;
 prueba('inversor de ZonOS: familia + potencia', z('5 kW', 'Huawei SUN2000-(2-6KTL)-L1') === 'SUN2000-5KTL-L1' && z('8 kW', 'Huawei SUN2000-(8-10KTL)-LC0') === 'SUN2000-8K-LC0' && z('12 kW', 'Huawei SUN2000 MAP0 12kW') === 'SUN2000-12K-MAP0', z('5 kW', 'Huawei SUN2000-(2-6KTL)-L1'));
 prueba('sin datos de ZonOS no propone nada', !z(null, null) && !z('5 kW', 'Otra marca'));

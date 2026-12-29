@@ -86,6 +86,8 @@ export const CAMPOS_UNI = {
   batV: { n: 'Tensión de operación de la batería', panel: 'x.batV', ficha: 'BATERÍA Tensión de operación' },
   bcMarca: { n: 'Marca de los interruptores de la bomba de calor', panel: 'x.bcMarca' },
   bcKA: { n: 'Poder de corte de los interruptores de la bomba de calor', panel: 'x.bcKA' },
+  genMarca: { n: 'Marca del interruptor del generador', panel: 'x.genMarca' },
+  genKA: { n: 'Poder de corte del interruptor del generador', panel: 'x.genKA' },
   // F3 · empalme, tableros, barra, protecciones por tablero y tierra desde la ficha
   empFase: { n: 'Tipo de empalme (mono/trifásico)', ficha: 'EMPALME Tipo' },
   empPot: { n: 'Potencia nominal del empalme', panel: 'L.empPot', ficha: 'EMPALME Potencia nominal' },
@@ -176,50 +178,75 @@ const tipFalta = fa => 'Falta: ' + fa.n + (fa.fila ? ' (ficha fila ' + fa.fila +
 const disyDef = D => `${D.inv.fase === 'Trifásico' ? '4' : '2'}x${D.ca.prot} A Curva C`;
 const difDef = D => D.inv.dif || `${D.inv.fase === 'Trifásico' ? '4' : '2'}x63 A 300 mA Tipo A`;
 
-/* ---------- Cajetín y franja inferior (igual en las dos láminas) ---------- */
+/* ---------- Cajetín y franja inferior (igual en las dos láminas) ----------
+   La franja son recuadros independientes. Con la plantilla desbloqueada (paso Informe) cada uno se mueve, cambia de tamaño y de
+   letra: o.partes = { panel: { x, y, w, h, letra, oculta } } (mm de la hoja A1, letra en %) y o.txt = { 'panel.3': { t, s } }
+   (texto escrito a mano y su tamaño en %; la clave es el recuadro y el orden del texto en él). Sin cambios sale igual que siempre.
+   o.cajas (si viene) recibe dónde quedó cada recuadro, para los tiradores del editor. */
+export const PARTES_CAJETIN = { titulo: 'Título de la lámina', versiones: 'Versiones', logo: 'Logo', firmas: 'Firmas', panel: 'Parámetros del panel', inversor: 'Parámetros del inversor', interruptores: 'Parámetros de interruptores', laminas: 'Cuadro resumen de láminas', croquis: 'Croquis de ubicación', inscripcion: 'Inscripción', proyecto: 'Datos del proyecto' };
+const T0 = T, Rc0 = Rc, Ln0 = Ln, r3 = v => Math.round(v * 1000) / 1000;
 function franja(p, D, o) {
   if (typeof o === 'string') o = { n: o, total: '02', lista: [['01 DE 02', 'PLANTA DE TECHUMBRE Y DIAGRAMA UNILINEAL'], ['02 DE 02', 'CUADROS DE CARGA']], escala: o === '01' ? (D.L.escala || 'S/E') : 'NO A ESCALA' };
   const y0 = 476, h = H - M - y0, L = D.L; let s = '';
+  /* F = recuadro que se está dibujando: lleva las coordenadas de siempre a donde quedó. Las líneas se estiran con el recuadro; las letras
+     y los dibujos crecen parejo (sin deformarse), con el lado que menos creció */
+  let F = null;
+  const fx = x => F.igual ? x : r3(F.X + (x - F.x) * F.sx), fy = y => F.igual ? y : r3(F.Y + (y - F.y) * F.sy);
+  const T = (x, y, t, size, q = {}) => { const k = `${F.k}.${F.n++}`, m = o.txt?.[k], z = F.e * (m?.s > 0 ? m.s / 100 : 1);
+    return T0(fx(x), fy(y), m?.t ?? t, z === 1 ? size : r3(size * z), o.cajas ? { ...q, attr: `${q.attr || ''} data-cj="${k}" data-v="${esc(t)}"` } : q); };
+  const Rc = (x, y, w, h, q) => F.igual ? Rc0(x, y, w, h, q) : Rc0(fx(x), fy(y), r3(w * F.sx), r3(h * F.sy), q);
+  const Ln = (x1, y1, x2, y2, q) => Ln0(fx(x1), fy(y1), fx(x2), fy(y2), q);
+  const dib = (cx, cy, g) => F.igual ? g : `<g transform="translate(${fx(cx)} ${fy(cy)}) scale(${r3(F.u)}) translate(${r3(-cx)} ${r3(-cy)})">${g}</g>`;   // imagen o dibujo, alrededor de su centro
+  const parte = (k, x, y, w, h, hacer) => { const q = o.partes?.[k] || {}, X = q.x ?? x, Y = q.y ?? y, w1 = q.w ?? w, h1 = q.h ?? h, sx = w1 / w, sy = h1 / h, u = Math.min(sx, sy);
+    if (o.cajas) o.cajas[k] = { x: X, y: Y, w: w1, h: h1, oculta: !!q.oculta };
+    if (q.oculta) return;
+    F = { k, n: 0, x, y, X, Y, sx, sy, u, e: u * ((q.letra > 0 ? q.letra : 100) / 100), igual: X === x && Y === y && sx === 1 && sy === 1 };
+    hacer(); F = null; };
+  if (o.titulo) parte('titulo', W / 2 - 300, M + 4, 600, 14, () => { s += T(W / 2, M + 14, o.titulo, 8, { a: 'middle', attr: 'letter-spacing=".6"' }); });
   // Revisiones + logo + firmas
   const revs = (L.revs || []).slice(-3);
   const cRev = [{ h: 'VERSIÓN', w: 14 }, { h: 'FECHA', w: 22 }, { h: 'DESCRIPCIÓN', w: 64 }];
   let ry = y0; const filas = [...Array(3 - revs.length).fill(['', '', '']), ...revs.map(r => [r.v, r.fecha, r.desc])].reverse();
+  parte('versiones', M + 2, y0, 100, 20, () => {
   filas.reverse().forEach((f, i) => { let x = M + 2; cRev.forEach((c, j) => { s += Rc(x, ry, c.w, 5) + T(x + c.w / 2, ry + 3.5, f[j], 1.9, { a: 'middle' }); x += c.w; }); ry += 5; });
-  let x = M + 2; cRev.forEach(c => { s += Rc(x, ry, c.w, 5) + T(x + c.w / 2, ry + 3.5, c.h, 1.9, { a: 'middle' }); x += c.w; }); ry += 5;
-  s += Rc(M + 2, ry, 100, 22) + `<image href="assets/nikola-logo-oscuro.svg" x="${M + 20}" y="${ry + 1.5}" width="64" height="19"/>`; ry += 22;
+  let x = M + 2; cRev.forEach(c => { s += Rc(x, ry, c.w, 5) + T(x + c.w / 2, ry + 3.5, c.h, 1.9, { a: 'middle' }); x += c.w; }); ry += 5; });
+  ry = y0 + 20; parte('logo', M + 2, ry, 100, 22, () => { s += Rc(M + 2, ry, 100, 22) + dib(M + 52, ry + 11, `<image href="assets/nikola-logo-oscuro.svg" x="${M + 20}" y="${ry + 1.5}" width="64" height="19"/>`); }); ry += 22;
+  parte('firmas', M + 2, ry, 100, 25, () => {
   s += Rc(M + 2, ry, 50, 25) + Rc(M + 52, ry, 50, 25) + T(M + 4, ry + 3.4, 'JEFE DE PROYECTO', 1.8) + T(M + 54, ry + 3.4, 'INGENIERO EN TERRENO', 1.8);
-  s += Ln(M + 8, ry + 17, M + 46, ry + 17) + T(M + 27, ry + 20.5, L.jefe || '', 1.9, { a: 'middle' }) + Ln(M + 58, ry + 17, M + 96, ry + 17) + T(M + 77, ry + 20.5, L.ingeniero || '', 1.9, { a: 'middle' });
+  s += Ln(M + 8, ry + 17, M + 46, ry + 17) + T(M + 27, ry + 20.5, L.jefe || '', 1.9, { a: 'middle' }) + Ln(M + 58, ry + 17, M + 96, ry + 17) + T(M + 77, ry + 20.5, L.ingeniero || '', 1.9, { a: 'middle' }); });
   // Parámetros panel
   const P = D.P, pp = [['Pmáx.', `${P.wp} [Wp]`], ['Imp', `${P.imp} [A]`], ['Vmp', `${P.vmp} [V]`], ['Isc', `${P.isc} [A]`], ['Voc', `${P.voc} [V]`], ['MARCA', P.marca], ['MODELO', P.modelo]];
-  const xp = M + 108; s += Rc(xp, y0, 72, 8) + T(xp + 36, y0 + 5.3, 'PARÁMETROS PANEL FOTOVOLTAICO', 2.3, { a: 'middle' });
-  pp.forEach(([a, b], i) => { const yy = y0 + 8 + i * 7; s += Rc(xp, yy, 20, 7) + Rc(xp + 20, yy, 52, 7) + T(xp + 2, yy + 4.6, a, 2) + T(xp + 22, yy + 4.6, b, 2); });
+  const xp = M + 108; parte('panel', xp, y0, 72, 57, () => { s += Rc(xp, y0, 72, 8) + T(xp + 36, y0 + 5.3, 'PARÁMETROS PANEL FOTOVOLTAICO', 2.3, { a: 'middle' });
+  pp.forEach(([a, b], i) => { const yy = y0 + 8 + i * 7; s += Rc(xp, yy, 20, 7) + Rc(xp + 20, yy, 52, 7) + T(xp + 2, yy + 4.6, a, 2) + T(xp + 22, yy + 4.6, b, 2); }); });
   // Parámetros inversor
   const I = D.inv, pi = [['RANGO DE TENSIÓN MPP', `${I.vmin} – ${I.vmax} [V]`], ['CORRIENTE MÁXIMA\nENTRADA POR MPP', I.imax ? `${I.imax} [A]` : RAYA], ['CORRIENTE\nCORTOCIRCUITO', `${I.isc} [A]`], ['POTENCIA NOMINAL', `${I.kw} [kW]`], ['MARCA', I.marca.toUpperCase()], ['MODELO', I.modelo]];
-  const xi = xp + 78; s += Rc(xi, y0, 82, 8) + T(xi + 41, y0 + 5.3, 'PARÁMETROS INVERSOR', 2.3, { a: 'middle' });
-  pi.forEach(([a, b], i) => { const yy = y0 + 8 + i * 8.17; s += Rc(xi, yy, 38, 8.17) + Rc(xi + 38, yy, 44, 8.17); a.split('\n').forEach((l, j, arr) => { s += T(xi + 2, yy + 4.6 + (j - (arr.length - 1) / 2) * 2.3, l, 1.8); }); s += T(xi + 40, yy + 4.9, b, 2); });
+  const xi = xp + 78; parte('inversor', xi, y0, 82, 57.02, () => { s += Rc(xi, y0, 82, 8) + T(xi + 41, y0 + 5.3, 'PARÁMETROS INVERSOR', 2.3, { a: 'middle' });
+  pi.forEach(([a, b], i) => { const yy = y0 + 8 + i * 8.17; s += Rc(xi, yy, 38, 8.17) + Rc(xi + 38, yy, 44, 8.17); a.split('\n').forEach((l, j, arr) => { s += T(xi + 2, yy + 4.6 + (j - (arr.length - 1) / 2) * 2.3 * Math.max(1, F.e / F.sy), l, 1.8); }); s += T(xi + 40, yy + 4.9, b, 2); }); });
   // Parámetros de los interruptores (lámina del unilineal)
   if (o.int) {
     const po = D.inv.fase === 'Trifásico' ? '4' : '2', disy = L.disyuntor || protFicha(D, 'PROT AUT FV', po) || disyDef(D), dif = L.diferencial || difFicha(D, 'PROT DIF FV', po) || difDef(D), num = (re, t, u) => { const m = re.exec(t); return m ? `${m[1]} [${u}]` : RAYA; };
     const xq = xi + 92, wq = 62, bloque = (y, t1, t2, filas) => { s += Rc(xq, y, wq, 8) + T(xq + wq / 2, y + 3.4, t1, 1.9, { a: 'middle' }) + T(xq + wq / 2, y + 6.8, t2, 1.9, { a: 'middle' });
       filas.forEach(([a, b], i) => { const yy = y + 8 + i * 6; s += Rc(xq, yy, 20, 6) + Rc(xq + 20, yy, wq - 20, 6) + T(xq + 1.5, yy + 4, a, 1.8) + T(xq + 21.5, yy + 4, b, 1.6); }); };
+    parte('interruptores', xq, y0, wq, 56, () => {
     bloque(y0, 'PARÁMETROS INT.', 'TERMOMAGNÉTICO', [['Marca', D.dato('marcaDisy').v], ['Modelo', disy], ['Capacidad', num(/(\d+)\s*A\b/i, disy, 'A')]]);
-    bloque(y0 + 30, 'PARÁMETROS INT.', 'DIFERENCIAL', [['Marca', D.dato('marcaDif').v], ['I máx. fuga', num(/(\d+)\s*mA/i, dif, 'mA')], ['Capacidad', num(/(\d+)\s*A\b/i, dif, 'A')]]);
+    bloque(y0 + 30, 'PARÁMETROS INT.', 'DIFERENCIAL', [['Marca', D.dato('marcaDif').v], ['I máx. fuga', num(/(\d+)\s*mA/i, dif, 'mA')], ['Capacidad', num(/(\d+)\s*A\b/i, dif, 'A')]]); });
   }
   // Cuadro resumen de láminas
-  const xl = xi + 92 + (o.int ? 68 : 0), yl = y0 + 30; s += Rc(xl, yl, 120, 8) + T(xl + 60, yl + 5.3, 'CUADRO RESUMEN DE LÁMINAS', 2.3, { a: 'middle' });
+  const xl = xi + 92 + (o.int ? 68 : 0), yl = y0 + 30, rh = Math.min(9, (h - 46) / Math.max(1, o.lista.length));
+  parte('laminas', xl, yl, 120, 14 + rh * o.lista.length, () => { s += Rc(xl, yl, 120, 8) + T(xl + 60, yl + 5.3, 'CUADRO RESUMEN DE LÁMINAS', 2.3, { a: 'middle' });
   s += Rc(xl, yl + 8, 25, 6) + Rc(xl + 25, yl + 8, 95, 6) + T(xl + 12.5, yl + 12, 'N° DE LÁMINA', 1.8, { a: 'middle' }) + T(xl + 72, yl + 12, 'DESCRIPCIÓN', 1.8, { a: 'middle' });
-  const rh = Math.min(9, (h - 46) / Math.max(1, o.lista.length));
-  o.lista.forEach(([a, b], i) => { const yy = yl + 14 + i * rh; s += Rc(xl, yy, 25, rh) + Rc(xl + 25, yy, 95, rh) + T(xl + 12.5, yy + rh / 2 + .7, a, 1.9, { a: 'middle' }) + T(xl + 30, yy + rh / 2 + .7, b, 1.9); });
+  o.lista.forEach(([a, b], i) => { const yy = yl + 14 + i * rh; s += Rc(xl, yy, 25, rh) + Rc(xl + 25, yy, 95, rh) + T(xl + 12.5, yy + rh / 2 + .7, a, 1.9, { a: 'middle' }) + T(xl + 30, yy + rh / 2 + .7, b, 1.9); }); });
   // Croquis ubicación + inscripción
-  const xc = 585; s += Rc(xc, y0, 70, h) + Rc(xc, y0, 70, 8) + T(xc + 35, y0 + 5.3, 'CROQUIS UBICACIÓN', 2.3, { a: 'middle' });
-  if (L.croquis) { const id = `crq${o.n || ''}`; s += `<clipPath id="${id}"><circle cx="${xc + 35}" cy="${y0 + 52}" r="27"/></clipPath><image href="${L.croquis}" x="${xc + 8}" y="${y0 + 25}" width="54" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/><circle cx="${xc + 35}" cy="${y0 + 52}" r="27" fill="none" stroke="#555" stroke-width=".25"/>`; }
-  else s += `<circle cx="${xc + 35}" cy="${y0 + 52}" r="27" fill="#EEF2F4" stroke="#999" stroke-width=".25"/>` + Ln(xc + 10, y0 + 45, xc + 60, y0 + 60, { st: '#bbb', sw: 1.2 }) + Ln(xc + 22, y0 + 28, xc + 44, y0 + 78, { st: '#bbb', sw: 1.2 });
-  s += `<path d="M${xc + 37} ${y0 + 46}c-2.4 0-4 1.8-4 4 0 3 4 7 4 7s4-4 4-7c0-2.2-1.6-4-4-4z" fill="#E5484D"/>`;
+  const xc = 585; parte('croquis', xc, y0, 70, h, () => { let g = ''; s += Rc(xc, y0, 70, h) + Rc(xc, y0, 70, 8) + T(xc + 35, y0 + 5.3, 'CROQUIS UBICACIÓN', 2.3, { a: 'middle' });
+  if (L.croquis) { const id = `crq${o.n || ''}`; g += `<clipPath id="${id}"><circle cx="${xc + 35}" cy="${y0 + 52}" r="27"/></clipPath><image href="${L.croquis}" x="${xc + 8}" y="${y0 + 25}" width="54" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/><circle cx="${xc + 35}" cy="${y0 + 52}" r="27" fill="none" stroke="#555" stroke-width=".25"/>`; }
+  else g += `<circle cx="${xc + 35}" cy="${y0 + 52}" r="27" fill="#EEF2F4" stroke="#999" stroke-width=".25"/>` + Ln0(xc + 10, y0 + 45, xc + 60, y0 + 60, { st: '#bbb', sw: 1.2 }) + Ln0(xc + 22, y0 + 28, xc + 44, y0 + 78, { st: '#bbb', sw: 1.2 });
+  g += `<path d="M${xc + 37} ${y0 + 46}c-2.4 0-4 1.8-4 4 0 3 4 7 4 7s4-4 4-7c0-2.2-1.6-4-4-4z" fill="#E5484D"/>`;
+  s += dib(xc + 35, y0 + 52, g);
   s += T(xc + 4, y0 + h - 7, `LATITUD Y LONGITUD: ${L.latlon || RAYA}`, 1.6) + T(xc + 4, y0 + h - 3.5, 'DATUM: WGS84', 1.6);
-  s += `<g transform="translate(${xc + 8} ${y0 + 19})">${rosaSVG(6.5)}</g>`;
-  const xn = xc + 70; s += Rc(xn, y0, 60, h) + Rc(xn, y0, 60, 8) + T(xn + 30, y0 + 5.3, 'INSCRIPCIÓN', 2.3, { a: 'middle' }) + T(xn + 3, y0 + h - 9, 'N°:', 1.9) + T(xn + 3, y0 + h - 4, 'FECHA:', 1.9);
+  s += dib(xc + 8, y0 + 19, `<g transform="translate(${xc + 8} ${y0 + 19})">${rosaSVG(6.5)}</g>`); });
+  const xn = xc + 70; parte('inscripcion', xn, y0, 60, h, () => { s += Rc(xn, y0, 60, h) + Rc(xn, y0, 60, 8) + T(xn + 30, y0 + 5.3, 'INSCRIPCIÓN', 2.3, { a: 'middle' }) + T(xn + 3, y0 + h - 9, 'N°:', 1.9) + T(xn + 3, y0 + h - 4, 'FECHA:', 1.9); });
   // Título
-  const xt = xn + 60, wt = W - M - 2 - xt; s += Rc(xt, y0, wt, h);
+  const xt = xn + 60, wt = W - M - 2 - xt; parte('proyecto', xt, y0, wt, h, () => { s += Rc(xt, y0, wt, h);
   s += T(xt + wt / 2, y0 + 8, `PROYECTO FOTOVOLTAICO ${fmt(D.kwn, D.kwn % 1 ? 1 : 0)} kW`, 3.4, { a: 'middle' }) + T(xt + wt / 2, y0 + 13.5, `${p.codigo || 'ON ---'} — ${p.cliente || ''}`, 3.2, { a: 'middle' });
   s += Ln(xt, y0 + 17, xt + wt, y0 + 17);
   const yd = y0 + 21; [`DIRECCIÓN: ${p.direccion || ''}`, `COMUNA: ${p.comuna || ''}`, `REGIÓN: ${p.region || ''}`, `PROPIETARIO: ${L.propietario || ''}`, `RUT: ${L.rutProp || ''}`].forEach((l, i) => s += T(xt + 2, yd + i * 3, l.toUpperCase(), 1.7));
@@ -228,7 +255,7 @@ function franja(p, D, o) {
   s += T(xr + 1, y0 + 33, `PROYECTISTA: ${(L.proyectista || '').toUpperCase()}`, 1.7);
   s += Ln(xt, y0 + 37, xt + wt, y0 + 37) + T(xr + 1, y0 + 40.5, `INSTALADOR: ${(L.instalador || '').toUpperCase()}`, 1.7) + T(xr + 1, y0 + 43.5, `RUT: ${L.rutInst || ''}`, 1.7);
   s += Ln(xt + 6, y0 + h - 12, xt + wt * .45 - 6, y0 + h - 12) + T(xt + wt * .225, y0 + h - 9, 'FIRMA PROPIETARIO', 1.8, { a: 'middle' });
-  s += Ln(xr + 6, y0 + h - 12, xt + wt - 6, y0 + h - 12) + T(xr + wt * .225, y0 + h - 9, 'FIRMA INSTALADOR', 1.8, { a: 'middle' });
+  s += Ln(xr + 6, y0 + h - 12, xt + wt - 6, y0 + h - 12) + T(xr + wt * .225, y0 + h - 9, 'FIRMA INSTALADOR', 1.8, { a: 'middle' }); });
   return s;
 }
 function rosaSVG(r) {   // mismo dibujo que el norte del plano (render.js · dibujarNorte): puntas mitad roja y mitad negra, aro fino
@@ -278,7 +305,7 @@ export const unilinealEnDos = p => !p.uni?.libre && !baseUni(p).soloEV && (p.uni
 function unilineal(p, D, SI, x0, y0, w, h, parte) {
   if (p.uni?.libre) { const vb = vbLibre(p.uni.libre); return `<svg x="${x0}" y="${y0}" width="${w}" height="${h}" viewBox="0 0 ${vb[0]} ${vb[1]}" preserveAspectRatio="xMidYMid meet">${dibujoLibre(p.uni.libre)}</svg>`; }   // editado a mano: tal cual quedó
   const I = D.inv, ca = D.ca, L = D.L, C = UC, U = opcUni(p), B = baseUni(p), soloAC = parte === 'ac', soloDC = parte === 'dc';
-  const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev, bc: TP.bc };   // configuración del sistema (js/tramos.js)
+  const TP = ca.T || topologia(p), X = { bat: TP.bat, sg: TP.sg, ev: TP.ev && !TP.tev && !TP.soloEV, tev: TP.tev, bc: TP.bc, gen: TP.gen && !soloDC }, conCons = U.consumo !== false || X.gen;   // configuración del sistema (js/tramos.js)
   /* o.falta = dato que falta en ese texto: en pantalla se resalta en ámbar con «Falta: …»; impreso sale solo la raya.
      Tamaño mínimo 1,45 × KT (~1,96): impreso en la página A4 «Unilineal y tablero» queda ≥ 1,2 mm */
   let pila = null;   // renglones agregados a mano (Shift + Enter): los textos que siguen en la misma columna bajan lo mismo para no montarse
@@ -336,7 +363,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const rotulo = (x, y, k, lineas, o = {}, claves = lineas.map((_, i) => `${k}.${i + 1}`)) => { const ls = lineas.map(l => typeof l === 'object' ? l : { t: l });
     return U.textos[k] != null ? TU(k, x, y + 2, ls.map(l => l.t).join(' '), FU, o) : ls.map((l, i) => TU(claves[i], x, y + i * 2.1 * KT, l.t, FU, { ...o, falta: l.falta })).join(''); };
   // q = de qué protección de la ficha salen marca y kA: 'gral' (PROT GRAL), 'fv' (PROT AUT FV) o 'save' (cargador)
-  const MK = { gral: ['marcaGral', 'kAGral'], fv: ['marcaDisy', 'kA'], save: ['marcaSave', 'kASave'], bc: ['bcMarca', 'bcKA'] };
+  const MK = { gral: ['marcaGral', 'kAGral'], fv: ['marcaDisy', 'kA'], save: ['marcaSave', 'kASave'], bc: ['bcMarca', 'bcKA'], gen: ['genMarca', 'genKA'] };
   const prot = (x, y, k, def, q = 'fv') => breaker(x, y) + rotulo(x + 3, y - 2.6, k, lineasProt(def, dt(MK[q][0]), dt(MK[q][1])));   // interruptor + rótulo
   const difer = (x, y, k, def, q = 'fv') => dif(x, y) + rotulo(x + 3, y + .9, k, lineasDif(def, dt(q === 'save' ? 'marcaDifSave' : 'marcaDif')));          // diferencial (y = borde superior)
   // Barra repartidora con tipo, puntos y capacidad de la ficha: «Barra repartidora de cobre bipolar 7 puntos 125A (F+N)»
@@ -353,12 +380,22 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     difer(Xc, yb + 12.5, 'ev.dif', dSave || `${polos}x40 A 30 mA Tipo A-SI`, 'save') + ln(Xc, yb + 15.5, Xc, yBase + 4) + (trm('tg-ev') ? cond(tx - 4, yBase + 7, trm('tg-ev'), I, 'cev', TU, -1, [Xc, yBase + 2]) : '') + cargador(Xc, yBase + 4, 'ev.cg');
   /* Bomba de calor, como en los planos de Ops: interruptor propio en el tablero general y otro junto a la bomba, en su tablero.
      Va a la derecha; con tablero de electromovilidad, que ocupa ese lado, a la izquierda. yH = altura a la que sale del tablero */
-  const xCons = () => cx + tw * (X.bc && !X.tev ? .16 : .32);
+  const xCons = () => cx + tw * ((X.bc && !X.tev) || X.gen ? .16 : .32);
   const bomba = (yb, yH) => { const der = !X.tev, Xc = cx + (der ? 1 : -1) * tw * .34, bw = 30, bh = 27, bc = der ? Math.min(tx + tw + 49, x0 + w - bw / 2 - 4) : Math.max(tx - 36, x0 + bw / 2 + 4), by = yH + 12, def = U.extras.bcProt || `${polos}x16 A Curva C`;
     yMax = Math.max(yMax, by + bh + 12);
     return ln(Xc, yb, Xc, yb + 2) + prot(Xc, yb + 6, 'bc.p1', def, 'bc') + ln(Xc, yb + 10, Xc, yH) + codo(Xc, yH, bc, by + 4) + Rc(bc - bw / 2, by, bw, bh, { st: C.tab, sw: LW }) + prot(bc, by + 8, 'bc.p2', def, 'bc') + ln(bc, by + 12, bc, by + 15) +
       `<circle cx="${bc}" cy="${by + 20}" r="5" fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="3 1.2"/>` +
       [['bc.t1', 'Bomba de calor'], ['bc.t2', 'Diferencial a instalar'], ['bc.t3', 'con la bomba de calor']].map(([k, d], i) => TU(k, bc, by + bh + 3.6 + i * 2.1 * KT, d, FU, { a: 'middle' })).join(''); };
+  /* Generador, como en los planos de Ops: el circuito de consumo ① sale de un conmutador; un contacto viene del tablero y el otro
+     del generador, que va en su recuadro a la derecha, bajo el tablero. El interruptor del generador solo se dibuja si se escribe. */
+  const hGen = U.extras.genProt ? 25 : 11.5, bajoGen = 14.5 + hGen + 4;   // alto del recuadro y espacio que ocupa bajo el tablero
+  const generador = (yb, yT, yfin) => { const Xc = xCons(), yA = yb + 14, xP = Xc + 3.2, xB = Xc + 6.4, xV = Xc + 10, bc = tx + tw + 13, by = yT + 14.5, bw = 21;
+    const punto = (x, y) => `<circle cx="${x}" cy="${y}" r=".4" fill="#fff" stroke="${C.prot}" stroke-width="${LW}"/>`;
+    let t = ln(Xc, yb, Xc, yb + 2) + prot(Xc, yb + 6, 'tg.consumo.p', pGral, 'gral') + ln(Xc, yb + 10, Xc, yA) + Ln(xP, yA + 3.6, Xc, yA, { st: C.prot, sw: LW }) + punto(Xc, yA) + punto(xP, yA + 3.6) + punto(xB, yA) +
+      ln(xP, yA + 4, xP, yfin) + `<circle cx="${xP}" cy="${yfin + 1.6}" r="1.6" fill="none" stroke="#111" stroke-width="${LW}"/>` + T(xP, yfin + 2.25, '1', 1.95, { a: 'middle', it: false, ff: FSERIF });
+    t += codo(xB + .4, yA, xV, yT + 9.5) + `<path d="M${xV} ${yT + 9.5}Q${xV} ${yT + 11.5} ${xV + 2} ${yT + 11.5}" fill="none" stroke="${C.cond}" stroke-width="${LWC}"/>` + codo(xV + 2, yT + 11.5, bc, by) + Rc(bc - bw / 2, by, bw, hGen, { st: C.tab, sw: LW });
+    if (U.extras.genProt) t += ln(bc, by, bc, by + 4) + prot(bc, by + 8, 'gen.p', U.extras.genProt, 'gen') + ln(bc, by + 12, bc, by + 18.5);
+    return t + TU('gen.t', bc, by + hGen - (U.extras.genProt ? 2.8 : 4.8), 'Generador', 1.9, { a: 'middle' }); };
   /* Leyenda «① Consumo» a la izquierda del tablero general */
   const leyenda = (x, y, k, n, def) => Rc(x, y, 26, 7, { st: '#111', sw: LW }) + `<circle cx="${x + 3.4}" cy="${y + 3.5}" r="1.5" fill="none" stroke="#111" stroke-width="${LW}"/>` +
     T(x + 3.4, y + 4.15, n, 1.95, { a: 'middle', it: false, ff: FSERIF }) + TU(k, x + 6.2, y + 4.4, def, 2.4, { it: false, ff: FSERIF });
@@ -396,7 +433,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
 
   /* ---- Alturas: bloques fijos y huecos repartidos (el dibujo llena la hoja) ---- */
   const conTFV = !!TP.tfv;
-  const hTG = B.soloEV ? 40 : conTFV ? (X.ev ? 38 : 30) : 44, hTFV = 28, hInv = soloAC ? 20 : conTFV ? 40 : 44, hStr = soloAC ? 0 : conTFV ? 46 : 50, hArr = B.offgrid ? 12 : ey + eh - y0 + 2;
+  const hTG = B.soloEV ? 40 : conTFV ? (X.ev || X.gen ? 38 : 30) : 44, hTFV = 28, hInv = soloAC ? 20 : conTFV ? 40 : 44, hStr = soloAC ? 0 : conTFV ? 46 : 50, hArr = B.offgrid ? 12 : ey + eh - y0 + 2;
   const nGap = B.soloEV ? 2 : conTFV ? 3 : 2;
   const gap = Math.max(22, Math.min(40, ((D.hUni || h) - hArr - hTG - (conTFV ? hTFV : 0) - (B.soloEV ? 30 : hInv + hStr)) / nGap));
   const tw = Math.min(w * .42, 120), tx = cx - tw / 2;
@@ -440,7 +477,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(xg, ty, xg, ty + 4) + prot(xg, ty + 8, 'tg.disy', pGral, 'gral') + ln(xg, ty + 12, xg, ty + 16);
     s += barra(ty + 16, ty + 15.2);
     s += ln(cx, ty + 16, cx, ty + 18) + prot(cx, ty + 22, 'tg.fvp', pFV) + ln(cx, ty + 26, cx, ty + 31) + difer(cx, ty + 31, 'tg.dif', dFV);
-    if (U.consumo !== false) s += circuito(xCons(), ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
+    if (conCons) s += (X.gen ? generador(ty + 16, ty + hTG, ty + hTG + 6) : circuito(xCons(), ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1', pGral)) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 16, ty + hTG);
     if (X.tev) s += tableroEV(ty + 16, ty);
     if (X.bc) s += bomba(ty + 16, ty + 36);
@@ -450,12 +487,12 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     s += ln(xg, ty, xg, ty + 3) + prot(xg, ty + 7, 'tg.gral', pGral, 'gral') + ln(xg, ty + 11, xg, ty + 14);
     s += barra(ty + 14, ty + 13.2);
     s += ln(cx, ty + 14, cx, ty + 16) + prot(cx, ty + 20, 'tg.alim', pFV);
-    if (U.consumo !== false) s += circuito(xCons(), ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1', pGral) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
+    if (conCons) s += (X.gen ? generador(ty + 14, ty + hTG, ty + hTG + 4) : circuito(xCons(), ty + 14, ty + hTG + 4, 'tg.consumo', 'Consumo', false, '1', pGral)) + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (X.ev) s += circuitoEV(cx - tw * .32, ty + 14, ty + hTG);
     if (X.tev) s += tableroEV(ty + 14, ty);
     if (X.bc) s += bomba(ty + 14, ty + 26.5);
-    const t2 = ty + hTG + Math.max(gap, 28), tw2 = Math.min(tw * .6, 70), tTG = trm('tfv-tg');
-    s += ln(cx, ty + 24, cx, t2) + (tTG ? cond(cx, ty + hTG + 3, tTG, I, 'ctg', TU, X.ev ? 1 : -1) : '');
+    const t2 = ty + hTG + Math.max(gap, 28, X.gen ? bajoGen + 4 : 0, X.gen && X.ev ? 46 : 0), tw2 = Math.min(tw * .6, 70), tTG = trm('tfv-tg');
+    s += ln(cx, ty + 24, cx, t2) + (tTG ? cond(cx, ty + hTG + (X.gen && X.ev ? 18 : 3), tTG, I, 'ctg', TU, X.ev ? 1 : -1) : '');
     s += tablero(cx - tw2 / 2, t2, tw2, hTFV, 'tfv', 'TABLERO FOTOVOLTAICO (TFV)');
     s += ln(cx, t2, cx, t2 + 4) + prot(cx, t2 + 8, 'tg.disy', pFV) + ln(cx, t2 + 12, cx, t2 + 16) + difer(cx, t2 + 16, 'tg.dif', dFV);
     yFin = t2 + 19; yTab = t2 + hTFV;
@@ -496,10 +533,10 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
 
   /* ---- Inversor: marco magenta, símbolo en el eje, MPPT y DC SWITCH ---- */
   const nIn = Math.max(1, I.strPorMppt || 1), nM = I.mppt;
-  const bajaC1 = X.ev && !conTFV && !soloDC && U.consumo !== false;   // con el cargador en el TGyFV la etiqueta del inversor va a la derecha, bajo el circuito ①
+  const bajaC1 = X.ev && !conTFV && !soloDC && conCons;   // con el cargador en el TGyFV la etiqueta del inversor va a la derecha, bajo el circuito ①
   // F5: con la letra más grande el rótulo del conductor (7 renglones) necesita ~24 mm entre el tablero y el inversor
-  const iy = soloDC ? y0 + 30 : Math.max(yFin + gap + (conTFV ? hTFV - 19 : hTG - 34), yTab + (bajaC1 ? 36 : 27)), iw = soloDC ? Math.min(w * (X.bat ? .6 : .86), Math.max(110, nM * nIn * 26)) : Math.min(w * .62, Math.max(96, nM * 32)), ix = cx - iw / 2, ih = soloDC ? 44 : hInv;
-  s += ln(cx, yFin, cx, iy + 4) + (soloDC ? '' : cond(cx, Math.max(yFin, yTab) + (bajaC1 ? 12 : 3), D.tramo(ca.de('inv')), I, 'c1', TU, X.ev || U.consumo === false ? 1 : -1));   // al lado contrario del circuito de consumo ①
+  const iy = soloDC ? y0 + 30 : Math.max(yFin + gap + (conTFV ? hTFV - 19 : hTG - 34), yTab + Math.max(bajaC1 ? (X.gen ? 44 : 36) : 27, X.gen && !conTFV ? bajoGen : 0)), iw = soloDC ? Math.min(w * (X.bat ? .6 : .86), Math.max(110, nM * nIn * 26)) : Math.min(w * .62, Math.max(96, nM * 32)), ix = cx - iw / 2, ih = soloDC ? 44 : hInv;
+  s += ln(cx, yFin, cx, iy + 4) + (soloDC ? '' : cond(cx, Math.max(yFin, yTab) + (bajaC1 ? (X.gen ? 18 : 12) : 3), D.tramo(ca.de('inv')), I, 'c1', TU, X.ev || !conCons ? 1 : -1));   // al lado contrario del circuito de consumo ①
   s += Rc(ix, iy, iw, ih, { st: C.equipo, sw: LW });
   s += TU('inv.1', ix + 2.5, iy + 3.6, B.offgrid ? 'INVERSOR HÍBRIDO (OFF GRID)' : 'INVERSOR', FU) + TU('inv.2', ix + 2.5, iy + 6.6, `${I.marca} ${I.modelo}${(p.cantInv || 1) > 1 ? ` (x${p.cantInv})` : ''}`, FU) + TU('inv.3', ix + 2.5, iy + 9.6, `POT. NOMINAL ${I.kw} kW`, FU) + TU('inv.4', ix + 2.5, iy + 12.6, `Parámetros RED: ${perfilRed(I)}`, FU) + TU('inv.5', ix + 2.5, iy + 15.6, /huawei/i.test(I.marca) ? 'modificado' : '', FU);
   s += Rc(cx - 3.5, iy + 4, 7, 7, { st: C.equipo, sw: LW }) + Ln(cx - 3.5, iy + 11, cx + 3.5, iy + 4, { st: C.equipo, sw: LW }) + T(cx - 2.7, iy + 6.6, '~', 2.2, { it: false, fill: C.equipo }) + T(cx + .6, iy + 10.4, '=', 2, { it: false, fill: C.equipo });
@@ -745,10 +782,11 @@ const svgPieza = (vb, s, ajuste = 'xMidYMid meet') => `<svg xmlns="http://www.w3
 /* Marco, título y cajetín de una lámina. o = { titulo, n, total, lista: [[n°, descripción]], int, escala, formato } */
 export function cajetinSVG(p, R, SI, o) {
   const D = datos(p, R, SI);
-  return svgPieza(`0 0 ${W} ${H}`, Rc(M, M, W - 2 * M, H - 2 * M, { sw: .5 }) + T(W / 2, M + 14, o.titulo, 8, { a: 'middle', attr: 'letter-spacing=".6"' }) + franja(p, D, o), 'none');
+  return svgPieza(`0 0 ${W} ${H}`, Rc(M, M, W - 2 * M, H - 2 * M, { sw: .5 }) + franja(p, D, o), 'none');
 }
-export const simbologiaSVG = (w, h) => svgPieza(`0 0 ${w} ${h}`, simbologia(.2, .2, w - .4, h - .4));
-export function notasSVG(p, R, SI, w, h) { const D = datos(p, R, SI); return svgPieza(`0 0 ${w} ${h}`, notas(p, D, 1, 4, w - 2), 'xMinYMin meet'); }
+/* z = tamaño de la letra (1 = la de siempre): se dibuja en una hoja z veces más chica y se agranda hasta llenar el bloque */
+export const simbologiaSVG = (w, h, z = 1) => { w /= z; h /= z; return svgPieza(`0 0 ${w} ${h}`, simbologia(.2, .2, w - .4, h - .4)); };
+export function notasSVG(p, R, SI, w, h, z = 1) { const D = datos(p, R, SI); w /= z; h /= z; return svgPieza(`0 0 ${w} ${h}`, notas(p, D, 1, 4, w - 2), 'xMinYMin meet'); }
 export function cuadroSVG(p, R, SI, k = 'cc') {
   const t = cuadros(datos(p, R, SI), SI, true)[{ cc: 't1', ca: 't2', caida: 't3' }[k] || 't1'];
   return svgPieza(`-.5 -.5 ${t.w + 1} ${t.h + 1}`, t.svg, 'xMidYMin meet');

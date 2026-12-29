@@ -13,8 +13,8 @@ import { leerAjuste, guardarAjuste } from '../ajustes.js';
 import { listaHojas, TIPOS_HOJA, resolverHoja } from '../hojas.js';
 import { calcular, calcStrings } from '../geom.js';
 import { LETRAS } from '../render.js';
-import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, avisosLamina, usarProyectoLamina } from '../lamina.js';
-import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero, migrarDetallesAuto } from './modelo.js';
+import { panelLamina, unilinealEnDos, cajasL01, HOJA_A1, PARTES_CAJETIN, avisosLamina, usarProyectoLamina } from '../lamina.js';
+import { TAMANOS, TIPOS_BLOQUE, PLANTILLAS_INCLUIDAS, PAQUETES, SECCIONES, seccionDe, medida, copiarPagina, nuevoBloque, paginaEnBlanco, esFijo, esPlantilla, abrirPlantilla, bloqueado, bloquesL01, bloquesL02, migrarTablasTramos, migrarImagenTablero, migrarDetallesAuto } from './modelo.js';
 import { DETALLES, NOMBRE_AUTO, detalleDe, opcionesDetalle, nombreDetalle, anclajeBloque, anclajeDe } from '../detalles.js';
 import { tableroSVG } from '../tablero.js';
 import { abrirBiblioteca, usaBiblioteca } from './biblioteca.js';
@@ -31,6 +31,9 @@ const plantillaAbierta = () => { abrirPlantilla(S.editPl || !!S.plantilla); if (
 const informe = () => (S.p.informe ||= { paginas: [] });
 const pagAct = () => S.plantilla ? S.plantilla.pg : informe().paginas.find(x => x.id === S.pag) || null;
 const bloqueAct = () => pagAct()?.bloques.find(b => b.id === S.sel) || null;
+/* Recuadro del cajetín elegido (S.parte), con la plantilla desbloqueada: { b, k, c } (c = dónde está, en mm de la hoja A1) o null */
+const cajasDe = b => S.ventanas[b?.id + ':cajas'] || null;
+const parteAct = () => { const b = bloqueAct(), c = b?.tipo === 'cajetin' && S.parte && !bloqueado(b) && cajasDe(b)?.[S.parte]; return c ? { b, k: S.parte, c } : null; };
 /* Plantillas incluidas, con los cambios que les haya hecho la persona (guardados en el navegador) */
 const incluida = id => S.editadas[id] || PLANTILLAS_INCLUIDAS.find(x => x.id === id);
 let tPlantilla = null;
@@ -83,7 +86,7 @@ async function pintar() {
   panel(); refrescarLetras();
   if (!pg) return;
   S.ventanas = {};
-  const html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, ventanas: S.ventanas, paginas: informe().paginas });
+  const html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, parte: S.parte, ventanas: S.ventanas, paginas: informe().paginas });
   if (gen !== S.gen) return;                                   // se pidió otro dibujo mientras tanto
   S.el.querySelector('.pg-esc').innerHTML = html;
   ajustarZoom(); marcarEncuadre();
@@ -198,8 +201,14 @@ export function barraInforme() {
   const I = informe(), pg = pagAct(), b = bloqueAct(), n = s => I.paginas.filter(x => seccionDe(x) === s).length;
   const num = (k, l, t) => `<label class="op-num" title="${t}"><span>${l}</span><input class="in" type="number" step="1" data-in="b.${k}" value="${b[k] ?? ''}"></label>`;
   let izq = '';
+  // el candado de la plantilla queda siempre a la vista en los planos, también con un bloque elegido
+  if (pg && !S.plantilla && pg.bloques.some(esPlantilla)) izq += `<button class="sb-b inf-candado" data-act="in-editar-pl" aria-pressed="${S.editPl}" title="${S.editPl ? 'Clic para bloquear otra vez el marco, el título y los cajetines' : 'El marco, el título y los cajetines están bloqueados: clic para moverlos, agrandarlos o cambiar sus letras'}">${ic(S.editPl ? 'unlock' : 'lock', 14)} ${S.editPl ? 'Plantilla desbloqueada' : 'Plantilla bloqueada'}</button><span class="sb-sep"></span>`;
+  const pt = parteAct();
   if (S.plantilla) izq += `<span class="op-pl">Editando plantilla · <b title="${esc(S.plantilla.pg.nombre)}">${esc(S.plantilla.pg.nombre)}</b></span><button class="sb-b" data-act="in-pl-salir">Terminar</button>${!S.plantilla.mia && (S.editadas[S.plantilla.id] || S.plantilla.sucio) ? '<button class="sb-b" data-act="in-pl-original" title="Vuelve la plantilla a como venía incluida">Volver a la original</button>' : ''}<span class="sb-sep"></span>`;
-  if (pg && b) {
+  if (pt) {
+    const np = (k, l, t) => `<label class="op-num" title="${t}"><span>${l}</span><input class="in" type="number" step="1" data-in="b.partes.${pt.k}.${k}" value="${k === 'letra' ? pt.b.partes?.[pt.k]?.letra ?? 100 : Math.round(pt.c[k] * 10) / 10}"></label>`;
+    izq += `<span class="op-herr">${ICO_BLOQUE.cajetin || ''}<b>${esc(PARTES_CAJETIN[pt.k])}</b></span>${np('x', 'X', 'Posición X (mm)')}${np('y', 'Y', 'Posición Y (mm)')}${np('w', 'An', 'Ancho (mm)')}${np('h', 'Al', 'Alto (mm)')}<span class="op-u">mm</span>${np('letra', 'Letra', 'Tamaño de la letra de este recuadro (%)')}<span class="op-u">%</span>`;
+  } else if (pg && b) {
     const V = b.tipo === 'vista' && S.ventanas[b.id], esc1 = V && V.escala ? Math.round(V.bw * V.escala / b.w) : null;
     izq += `<span class="op-herr">${ICO_BLOQUE[b.tipo] || ''}<b>${esc(TIPOS_BLOQUE[b.tipo] || b.tipo)}</b></span>
       ${num('x', 'X', 'Posición X (mm)')}${num('y', 'Y', 'Posición Y (mm)')}${num('w', 'An', 'Ancho (mm)')}${num('h', 'Al', 'Alto (mm)')}<span class="op-u">mm</span>
@@ -208,8 +217,7 @@ export function barraInforme() {
   } else if (pg) {
     izq += `${S.plantilla ? '' : `<span class="op-herr">${ic('sheet', 17)}<b class="op-nom" title="${esc(pg.nombre || 'Página')}">${esc(pg.nombre || 'Página')}</b></span>`}
       <select class="in op-sel" data-in="pg.tamano" title="Tamaño de la hoja">${Object.keys(TAMANOS).map(k => `<option ${k === pg.tamano ? 'selected' : ''}>${k}</option>`).join('')}</select>
-      <select class="in op-sel" data-in="pg.orientacion" title="Orientación"><option value="vertical" ${pg.orientacion !== 'horizontal' ? 'selected' : ''}>Vertical</option><option value="horizontal" ${pg.orientacion === 'horizontal' ? 'selected' : ''}>Horizontal</option></select>
-      ${seccionDe(pg) === 'planos' && !S.plantilla ? `<button class="sb-b" data-act="in-editar-pl" aria-pressed="${S.editPl}" title="${S.editPl ? 'Clic para bloquear otra vez el marco, el título y el cajetín' : 'El marco, el título y el cajetín de la lámina están bloqueados: clic para elegirlos, moverlos o cambiarlos'}">${ic(S.editPl ? 'unlock' : 'lock', 13)} ${S.editPl ? 'Marco desbloqueado' : 'Marco bloqueado'}</button>` : ''}`;
+      <select class="in op-sel" data-in="pg.orientacion" title="Orientación"><option value="vertical" ${pg.orientacion !== 'horizontal' ? 'selected' : ''}>Vertical</option><option value="horizontal" ${pg.orientacion === 'horizontal' ? 'selected' : ''}>Horizontal</option></select>`;
   } else izq += `<span class="op-pista">Agrega una página con «+» en la lista de la izquierda o elige un conjunto.</span>`;
   const sinPag = s => n(s) ? '' : ` disabled title="No hay páginas de ${s === 'planos' ? 'planos' : 'informe'}: agrégalas con «+» en la lista"`;
   const exp = `<details class="sb-dd inf-exp"><summary class="sb-b inf-exp-b">${ic('download', 13)} Exportar ▾</summary><div class="sb-dd-p sb-dd-chico inf-exp-p">
@@ -357,11 +365,12 @@ function propsBloque(b) {
     }
     h += `<p class="mut">El cajetín, las firmas y las notas se completan en «Datos lámina».</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="cajetin">Abrir Datos lámina →</button>`;
   }
-  if (b.tipo === 'cajetin') h += `<label class="f"><span>Título (vacío = nombre de la página, código, cliente y comuna)</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
+  if (b.tipo === 'cajetin') h += propsPartes(b) + `<label class="f"><span>Título (vacío = nombre de la página, código, cliente y comuna)</span><input class="in" data-in="b.titulo" value="${esc(b.titulo || '')}"></label>
     <label class="f"><span>Escala (vacío = la de «Cajetín y firmas»)</span><input class="in" data-in="b.escala" value="${esc(b.escala || '')}" placeholder="1:100 · NO A ESCALA"></label>
     ${chk('int', 'Con los parámetros de los interruptores (lámina del unilineal)')}
     <p class="mut">El n° de lámina («01 DE 04») y el cuadro resumen salen solos de las páginas con cajetín, en su orden. Los datos del cajetín (firmas, versiones, croquis) están en «Datos lámina».</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="cajetin">Abrir Datos lámina →</button>`;
   if (b.tipo === 'cuadro') h += sel('cuadro', 'Cuadro', [['cc', 'Generación CC (strings)'], ['ca', 'Generación CA (inversor)'], ['caida', 'Caída de tensión del alimentador']]);
+  if (b.tipo === 'notas' || b.tipo === 'simbologia') h += rango('letraPct', 'Tamaño de la letra', b.letraPct || 100);
   if (b.tipo === 'notas') h += `<p class="mut">Las notas se escriben en «Datos lámina › Notas». Las de cantidad de módulos y potencias se agregan solas.</p><button class="lnk" data-act="in-tab" data-k="lam" data-sub="notas">Abrir Datos lámina →</button>`;
   if (b.tipo === 'simbologia') h += '<p class="mut">La simbología de las láminas. Agrándala o achícala desde la esquina.</p>';
   if (b.tipo === 'anclaje') {
@@ -401,6 +410,20 @@ function propsBloque(b) {
     <details class="sb-dd in-orden"><summary class="btn sm">Orden ▾</summary><div class="sb-dd-p sb-dd-chico"><button class="fly-i" data-act="in-b-orden" data-k="1"><span class="fly-ic"></span><span class="fly-n">Al frente</span><kbd></kbd></button><button class="fly-i" data-act="in-b-orden" data-k="-1"><span class="fly-ic"></span><span class="fly-n">Atrás</span><kbd></kbd></button></div></details>
     <label class="chk" title="Fijo en la página: el mouse no lo mueve"><input type="checkbox" data-in="b.fijo" ${esFijo(b) ? 'checked' : ''}> Fijo</label>
     <button class="btn sm del" data-act="in-b-del">${ic('trash', 14)} Borrar</button></div>${h}`;
+}
+
+const rango = (k, t, v) => `<label class="f"><span>${t}</span><span class="fi"><input type="range" min="50" max="300" step="5" data-in="b.${k}" value="${v}"><output>${v}%</output></span></label>`;
+/* Cajetín desbloqueado: el recuadro elegido (letra, ocultar, volver a su lugar) y la lista de todos, con un ojo para mostrarlos */
+function propsPartes(b) {
+  const cajas = cajasDe(b), pt = parteAct(); if (!cajas) return '';
+  const cambiado = k => b.partes?.[k] || Object.keys(b.txt || {}).some(x => x.startsWith(k + '.'));
+  let h = '';
+  if (pt) h += `<div class="in-sub-t">${esc(PARTES_CAJETIN[pt.k])}</div>${rango(`partes.${pt.k}.letra`, 'Tamaño de la letra del recuadro', b.partes?.[pt.k]?.letra ?? 100)}
+    <div class="row wrap"><button class="btn sm" data-act="in-cj-ojo" data-k="${pt.k}">${ic('eyeoff', 14)} Ocultar</button>${cambiado(pt.k) ? `<button class="btn sm" data-act="in-cj-reset" data-k="${pt.k}">Volver a su lugar</button>` : ''}</div>`;
+  h += `<p class="mut">Arrastra un recuadro para moverlo y su esquina para agrandarlo (la letra crece con él). Doble clic en un texto: escribirlo o cambiar solo su tamaño.</p>
+    <div class="in-sub-t">Recuadros</div><div class="cj-lista">${Object.entries(cajas).map(([k, c]) => `<div class="cj-f${c.oculta ? ' off' : ''}${pt?.k === k ? ' on' : ''}"><button data-act="in-cj-ojo" data-k="${k}" title="${c.oculta ? 'Mostrar' : 'Ocultar'}">${ic(c.oculta ? 'eyeoff' : 'eye', 14)}</button><button data-act="in-cj-sel" data-k="${k}">${esc(PARTES_CAJETIN[k])}${cambiado(k) ? ' <em>cambiado</em>' : ''}</button></div>`).join('')}</div>
+    <div class="row wrap">${S.plantilla ? '' : '<button class="btn sm" data-act="in-cj-todas" title="Las demás láminas quedan con los recuadros y las letras de esta (los textos escritos a mano no se copian)">Aplicar a todas las láminas</button>'}${Object.keys(cajas).some(cambiado) ? '<button class="btn sm" data-act="in-cj-reset">Volver todo a como venía</button>' : ''}</div>`;
+  return h;
 }
 
 /* ---------- Acciones ---------- */
@@ -445,7 +468,16 @@ export function accionInforme(a, el) {
     case 'in-let-color': S.let.color = el.dataset.k; refrescarLetras(); break;
     case 'in-let-alc': S.let.alc = el.dataset.k; if (el.dataset.k === 'elegir' && !S.let.pags.length && pg) S.let.pags = [pg.id]; refrescarLetras(); break;
     case 'in-let-aplicar': aplicarLetras(); break;
-    case 'in-editar-pl': S.editPl = !S.editPl; plantillaAbierta(); pintar(); toast(S.editPl ? 'Plantilla abierta: el marco y el cajetín se pueden elegir y mover' : 'Plantilla bloqueada'); break;
+    case 'in-editar-pl': S.editPl = !S.editPl; plantillaAbierta(); pintar(); toast(S.editPl ? 'Plantilla desbloqueada: arrastra cualquier recuadro, o doble clic en un texto para cambiarlo' : 'Plantilla bloqueada'); break;
+    case 'in-cj-sel': S.parte = el.dataset.k; seleccionarVisual(); panel(); break;
+    case 'in-cj-ojo': { const q = ((b.partes ||= {})[el.dataset.k] ||= {}); if (q.oculta) delete q.oculta; else q.oculta = true; limpiarPartes(b); cambio(); repintarPagina().then(panel); break; }
+    case 'in-cj-reset': { const k = el.dataset.k; if (!k) { delete b.partes; delete b.txt; } else { if (b.partes) delete b.partes[k]; Object.keys(b.txt || {}).forEach(x => { if (x.startsWith(k + '.')) delete b.txt[x]; }); limpiarPartes(b); } cambio(); repintarPagina().then(panel); break; }
+    case 'in-cj-todas': { let n = 0;
+      I.paginas.forEach(x => x.bloques.forEach(y => { if (y.tipo !== 'cajetin' || y === b) return; n++;
+        if (b.partes) y.partes = JSON.parse(JSON.stringify(b.partes)); else delete y.partes;
+        const txt = {}; Object.entries(y.txt || {}).forEach(([k, v]) => { if (v.t != null) txt[k] = { t: v.t }; }); Object.entries(b.txt || {}).forEach(([k, v]) => { if (v.s) txt[k] = { ...txt[k], s: v.s }; });
+        y.txt = txt; limpiarPartes(y); }));
+      cambio(); toast(n ? `Cajetín igual en ${n} lámina${n === 1 ? '' : 's'} más` : 'No hay otras láminas con cajetín'); break; }
     case 'in-separar': separarLamina(pg, b); break;
     case 'in-pg-dup': { const c = copiarPagina(pg, { nombre: `${pg.nombre} (copia)` }); I.paginas.splice(I.paginas.indexOf(pg) + 1, 0, c); S.pag = c.id; repintar(); break; }
     case 'in-pg-mover': { const mismas = I.paginas.filter(x => seccionDe(x) === seccionDe(pg)), i = mismas.indexOf(pg), otra = mismas[i + +el.dataset.k]; if (!otra) break; const a1 = I.paginas.indexOf(pg), a2 = I.paginas.indexOf(otra); I.paginas[a1] = otra; I.paginas[a2] = pg; repintar(); break; }
@@ -591,6 +623,8 @@ function aplicar(t) {
   if (!b) return;
   const c = k.slice(2);
   if (c.startsWith('cajas.')) { if (!ponerCaja(b, c, v)) return; }
+  else if (c.startsWith('partes.')) { const [, pk, kk] = c.split('.'), n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return; ponerParte(b, pk, { [kk]: n }); cambio(); repintarPagina().then(panel); return; }
+  else if (c === 'letraPct') { const n = Math.round(+v); if (n === 100) delete b.letraPct; else b.letraPct = n; }
   else if (c === 'filas') b.filas = leerFilas(v);
   else if (['bordeGrosor', 'margen', 'bordeTam'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n) || n < 0) return; b[c] = n; }
   else if (['x', 'y', 'w', 'h', 'tam', 'foto'].includes(c)) { const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return; b[c] = c === 'w' || c === 'h' ? Math.max(3, n) : n; }
@@ -605,6 +639,15 @@ function ponerCaja(b, c, v) {
   const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return false;
   o[k] = k === 'w' || k === 'h' ? Math.max(10, n) : n; return true;
 }
+/* Recuadro del cajetín: mover, tamaño (mm de la hoja A1, dentro de la hoja) y letra (%) */
+function ponerParte(b, k, v) {
+  const c = cajasDe(b)?.[k], q = ((b.partes ||= {})[k] ||= {}), [AW, AH] = HOJA_A1; if (!c) return;
+  if (v.w != null) q.w = entre(v.w, 5, AW); if (v.h != null) q.h = entre(v.h, 3, AH);
+  if (v.x != null) q.x = entre(v.x, 0, Math.max(0, AW - (q.w ?? c.w))); if (v.y != null) q.y = entre(v.y, 0, Math.max(0, AH - (q.h ?? c.h)));
+  if (v.letra != null) { q.letra = entre(Math.round(v.letra), 30, 400); if (q.letra === 100) delete q.letra; }
+  limpiarPartes(b);
+}
+function limpiarPartes(b) { for (const kk of ['partes', 'txt']) { const o = b[kk]; if (!o) continue; Object.keys(o).forEach(k => { if (!Object.keys(o[k]).length) delete o[k]; }); if (!Object.keys(o).length) delete b[kk]; } }
 let tTexto = null;
 document.addEventListener('input', ev => {
   const t = ev.target; if (!activo() || !t.matches?.('#props [data-in], #subbar [data-in]')) return;
@@ -620,7 +663,7 @@ function aplicarSinPanel(t) {   // mientras se escribe: actualizar la página si
 async function repintarPagina() {
   plantillaAbierta();
   const pg = pagAct(), cont = S.el?.querySelector('.pg-esc'); if (!pg || !cont) return;
-  const gen = ++S.gen, ventanas = {}, html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, ventanas, paginas: informe().paginas }); if (gen !== S.gen) return;
+  const gen = ++S.gen, ventanas = {}, html = await htmlPagina(pg, { p: S.p, datos: S.datos, editor: true, sel: S.sel, parte: S.parte, ventanas, paginas: informe().paginas }); if (gen !== S.gen) return;
   S.ventanas = ventanas; cont.innerHTML = html; ajustarZoom(); marcarEncuadre();
   const lista = S.el.querySelector(`.inf-pag[data-id="${pg.id}"] span`); if (lista) lista.textContent = pg.nombre || 'Página';
   const nom = document.querySelector('#subbar .op-nom'), ruta = document.querySelector('#props .in-ruta span');   // el nombre también en la barra y la ruta
@@ -709,6 +752,27 @@ function editarTextoTablero(tx) {
   };
   inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); terminar(true); } else if (ev.key === 'Escape') { ev.preventDefault(); terminar(false); } ev.stopPropagation(); });
   inp.addEventListener('blur', () => terminar(true), { once: true });
+}
+
+/* ---------- Cajetín desbloqueado: un texto se escribe o cambia de tamaño en un cuadrito encima (b.txt; vacío = el automático) ---------- */
+const textoCajetinEn = ev => document.elementsFromPoint(ev.clientX, ev.clientY).map(x => x.closest?.('[data-cj]')).find(Boolean) || null;   // está debajo del recuadro que se arrastra
+function editarTextoCajetin(tx, b) {
+  document.querySelector('.cj-ed')?.remove();
+  const k = tx.dataset.cj, auto = tx.dataset.v || '', m = b.txt?.[k] || {}, r = tx.getBoundingClientRect(), d = document.createElement('div'), ar = areaTexto('in', m.t ?? auto);
+  d.className = 'cj-ed'; d.innerHTML = `<b>Texto del cajetín</b><label class="f"><span>Tamaño</span><span class="fi"><input type="range" min="50" max="300" step="5" value="${m.s || 100}"><output>${m.s || 100}%</output></span></label><p class="mut">Enter guarda · Shift + Enter = otra línea</p><div class="row wrap"><button class="btn sm pri" data-c="ok">Guardar</button>${b.txt?.[k] ? '<button class="btn sm" data-c="auto" title="Vuelve al dato del proyecto y a su tamaño">Automático</button>' : ''}<button class="btn sm" data-c="no">Cancelar</button></div>`;
+  d.querySelector('b').after(ar); document.body.appendChild(d);
+  d.style.left = Math.max(8, Math.min(r.left, innerWidth - d.offsetWidth - 8)) + 'px'; d.style.top = (r.bottom + 8 + d.offsetHeight > innerHeight ? Math.max(8, r.top - d.offsetHeight - 8) : r.bottom + 8) + 'px';
+  const rg = d.querySelector('input[type=range]'); rg.addEventListener('input', () => { d.querySelector('output').textContent = rg.value + '%'; });
+  const fin = que => { if (!d.isConnected) return; d.remove(); document.removeEventListener('pointerdown', fuera, true); if (que === 'no') return;
+    const antes = JSON.stringify(b.txt?.[k] || {}), n = {};
+    if (que === 'ok') { const t = ar.value.trim() ? ar.value.trim() : ar.value ? ' ' : auto; if (t !== auto) n.t = t; if (+rg.value !== 100) n.s = +rg.value; }   // solo espacios = oculto
+    if (JSON.stringify(n) === antes) return;
+    (b.txt ||= {})[k] = n; limpiarPartes(b); cambio(); repintarPagina().then(panel); };
+  const fuera = ev => { if (!d.contains(ev.target)) fin('ok'); };
+  setTimeout(() => document.addEventListener('pointerdown', fuera, true));
+  d.addEventListener('click', ev => { const c = ev.target.closest('[data-c]')?.dataset.c; if (c) fin(c); });
+  d.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.shiftKey && !ev.target.matches('button')) { ev.preventDefault(); fin('ok'); } else if (ev.key === 'Escape') { ev.preventDefault(); fin('no'); } });
+  ar.focus(); ar.select();
 }
 
 /* ---------- Vistas: encuadrar con el mouse (como una ventana gráfica de AutoCAD) ---------- */
@@ -813,6 +877,12 @@ document.addEventListener('pointerdown', ev => {
   if (!bq) { if (S.sel) { S.sel = null; seleccionarVisual(); panel(); } return; }
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   ev.preventDefault();
+  if (b.tipo === 'cajetin') {                                      // desbloqueado: se trabaja por recuadros
+    const k = ev.target.closest('.bq-sub')?.dataset.sub || ev.target.closest('[data-cj]')?.dataset.cj.split('.')[0], c = cajasDe(b)?.[k]; if (!c) return;
+    if (S.sel !== b.id || S.parte !== k || S.tab !== 'prop') { S.sel = b.id; S.parte = k; S.tab = 'prop'; seleccionarVisual(); panel(); }
+    if (!b.fijo) D = { b, el: bq.querySelector(`.bq-sub[data-sub="${k}"]`), modo: ev.target.classList.contains('bq-h') ? 'partetam' : 'parte', k, c: { ...c }, kx: b.w / HOJA_A1[0], ky: b.h / HOJA_A1[1], sx: ev.clientX, sy: ev.clientY, movio: false };
+    return;
+  }
   if (S.sel !== b.id) { S.sel = b.id; if (['cajetin', 'lamina', 'notas'].includes(b.tipo)) abrirDatosDe(b); else S.tab = 'prop'; seleccionarVisual(); panel(); }
   const sub = ev.target.closest('.bq-sub');
   if (sub && b.tipo === 'lamina') {
@@ -840,6 +910,12 @@ document.addEventListener('pointermove', ev => {
     D.b.px = Math.round((D.px + dx) * 2) / 2; D.b.py = Math.round((D.py + dy) * 2) / 2;
     const fl = D.el.querySelector('.bq-flecha'); if (fl) fl.outerHTML = flechaImportante(D.b, true); return;
   }
+  if (D.modo === 'parte' || D.modo === 'partetam') {              // recuadro del cajetín (mm de la hoja A1)
+    if (!D.movio) return; const c = D.c, ax = dx / D.kx, ay = dy / D.ky;
+    ponerParte(D.b, D.k, D.modo === 'parte' ? { x: r(c.x + ax), y: r(c.y + ay) } : { w: Math.min(r(c.w + ax), HOJA_A1[0] - c.x), h: Math.min(r(c.h + ay), HOJA_A1[1] - c.y) });
+    const q = { ...c, ...D.b.partes[D.k] }; Object.assign(D.el.style, { left: q.x * D.kx + 'mm', top: q.y * D.ky + 'mm', width: q.w * D.kx + 'mm', height: q.h * D.ky + 'mm' });
+    return;
+  }
   if (D.modo === 'sub' || D.modo === 'subtam') {                  // recuadro de la Lámina 01 (mm de la hoja A1)
     const c = D.c, ax = dx / D.esc0, ay = dy / D.esc0, o = ((D.b.cajas ||= {})[D.k] ||= {}), [AW, AH] = HOJA_A1;
     if (D.modo === 'sub') { o.x = entre(r(c.x + ax), 10, AW - 10 - c.w); o.y = entre(r(c.y + ay), 10, AH - 10 - c.h); D.el.style.left = D.ox + o.x * D.esc0 + 'mm'; D.el.style.top = D.oy + o.y * D.esc0 + 'mm'; }
@@ -853,6 +929,7 @@ document.addEventListener('pointermove', ev => {
 document.addEventListener('pointerup', () => {
   if (!D) return; const d = D; D = null;
   if (!d.movio || d.modo === 'pan' || d.modo === 'panimg') return;
+  if (d.modo === 'parte' || d.modo === 'partetam') { cambio(); repintarPagina().then(panel); return; }
   cambio(); panel();
   if (d.modo === 'sub' || d.modo === 'subtam') { repintarPagina(); return; }
   if (d.modo === 'tam' && ['vista', 'lamina', 'unilineal'].includes(d.b.tipo)) {   // las vistas se vuelven a dibujar al nuevo tamaño
@@ -868,6 +945,7 @@ document.addEventListener('dblclick', ev => {
   }
   const b = pagAct()?.bloques.find(x => x.id === bq.dataset.b); if (!b) return;
   S.sel = b.id; seleccionarVisual();
+  if (b.tipo === 'cajetin') { const tx = textoCajetinEn(ev); if (tx) editarTextoCajetin(tx, b); return; }
   if (b.tipo === 'cajetin' || b.tipo === 'notas' || (b.tipo === 'lamina' && !ev.target.closest('.bq-sub[data-sub="planta"]'))) { abrirDatosDe(b); panel(); return; }
   S.tab = 'prop';
   if (b.tipo === 'tabla') { const td = ev.target.closest('[data-celda]'); if (td) { editarCelda(td, b); panel(); return; } }
@@ -884,8 +962,10 @@ document.addEventListener('keydown', ev => {
   if (S.encuadre && (ev.key === 'Escape' || ev.key === 'Enter')) { ev.preventDefault(); salirEncuadre(true); return; }
   if (!S.sel) return;
   const b = bloqueAct(); if (!b) return;
-  if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); borrarBloque(); return; }
+  const pt = parteAct();
+  if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); if (pt) { ((b.partes ||= {})[pt.k] ||= {}).oculta = true; cambio(); repintarPagina().then(panel); toast('Recuadro oculto: se vuelve a mostrar con su ojo, en el panel'); return; } borrarBloque(); return; }
   const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+  if (m && pt) { ev.preventDefault(); const p = ev.shiftKey ? 5 : 1; ponerParte(b, pt.k, { x: pt.c.x + m[0] * p, y: pt.c.y + m[1] * p }); Object.assign(pt.c, { x: b.partes[pt.k].x, y: b.partes[pt.k].y }); cambio(); repintarPagina().then(panel); return; }
   if (m) { ev.preventDefault(); if (esFijo(b)) return toast('El bloque está fijo: desmárcalo en el panel para moverlo'); const p = ev.shiftKey ? 5 : 1, [PW, PH] = medida(pagAct()); b.x = entre(b.x + m[0] * p, 0, Math.max(0, PW - b.w)); b.y = entre(b.y + m[1] * p, 0, Math.max(0, PH - b.h)); const el = S.el.querySelector(`.bq[data-b="${b.id}"]`); if (el) { el.style.left = b.x + 'mm'; el.style.top = b.y + 'mm'; } cambio(); }
 });
 /* ---------- Ordenar páginas arrastrándolas en la lista (también de una sección a la otra) ---------- */
@@ -921,7 +1001,7 @@ document.addEventListener('drop', ev => {
 });
 document.addEventListener('dragend', () => { arrastre = null; limpiarDrop(); });
 
-function seleccionarVisual() { S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('sel', x.dataset.b === S.sel)); }
+function seleccionarVisual() { S.el.querySelectorAll('.inf-lienzo .bq-cajetin .bq-sub').forEach(x => x.classList.toggle('sel', x.dataset.sub === S.parte && x.closest('.bq').dataset.b === S.sel)); S.el.querySelectorAll('.inf-lienzo .bq').forEach(x => x.classList.toggle('sel', x.dataset.b === S.sel)); }
 
 /* ---------- Imprimir / PDF: una sección (o todo), cada página con su tamaño ---------- */
 async function imprimir(seccion) {

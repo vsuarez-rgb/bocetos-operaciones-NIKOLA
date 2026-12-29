@@ -10,7 +10,7 @@ import { vistaHoja, resolverHoja, TIPOS_HOJA } from '../hojas.js';
 import { tableroSVG } from '../tablero.js';
 import { textoNotasObra } from '../notas-obra.js';
 import { detalleHTML, dibujoHTML, anclajeBloque, nombreDetalle } from '../detalles.js';
-import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
+import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG, PARTES_CAJETIN } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
 import { extensionMuro, imagenesHoja } from '../muro/puente.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
@@ -161,10 +161,15 @@ async function interior(b, ctx) {
       const R = calcular(p), SI = calcStrings(p, R), pg = ctx.pg || {}, lams = (ctx.paginas || [pg]).filter(x => (x.bloques || []).some(y => y.tipo === 'cajetin'));
       const dos = n => String(n).padStart(2, '0'), i = Math.max(0, lams.indexOf(pg)), tot = Math.max(1, lams.length);
       const titulo = b.titulo || [pg.nombre, p.codigo, p.cliente, p.comuna].filter(Boolean).join(' – ').toUpperCase();
-      return cajetinSVG(p, R, SI, { titulo, n: dos(i + 1), total: dos(tot), lista: lams.map((x, j) => [`${dos(j + 1)} DE ${dos(tot)}`, (x.nombre || '').toUpperCase()]), int: !!b.int, escala: b.escala || (p.lamina && p.lamina.escala) || 'S/E', formato: pg.tamano || 'A1' });
+      const cajas = editor && !bloqueado(b) ? {} : null;      // desbloqueado: cada recuadro se arrastra y se agranda desde su esquina
+      const svg = cajetinSVG(p, R, SI, { partes: b.partes, txt: b.txt, cajas, titulo, n: dos(i + 1), total: dos(tot), lista: lams.map((x, j) => [`${dos(j + 1)} DE ${dos(tot)}`, (x.nombre || '').toUpperCase()]), int: !!b.int, escala: b.escala || (p.lamina && p.lamina.escala) || 'S/E', formato: pg.tamano || 'A1' });
+      if (!cajas) return svg;
+      if (ctx.ventanas) ctx.ventanas[b.id + ':cajas'] = cajas;
+      const kx = b.w / HOJA_A1[0], ky = b.h / HOJA_A1[1];
+      return svg + Object.entries(cajas).filter(([, c]) => !c.oculta).map(([k, c]) => `<div class="bq-sub${ctx.sel === b.id && ctx.parte === k ? ' sel' : ''}" data-sub="${k}" title="${PARTES_CAJETIN[k]}: arrástralo para moverlo; la esquina cambia su tamaño; doble clic en un texto para editarlo" style="left:${c.x * kx}mm;top:${c.y * ky}mm;width:${c.w * kx}mm;height:${c.h * ky}mm"><i class="bq-h"></i></div>`).join('');
     }
-    case 'simbologia': return simbologiaSVG(b.w, b.h);
-    case 'notas': { const R = calcular(p); return notasSVG(p, R, calcStrings(p, R), b.w, b.h); }
+    case 'simbologia': return simbologiaSVG(b.w, b.h, (+b.letraPct || 100) / 100);
+    case 'notas': { const R = calcular(p); return notasSVG(p, R, calcStrings(p, R), b.w, b.h, (+b.letraPct || 100) / 100); }
     case 'cuadro': { const R = calcular(p); return cuadroSVG(p, R, calcStrings(p, R), b.cuadro); }
     case 'recuadro': return '';
   }

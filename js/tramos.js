@@ -7,6 +7,7 @@
      bat  · batería (DC/DC al puerto del inversor)
      ev   · cargador eléctrico;  tev · con su propio tablero de electromovilidad
      bc   · bomba de calor (se reconoce sola: bombaCalor; p.uni.extras.bc la fuerza)
+     gen  · generador de respaldo con conmutador en el circuito de consumo (se prende a mano: p.uni.extras.gen)
    Sale de la base del unilineal (BASES_UNI) y de p.uni.extras; p.uni.topo.tfv
    fuerza el TFV en las bases que no tienen su par con / sin TFV.
 
@@ -69,9 +70,9 @@ export function bombaCalor(p) {
 /* ---------- Configuración del sistema ---------- */
 export function topologia(p) {
   const B = baseUni(p), X = p.uni?.extras || {}, o = p.uni?.topo || {};
-  if (B.soloEV) return { tfv: false, sg: false, bat: false, ev: true, tev: false, bc: false, soloEV: true, offgrid: false, base: B };
+  if (B.soloEV) return { tfv: false, sg: false, bat: false, ev: true, tev: false, bc: false, gen: false, soloEV: true, offgrid: false, base: B };
   const tev = !!(B.evTablero || X.tev);
-  return { tfv: o.tfv ?? !!B.tfv, sg: !!(B.sg || X.sg) && !B.offgrid, bat: !!(B.bat || X.bat), ev: tev || !!X.ev, tev, bc: X.bc ?? !!bombaCalor(p), soloEV: false, offgrid: !!B.offgrid, base: B };
+  return { tfv: o.tfv ?? !!B.tfv, sg: !!(B.sg || X.sg) && !B.offgrid, bat: !!(B.bat || X.bat), ev: tev || !!X.ev, tev, bc: X.bc ?? !!bombaCalor(p), gen: !!X.gen, soloEV: false, offgrid: !!B.offgrid, base: B };
 }
 
 /* ---------- Tramos ----------
