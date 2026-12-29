@@ -500,6 +500,8 @@ select.fi-ctl { background: #1C2228; border-color: var(--ed-line); cursor: point
 .uni-scroll { flex: 1; min-height: 0; }
 .uni-papel { margin: auto; flex: none; background: #fff; box-shadow: 0 6px 28px rgba(0,0,0,.45); }
 .uni-papel svg { display: block; width: 100%; height: 100%; }
+.uni-papel > svg { overflow: visible; }   /* los tiradores del borde de la hoja se ven enteros */
+.uni-hoja { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 12px; color: var(--ed-mut); white-space: nowrap; }
 .uni-papel text[data-u] { cursor: text; }
 .uni-papel text[data-u]:hover { fill: #1F6FEB; text-decoration: underline; }
 .uni-papel text[data-mod] { fill: #1F6FEB; }
@@ -510,11 +512,11 @@ select.fi-ctl { background: #1C2228; border-color: var(--ed-line); cursor: point
 .uni-mods { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .uni-mod { align-items: center; gap: 6px; } .uni-mod span { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlg-uni { width: min(1180px, 96vw); max-height: 92vh; }
-.uni-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.uni-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .uni-gal-b { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; background: var(--ed-bar2, #1C2228); border: 1px solid var(--ed-line); border-radius: 10px; padding: 8px; color: var(--ed-ink); cursor: pointer; font: 12.5px var(--f-body); }
 .uni-gal-b:hover { border-color: var(--nk-amarillo); }
 .uni-gal-b.on { border-color: var(--nk-amarillo); box-shadow: 0 0 0 1px var(--nk-amarillo); }
-.uni-gal-v { background: #fff; border-radius: 6px; aspect-ratio: 262 / 314; overflow: hidden; pointer-events: none; }
+.uni-gal-v { background: #fff; border-radius: 6px; aspect-ratio: 5 / 3; overflow: hidden; pointer-events: none; }
 .uni-gal-v svg { width: 100%; height: 100%; display: block; }
 .uni-gal-b em { font-style: normal; font-size: 11px; color: var(--ed-mut); } .uni-gal-b em.act { color: var(--nk-amarillo); }
 

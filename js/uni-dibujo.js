@@ -2,20 +2,68 @@
    Unilineal como dibujo editable (p.uni.libre = { elems: [...] }).
    Cuando se edita a mano, el unilineal base se "descompone" en elementos que
    se pueden seleccionar, mover, copiar, pegar y borrar, como en AutoCAD.
-   Unidades: mm del unilineal (viewBox 336 × 240, horizontal como los planos de Ops, con el flujo de arriba hacia abajo;
-   los dibujos a mano anteriores guardan su hoja en L.vb o usan la antigua 262 × 314).
+   Unidades: mm del unilineal (la hoja sale de p.uni.hoja, ver HOJAS_UNI; el flujo va de arriba hacia abajo).
+   El dibujo a mano guarda su hoja en L.vb (los más antiguos usan 262 × 314).
      linea  { t:'l', pts:[[x,y]…], c, w, dash }
      rect   { t:'r', x, y, w, h, c, fill, sw, dash }
      texto  { t:'x', x, y, s, size, a, b, it, c, ff }
      círculo { t:'c', x, y, r, c, sw, fill, dash }   (x, y = centro; fill '#111' = punto negro, '#fff' = blanco, 'trazo' = del color del trazo)
      trazo  { t:'p', d, x, y, c, sw, fill, dash }    (un path del unilineal; x, y = cuánto se movió)
+     marco  { t:'m', xl, xa, xb, ya, yc, yb, c, sw, fill, dash }   límites del proyecto (ver pathLim)
      svg    { t:'s', svg, x, y }   símbolo o pieza (el svg está dibujado en torno a 0,0 + su x,y)
    Bloques guardados: conjuntos de elementos con su punto base en 0,0.
    ========================================================================== */
 import { esc } from './util.js';
 
 const FONT = "'Archivo Narrow','Arial Narrow',Arial,sans-serif";
-export const VB_UNI = [336, 240];
+export const VB_UNI = [336, 240];   // espacio que necesita el unilineal completo; la hoja nunca es más chica que esto en unidades del dibujo
+
+/* ---------- Hoja del unilineal: p.uni.hoja = { tipo, vertical, w, h, esc } ----------
+   mm = [ancho, alto] en horizontal. El dibujo se agranda o achica para llenar la hoja; esc (%) lo achica para dejar espacio libre. */
+export const HOJAS_UNI = [
+  { id: 'alargada', n: 'Alargada', mm: [480, 240] }, { id: 'extra', n: 'Muy alargada', mm: [600, 240] }, { id: 'normal', n: 'Normal (la de antes)', mm: [336, 240] },
+  { id: 'A4', n: 'A4', mm: [297, 210] }, { id: 'A3', n: 'A3', mm: [420, 297] }, { id: 'A2', n: 'A2', mm: [594, 420] }, { id: 'A1', n: 'A1', mm: [841, 594] },
+  { id: 'carta', n: 'Carta', mm: [279, 216] }, { id: 'oficio', n: 'Oficio', mm: [330, 216] }, { id: 'otra', n: 'Personalizada…' }
+];
+export function hojaUni(p) {
+  const H = p.uni?.hoja || {}, t = HOJAS_UNI.find(x => x.id === H.tipo) || HOJAS_UNI[0], lado = v => Math.max(100, Math.min(2000, +v || 0));
+  const mm = t.mm ? (H.vertical ? [t.mm[1], t.mm[0]] : [...t.mm]) : [lado(H.w), lado(H.h)];
+  return { tipo: t.id, n: t.n, vertical: !!H.vertical, mm, esc: Math.max(40, Math.min(100, +H.esc || 100)) };
+}
+/* La hoja en unidades del dibujo: misma proporción, y que quepa lo mínimo (base) */
+export function vbHoja(p, base = VB_UNI) {
+  const { mm, esc } = hojaUni(p), k = Math.min(mm[0] / base[0], mm[1] / base[1]) * esc / 100;
+  return [r2(mm[0] / k), r2(mm[1] / k)];
+}
+
+/* ---------- Límites del proyecto: recuadro con un escalón arriba a la izquierda, donde queda el empalme ----------
+   xl, xb = lados izquierdo y derecho · ya, yb = arriba y abajo · xa, yc = el escalón. Sin escalón (xa = xl o yc = ya) es un rectángulo. */
+export const LADOS_LIM = ['xl', 'xa', 'xb', 'ya', 'yc', 'yb'];
+export const conEscalon = v => v.xa > v.xl + .01 && v.yc > v.ya + .01;
+export const pathLim = v => conEscalon(v) ? `M${v.xa} ${v.ya}H${v.xb}V${v.yb}H${v.xl}V${v.yc}H${v.xa}Z` : `M${v.xl} ${v.ya}H${v.xb}V${v.yb}H${v.xl}Z`;
+/* Tiradores de esos lados: esquinas (mueven dos lados) y centros (mueven uno). kx, ky = qué lados mueve cada uno; seg = el lado completo */
+export function tiradoresLim(v) {
+  const e = conEscalon(v), L = e ? ['xl'] : ['xl', 'xa'], A = e ? ['ya'] : ['ya', 'yc'], x0 = e ? v.xa : v.xl;
+  const esq = (x, y, kx, ky, cur) => ({ x, y, kx, ky, cur }), lado = (x1, y1, x2, y2, kx, ky) => ({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, kx, ky, cur: kx.length ? 'ew-resize' : 'ns-resize', seg: [x1, y1, x2, y2] });
+  return [lado(x0, v.ya, v.xb, v.ya, [], A), lado(v.xb, v.ya, v.xb, v.yb, ['xb'], []), lado(v.xl, v.yb, v.xb, v.yb, [], ['yb']), lado(v.xl, e ? v.yc : v.ya, v.xl, v.yb, L, []),
+    ...(e ? [lado(v.xl, v.yc, v.xa, v.yc, [], ['yc']), lado(v.xa, v.ya, v.xa, v.yc, ['xa'], [])] : []),
+    esq(v.xb, v.ya, ['xb'], A, 'nesw-resize'), esq(v.xb, v.yb, ['xb'], ['yb'], 'nwse-resize'), esq(v.xl, v.yb, L, ['yb'], 'nesw-resize'),
+    ...(e ? [esq(v.xa, v.ya, ['xa'], ['ya'], 'nwse-resize'), esq(v.xl, v.yc, ['xl'], ['yc'], 'nwse-resize'), esq(v.xa, v.yc, ['xa'], ['yc'], 'nwse-resize')] : [esq(v.xl, v.ya, L, A, 'nwse-resize')])];
+}
+/* Lleva un tirador al punto q sin que los lados se crucen (min = tamaño mínimo) ni se salgan de la hoja (cota = [x0, x1, y0, y1]) */
+export function arrastrarLim(v, t, q, cota, min = 10) {
+  const n = { ...v }, eje = (ks, val, a, m, b, c0, c1) => {   // a = lado menor, m = escalón, b = lado mayor
+    if (!ks.length) return;
+    val = Math.max(c0, Math.min(c1, val));
+    if (ks.includes(b)) val = Math.max(val, Math.max(v[a], v[m]) + min);
+    else if (ks.length === 2) val = Math.min(val, v[b] - min);
+    else if (ks[0] === m) val = Math.max(v[a], Math.min(val, v[b] - min));
+    else val = Math.min(val, v[m]);
+    ks.forEach(k => { n[k] = r2(val); });
+  };
+  eje(t.kx, q[0], 'xl', 'xa', 'xb', cota[0], cota[1]); eje(t.ky, q[1], 'ya', 'yc', 'yb', cota[2], cota[3]);
+  return n;
+}
 export const vbLibre = L => (L && L.vb) || [262, 314];
 /* Grosor de las líneas del unilineal generado (lamina.js LW): las líneas nuevas salen igual de finas */
 export const LW_UNI = .13;
@@ -38,6 +86,7 @@ export function svgElem(e) {
   if (e.t === 'x') return `<text x="${e.x}" y="${e.y}" ${attrsTexto(e)}>${esc(e.s)}</text>`;
   if (e.t === 's') return `<g transform="translate(${e.x || 0} ${e.y || 0})">${e.svg}</g>`;
   if (e.t === 'c') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
+  if (e.t === 'm') return `<path d="${pathLim(e)}" fill="${rellenoDe(e)}" stroke="${e.c || '#808080'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
   if (e.t === 'p') return `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
   return '';
 }
@@ -46,7 +95,7 @@ export const dibujoLibre = L => (L.elems || []).map(svgElem).join('');
 /* En el editor: cada elemento con su índice, y un trazo ancho invisible para poder pincharlo */
 export function dibujoLibreEditor(L, sel) {
   return (L.elems || []).map((e, i) => {
-    const toque = e.t === 'c' ? `<circle cx="${e.x}" cy="${e.y}" r="${Math.max(e.r, .8)}" fill="transparent" stroke="transparent" stroke-width="1.6"/>` : e.t === 'p' ? `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="none" stroke="transparent" stroke-width="2"/>` : e.t === 'l' ? `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="2.4"/>` : e.t === 'r' ? `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="none" stroke="transparent" stroke-width="2.4"/>` : '';
+    const toque = e.t === 'm' ? `<path d="${pathLim(e)}" fill="none" stroke="transparent" stroke-width="2.4"/>` : e.t === 'c' ? `<circle cx="${e.x}" cy="${e.y}" r="${Math.max(e.r, .8)}" fill="transparent" stroke="transparent" stroke-width="1.6"/>` : e.t === 'p' ? `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="none" stroke="transparent" stroke-width="2"/>` : e.t === 'l' ? `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="2.4"/>` : e.t === 'r' ? `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="none" stroke="transparent" stroke-width="2.4"/>` : '';
     return `<g data-i="${i}" class="ue${sel && sel.has(i) ? ' sel' : ''}">${svgElem(e)}${toque}</g>`;
   }).join('');
 }
@@ -61,6 +110,7 @@ export function descomponer(svgTexto) {
     if (tag === 'line') elems.push({ t: 'l', pts: [[num(el, 'x1'), num(el, 'y1')], [num(el, 'x2'), num(el, 'y2')]], c: el.getAttribute('stroke') || '#111', w: num(el, 'stroke-width') || .25, dash: el.getAttribute('stroke-dasharray') || undefined });
     else if (tag === 'rect') elems.push({ t: 'r', x: num(el, 'x'), y: num(el, 'y'), w: num(el, 'width'), h: num(el, 'height'), c: el.getAttribute('stroke') || '#111', fill: el.getAttribute('fill') || 'none', sw: num(el, 'stroke-width') || .25, dash: el.getAttribute('stroke-dasharray') || undefined });
     else if (tag === 'circle' && !el.getAttribute('transform')) elems.push({ t: 'c', x: num(el, 'cx'), y: num(el, 'cy'), r: num(el, 'r'), c: el.getAttribute('stroke') || 'none', sw: num(el, 'stroke-width') || LW_UNI, fill: el.getAttribute('fill') || '#111', dash: el.getAttribute('stroke-dasharray') || undefined });
+    else if (tag === 'path' && el.hasAttribute('data-lim')) elems.push(marcoDe(el.getAttribute('data-lim').split(',').map(Number), el.getAttribute('stroke'), num(el, 'stroke-width')));
     else if (tag === 'path' && !el.getAttribute('transform')) elems.push({ t: 'p', d: el.getAttribute('d'), x: 0, y: 0, c: el.getAttribute('stroke') || 'none', sw: num(el, 'stroke-width') || LW_UNI, fill: el.getAttribute('fill') || '#111', dash: el.getAttribute('stroke-dasharray') || undefined });
     else if (tag === 'text') { el.querySelectorAll('title').forEach(t => t.remove());   // el tooltip «Falta: …» de las rayas no es parte del texto
       if (!el.textContent.trim()) return; elems.push({ t: 'x', x: num(el, 'x'), y: num(el, 'y'), s: el.textContent, size: num(el, 'font-size') || 1.6, a: el.getAttribute('text-anchor') || 'start', b: el.getAttribute('font-weight') === '700', it: el.getAttribute('font-style') === 'italic', c: el.getAttribute('fill') || '#111', ...(/Times/.test(el.getAttribute('font-family') || '') ? { ff: el.getAttribute('font-family') } : {}) }); }
@@ -69,12 +119,22 @@ export function descomponer(svgTexto) {
   return elems;
 }
 
+const marcoDe = (vs, c, sw) => ({ t: 'm', ...Object.fromEntries(LADOS_LIM.map((k, i) => [k, vs[i]])), c: c || '#808080', sw: sw || LW_UNI });
+/* Dibujos a mano de antes: sus límites quedaron como un trazo suelto; pasan a marco para poder cambiarlos desde las esquinas */
+export function migrarLimites(L) {
+  let n = 0; const N = '(-?[\\d.]+)', re = new RegExp(`^M${N} ${N}H${N}V${N}H${N}V${N}H${N}Z$`);
+  (L?.elems || []).forEach((e, i) => { const m = e.t === 'p' && e.c === '#808080' && re.exec(e.d); if (!m) return;
+    const [xa, ya, xb, yb, xl, yc] = m.slice(1).map(Number), M = marcoDe([xl, xa, xb, ya, yc, yb], e.c, e.sw); if (e.dash) M.dash = e.dash; mover(M, e.x || 0, e.y || 0); L.elems[i] = M; n++; });
+  return n;
+}
+
 /* ---------- Mover, copiar, caja ---------- */
 export function mover(e, dx, dy) {
   if (e.t === 'l') e.pts = e.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]);
+  else if (e.t === 'm') { ['xl', 'xa', 'xb'].forEach(k => { e[k] = r2(e[k] + dx); }); ['ya', 'yc', 'yb'].forEach(k => { e[k] = r2(e[k] + dy); }); }
   else { e.x = r2((e.x || 0) + dx); e.y = r2((e.y || 0) + dy); }
 }
-const r2 = v => Math.round(v * 100) / 100;
+function r2(v) { return Math.round(v * 100) / 100; }
 export const clonar = es => JSON.parse(JSON.stringify(es));
 /* Lleva un conjunto a que su esquina superior izquierda quede en 0,0 (para guardarlo como bloque) */
 export function normalizar(es, caja) { const c = clonar(es); c.forEach(e => mover(e, -caja.x, -caja.y)); return c; }

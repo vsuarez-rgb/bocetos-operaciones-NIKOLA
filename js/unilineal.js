@@ -6,21 +6,24 @@
        guardado en p.uni.textos y se puede volver al texto calculado.
      · Partes opcionales: consumo, tierra de servicio, DC switch, batería,
        SmartGuard y circuito del cargador EV.
+     · La hoja (alargada, A4…A1, personalizada) se elige en la barra y los límites
+       del proyecto se cambian arrastrando sus esquinas o sus lados.
    Es el mismo unilineal de la lámina A1 y del bloque "Unilineal" del informe:
    lo que se cambia aquí sale en todos lados.
    ========================================================================== */
 import { esc, fmt, ic, toast, parseNum } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
-import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, VB_DC, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
+import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { datosProyecto } from './fuente-datos.js';
 import { topologia, basePar, migrarTramos, TRAMOS } from './tramos.js';
-import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, VB_UNI, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI } from './uni-dibujo.js';
+import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI, HOJAS_UNI, hojaUni, vbHoja, LADOS_LIM, tiradoresLim, arrastrarLim, migrarLimites } from './uni-dibujo.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
 const parteAct = () => !libre() && unilinealEnDos(S.p) ? (S.parte || 'ac') : undefined;
-const vbAct = () => libre() ? vbLibre(libre()) : parteAct() === 'dc' ? VB_DC : VB_UNI;   // hoja del unilineal (mm)
+const vbAct = () => libre() ? vbLibre(libre()) : S.vb || vbHoja(S.p);   // hoja del unilineal en unidades del dibujo (S.vb = la del último dibujo generado)
+const vbDe = svg => /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg).slice(1).map(Number);
 /* Editor: tool = sel | linea | texto | sim | bloque | fig; sel = índices elegidos; temp = línea o figura en curso.
    w = grosor de lo que se dibuja; cLibre = color elegido con el selector (manda sobre la paleta);
    fig = circ | rect | punto | puntoB; relleno de las figuras = none | #fff | #111 | trazo */
@@ -41,10 +44,11 @@ function limpiarColasFalta(p) {
 }
 export function vistaUnilineal(el, p, cb = {}) {
   if (S.p !== p) { S.hist = []; S.fut = []; S.sel = new Set(); S.temp = null; }
-  if (limpiarColasFalta(p)) cb.cambio && cb.cambio();
+  const nCambios = limpiarColasFalta(p) + migrarLimites(p.uni?.libre);
+  if (nCambios) cb.cambio && cb.cambio();
   S.el = el; S.p = p; S.cb = cb; S.menu = null;
   el.innerHTML = `<div class="uni">
-    <div class="inf-bar"><span class="inf-bar-t">Unilineal · <span id="uniBase"></span></span><button class="inf-btn" data-act="uni-bases" style="margin-left:10px">Unilineales base…</button><span class="uni-ayuda" id="uniAyuda"></span><span class="tb-sp"></span>
+    <div class="inf-bar"><span class="inf-bar-t">Unilineal · <span id="uniBase"></span></span><button class="inf-btn" data-act="uni-bases" style="margin-left:10px">Unilineales base…</button><label class="uni-hoja" title="Tamaño y forma de la hoja del unilineal">Hoja <select id="uniHoja" class="uh-sel"></select></label><span class="uni-ayuda" id="uniAyuda"></span><span class="tb-sp"></span>
       <span class="inf-zoom"><button data-act="uni-z" data-k="-1" title="Alejar">−</button><button data-act="uni-z" data-k="0" title="Ajustar a la pantalla" id="uniZ">Ajustar</button><button data-act="uni-z" data-k="1" title="Acercar">+</button></span></div>
     <div class="uni-herr" id="uniHerr"></div>
     <div class="inf-scroll uni-scroll"><div class="uni-papel"></div></div></div>`;
@@ -54,16 +58,16 @@ export function vistaUnilineal(el, p, cb = {}) {
 function dibujarSVG() {
   const pap = S.el?.querySelector('.uni-papel'); if (!pap) return;
   const L = libre();
-  const VB = vbAct();
-  if (L) pap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB[0]} ${VB[1]}" width="100%" height="100%" class="uni-ed"><rect width="${VB[0]}" height="${VB[1]}" fill="#fff"/>${dibujoLibreEditor(L, S.sel)}<g id="uniTemp"></g></svg>`;
-  else { const R = calcular(S.p), SI = calcStrings(S.p, R); pap.innerHTML = unilinealSVG(S.p, R, SI, parteAct()).replace('</svg>', '<g id="uniTemp"></g></svg>'); }
+  if (L) { const VB = vbAct(); pap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB[0]} ${VB[1]}" width="100%" height="100%" class="uni-ed"><rect width="${VB[0]}" height="${VB[1]}" fill="#fff"/>${dibujoLibreEditor(L, S.sel)}<g id="uniTir"></g><g id="uniTemp"></g></svg>`; }
+  else { const R = calcular(S.p), SI = calcStrings(S.p, R), svg = unilinealSVG(S.p, R, SI, parteAct()); S.vb = vbDe(svg); pap.innerHTML = svg.replace(/<\/svg>$/, '<g id="uniTir"></g><g id="uniTemp"></g></svg>'); }
+  const sh = S.el.querySelector('#uniHoja'); if (sh) sh.innerHTML = opcHoja();
   const nb = S.el.querySelector('#uniBase'); if (nb) nb.textContent = baseUni(S.p).n + (L ? ' (editado a mano)' : '') + (parteAct() ? ` · lámina ${parteAct().toUpperCase()}` : '');
   const ay = S.el.querySelector('#uniAyuda'); if (ay) ay.textContent = ayuda();
   temporal();
   ajustar();
 }
 function ayuda() {
-  return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo · usa la barra de arriba para dibujar, elegir y mover partes',
+  return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo · arrastra las esquinas o los lados de los límites · usa la barra de arriba para dibujar, elegir y mover partes',
     linea: 'Clic en cada punto · Enter o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, fig: S.fig === 'circ' ? 'Clic en el centro y otro clic en el borde · Esc para terminar' : S.fig === 'rect' ? 'Clic en una esquina y otro en la esquina opuesta · Esc para terminar' : 'Clic donde va el punto · Esc para terminar', bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
 }
 
@@ -98,15 +102,16 @@ function barra() {
 function asegurarLibre() {
   if (libre()) return libre();
   const q = { ...S.p, uni: { ...(S.p.uni || {}) } }; delete q.uni.libre;
-  const R = calcular(S.p), SI = calcStrings(S.p, R);
-  antes(); uni().libre = { elems: descomponer(unilinealSVG(q, R, SI)), desde: baseUni(S.p).id, vb: [...VB_UNI] };
+  const R = calcular(S.p), svg = unilinealSVG(q, R, calcStrings(S.p, R));
+  antes(); uni().libre = { elems: descomponer(svg), desde: baseUni(S.p).id, vb: vbDe(svg) };
   toast('El unilineal pasó a dibujo editable. «Volver a la base» lo arma de nuevo con los datos.');
   S.cb.panel && S.cb.panel();
   return libre();
 }
-const foto = () => JSON.stringify(S.p.uni?.libre || null);
+const FOTO = ['libre', 'hoja', 'limites'];   // lo que deshace Ctrl+Z
+const foto = () => JSON.stringify(Object.fromEntries(FOTO.map(k => [k, S.p.uni?.[k] || null])));
 function antes() { S.hist.push(foto()); if (S.hist.length > 100) S.hist.shift(); S.fut = []; }
-function restaurar(j) { const v = JSON.parse(j); if (v) uni().libre = v; else delete uni().libre; S.sel.clear(); listo(); barra(); }
+function restaurar(j) { const v = JSON.parse(j); FOTO.forEach(k => { if (v[k]) uni()[k] = v[k]; else delete uni()[k]; }); S.sel.clear(); listo(); barra(); }
 function deshacer() { if (!S.hist.length) return; S.fut.push(foto()); restaurar(S.hist.pop()); }
 function rehacer() { if (!S.fut.length) return; S.hist.push(foto()); restaurar(S.fut.pop()); }
 function leerClip() { try { return JSON.parse(localStorage.getItem('nk-uni-clip') || 'null'); } catch (e) { return S.clip || null; } }
@@ -138,11 +143,80 @@ function cajaElems(es) {
   const b = svgMedir.firstChild.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height };
 }
 
+/* ---------- Hoja: tamaño y forma ---------- */
+const mmTxt = mm => mm.map(v => fmt(v, 0)).join(' × ');
+function opcHoja() {
+  const H = hojaUni(S.p);
+  return HOJAS_UNI.map(x => `<option value="${x.id}" ${x.id === H.tipo ? 'selected' : ''}>${esc(x.n)}${x.mm ? ` · ${mmTxt(H.vertical ? [x.mm[1], x.mm[0]] : x.mm)}` : x.id === H.tipo ? ` ${mmTxt(H.mm)}` : ''}</option>`).join('');
+}
+function cambiarHoja(campo, v) {
+  const H0 = hojaUni(S.p), h = { ...(S.p.uni?.hoja || {}) }, L = libre(), vb0 = L && vbLibre(L);
+  if (campo === 'tipo') { h.tipo = v; if (v === 'otra') { h.w = H0.mm[0]; h.h = H0.mm[1]; } }
+  else if (campo === 'vertical') h.vertical = !!v;
+  else { const n = parseNum(v); if (!(n > 0)) { listo(); return; } h[campo] = n; }
+  antes(); uni().hoja = h; S.zoom = null;
+  if (L) {   // dibujo a mano: nada se mueve; la hoja crece si hace falta para que no quede nada afuera y los límites siguen su borde
+    let vb = vbHoja(S.p); const otros = L.elems.filter(e => e.t !== 'm');
+    if (otros.length) { const c = cajaElems(otros), f = Math.max(1, (c.x + c.w + 3) / vb[0], (c.y + c.h + 3) / vb[1]); vb = vb.map(x => Math.round(x * f * 100) / 100); }
+    L.elems.forEach(e => { if (e.t !== 'm') return;
+      [['xb', 'xa', 0], ['yb', 'yc', 1]].forEach(([k, m, i]) => { const b = vb0[i] - e[k]; if (b < 6 || e[k] > vb[i] - .5) e[k] = Math.round(Math.max(e[m] + 10, vb[i] - Math.max(.5, Math.min(b, 6))) * 100) / 100; }); });
+    L.vb = vb;
+  }
+  listo(); barra();
+}
+document.addEventListener('change', ev => { if (activo() && ev.target.id === 'uniHoja') cambiarHoja('tipo', ev.target.value); });
+function secHoja(sec) {
+  const H = hojaUni(S.p), UL = S.p.uni?.limites || {}, num = (k, l, v, u) => `<label class="f"><span>${l}</span><span class="fi"><input class="in" data-uni="h.${k}" value="${v}" inputmode="decimal"><em>${u}</em></span></label>`;
+  return sec('Hoja y límites', `<label class="f"><span>Tipo de hoja (mm)</span><select class="in" data-uni="h.tipo">${opcHoja()}</select></label>
+    ${H.tipo === 'otra' ? `<div class="row">${num('w', 'Ancho', H.mm[0], 'mm')}${num('h', 'Alto', H.mm[1], 'mm')}</div>` : `<label class="chk"><input type="checkbox" data-uni="h.vertical" ${H.vertical ? 'checked' : ''}> Vertical</label>`}
+    ${num('esc', 'Tamaño del dibujo en la hoja', H.esc, '%')}
+    <p class="mut">El dibujo se ajusta a la hoja. Con menos de 100 % queda más espacio libre para agregar cosas.</p>
+    <div class="sub">Límites del proyecto</div>
+    ${libre() ? '' : `<label class="chk"><input type="checkbox" data-uni="u.limRect" ${UL.rect ? 'checked' : ''}> Rectángulo simple (sin dejar fuera el empalme)</label>`}
+    <p class="mut">Arrastra los cuadritos de las esquinas o de los lados.${libre() ? ' Si hay otra parte elegida, haz clic en el borde de los límites.' : ''}</p>
+    ${!libre() && Object.keys(UL.d || {}).length ? '<button class="btn sm" data-act="uni-lim-auto">Volver a los límites automáticos</button>' : ''}`);
+}
+
+/* ---------- Tiradores: límites del proyecto y recuadros ----------
+   En el unilineal generado se corre cada lado respecto del automático (p.uni.limites.d); en el dibujo a mano se cambia el elemento. */
+function objetoTir() {
+  if (S.tool !== 'sel') return null;
+  const L = libre(), svg = S.el?.querySelector('.uni-papel svg'); if (!svg) return null;
+  if (!L) { const p = svg.querySelector('[data-lim]'); if (!p) return null;
+    const nums = a => p.getAttribute(a).split(',').map(Number), lados = a => Object.fromEntries(nums(a).map((v, i) => [LADOS_LIM[i], v])), g = p.closest('g[transform]');
+    return { v: lados('data-lim'), auto: lados('data-auto'), cota: nums('data-cota'), min: 10, tr: g ? g.getAttribute('transform') : '' }; }
+  const i = S.sel.size === 1 ? [...S.sel][0] : S.sel.size ? -1 : L.elems.findIndex(e => e.t === 'm'), e = L.elems[i]; if (!e) return null;
+  const VB = vbAct(), cota = [.5, VB[0] - .5, .5, VB[1] - .5];
+  if (e.t === 'm') return { i, v: Object.fromEntries(LADOS_LIM.map(k => [k, e[k]])), cota, min: 10, tr: '' };
+  if (e.t === 'r') return { i, v: { xl: e.x, xa: e.x, xb: e.x + e.w, ya: e.y, yc: e.y, yb: e.y + e.h }, cota, min: 1, tr: '' };
+  return null;
+}
+function tiradores() {
+  const g = S.el?.querySelector('#uniTir'); if (!g) return;
+  const O = S.tir = objetoTir(); if (!O) { g.innerHTML = ''; return; }
+  const k = /scale\(([\d.]+)/.exec(O.tr), px = 1 / (S.z * (k ? +k[1] : 1)), t = 9 * px;   // tamaño fijo en pantalla
+  O.ts = tiradoresLim(O.v); g.setAttribute('transform', O.tr);
+  // los lados completos solo en el generado: en el dibujo a mano, arrastrar el borde mueve el recuadro entero
+  g.innerHTML = (libre() ? '' : O.ts.map((h, i) => h.seg ? `<path data-tir="${i}" d="M${h.seg[0]} ${h.seg[1]}L${h.seg[2]} ${h.seg[3]}" stroke="transparent" stroke-width="${8 * px}" style="cursor:${h.cur}"/>` : '').join('')) +
+    O.ts.map((h, i) => `<rect data-tir="${i}" x="${h.x - t / 2}" y="${h.y - t / 2}" width="${t}" height="${t}" fill="#fff" stroke="#1F6FEB" stroke-width="${1.5 * px}" style="cursor:${h.cur}"/>`).join('');
+}
+function moverTirador(D, q) {
+  const { O, h } = D, n = arrastrarLim(O.v, h, [red(q[0]), red(q[1])], O.cota, O.min);
+  if (D.primero) { if (LADOS_LIM.every(k => n[k] === O.v[k])) return; antes(); D.primero = false; }
+  if (O.auto) { const U = uni(), d = { ...(U.limites?.d || {}) };
+    [...h.kx, ...h.ky].filter(k => !U.limites?.rect || (k !== 'xa' && k !== 'yc')).forEach(k => { d[k] = Math.round((n[k] - O.auto[k]) * 100) / 100; }); U.limites = { ...(U.limites || {}), d }; }
+  else { const L = libre(), e = L.elems[O.i];
+    if (e.t === 'r') Object.assign(e, { x: n.xl, y: n.ya, w: Math.round((n.xb - n.xl) * 100) / 100, h: Math.round((n.yb - n.ya) * 100) / 100 });
+    else { const esq = m => [m.yc > m.ya ? m.xa : m.xl, m.ya], a = esq(e); Object.assign(e, n); const b = esq(e);   // el rótulo sigue a su esquina
+      if (a[0] !== b[0] || a[1] !== b[1]) L.elems.forEach(x => { if (x.t === 'x' && /^L[IÍ]MITES DEL PROYECTO$/i.test(x.s.trim()) && Math.abs(x.x - a[0]) < 12 && Math.abs(x.y - a[1]) < 12) mover(x, b[0] - a[0], b[1] - a[1]); }); } }
+  dibujarSVG();
+}
+
 /* ---------- Ratón sobre el dibujo ---------- */
-function ptSVG(ev) {
+function ptSVG(ev, en) {   // en = grupo cuyas unidades se usan (por defecto, la hoja)
   const svg = S.el.querySelector('.uni-papel svg'); if (!svg) return null;
   const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
-  const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y];
+  const q = pt.matrixTransform((en || svg).getScreenCTM().inverse()); return [q.x, q.y];
 }
 const red = v => Math.round(v * 2) / 2;                      // de a 0,5 mm
 function ajustarPunto(q) {
@@ -182,6 +256,8 @@ document.addEventListener('pointerdown', ev => {
   if (!ev.target.closest('#uniHerr')) { if (S.menu && !ev.target.closest('.uh-menu')) { S.menu = null; barra(); } }
   const svg = ev.target.closest?.('.uni-papel svg'); if (!svg) return;
   const q = ptSVG(ev); if (!q) return;
+  const ti = S.tool === 'sel' && ev.target.closest('[data-tir]');
+  if (ti && S.tir) { ev.preventDefault(); S.D = { modo: 'tir', O: S.tir, h: S.tir.ts[+ti.dataset.tir], primero: true }; return; }
   if (S.tool === 'sel' && !libre() && ev.target.closest('text[data-u]')) return;          // clic en un texto del unilineal generado: se escribe (ver 'click')
   ev.preventDefault();
   if (S.tool === 'linea') {
@@ -221,12 +297,13 @@ document.addEventListener('pointermove', ev => {
     if (dx || dy) { if (D.primero) { antes(); D.primero = false; } const L = libre(); S.sel.forEach(i => mover(L.elems[i], dx, dy)); D.last = d; dibujarSVG(); }
     return;
   }
+  if (D && D.modo === 'tir') { moverTirador(D, ptSVG(ev, S.el.querySelector('#uniTir'))); return; }
   if (D && D.modo === 'caja') D.b = q;
   temporal();
 });
 document.addEventListener('pointerup', ev => {
   const D = S.D; if (!D || !activo()) return; S.D = null;
-  if (D.modo === 'mover') { if (!D.primero) listo(false); barra(); S.cb.panel && S.cb.panel(); return; }
+  if (D.modo === 'mover' || D.modo === 'tir') { if (!D.primero) listo(false); barra(); S.cb.panel && S.cb.panel(); return; }
   if (D.modo === 'caja') {
     const x0 = Math.min(D.a[0], D.b[0]), x1 = Math.max(D.a[0], D.b[0]), y0 = Math.min(D.a[1], D.b[1]), y1 = Math.max(D.a[1], D.b[1]), cruce = D.b[0] < D.a[0];
     if (x1 - x0 > .8 || y1 - y0 > .8) S.el.querySelectorAll('.uni-papel [data-i]').forEach(g => {
@@ -289,6 +366,7 @@ function ajustar() {
   S.z = S.zoom || fit;
   pap.style.width = `${VB[0] * S.z}px`; pap.style.height = `${VB[1] * S.z}px`;
   const b = S.el.querySelector('#uniZ'); if (b) b.textContent = S.zoom ? `${Math.round(S.zoom / fit * 100)} %` : 'Ajustar';
+  tiradores();
 }
 window.addEventListener('resize', () => { if (activo() && !S.zoom) ajustar(); });
 
@@ -347,6 +425,7 @@ export function panelUnilineal(p) {
   if (faltan.length) h += `<details class="uni-falta"><summary>Campos por completar (${faltan.length})</summary><div class="uni-falta-l">${faltan.map(fa => `<div class="uni-falta-i"><button class="lnk" data-act="uni-foco" data-k="${esc(fa.panel || '')}" data-celda="${esc(fa.celda || '')}">${esc(fa.n)}</button>${fa.fila ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(fa.celda)}" title="Abrir la ficha en este campo">ficha fila ${fa.fila}</button>` : ''}</div>`).join('')}</div></details>`;
   h += '</div>';
   h += sec('Configuración del sistema', chipsTopo(p, B), true);
+  h += secHoja(sec);
   h += sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="btn sm" data-act="uni-bases">Ver todos los unilineales base</button>
     ${(o => o ? `<div class="aviso warn">${ic('alert', 15)}<span>Esta base no calza con el inversor del proyecto (${esc(inv.modelo)}).</span></div><button class="btn sm" data-act="uni-inv" data-id="${o.id}">Cambiar el inversor a ${esc(o.modelo)}</button>` : '')(invDeBase(B, p))}`);
@@ -398,7 +477,7 @@ export function accionUnilineal(a, b) {
   if (a === 'uni-fig') { S.fig = b.dataset.k; S.tool = 'fig'; S.temp = null; cerrarMenu(); barra(); dibujarSVG(); }
   if (a === 'uni-blanco') {
     if (!confirm(libre() ? '¿Borrar todo el dibujo y empezar el unilineal en una hoja en blanco? (se puede deshacer con Ctrl+Z)' : '¿Empezar el unilineal desde cero, en una hoja en blanco? (con «Volver a la base» se arma de nuevo con los datos; también se puede deshacer con Ctrl+Z)')) return true;
-    antes(); uni().libre = { elems: [], desde: 'blanco', vb: [...VB_UNI] }; S.sel.clear(); S.tool = 'linea'; listo(); barra(); toast('Hoja en blanco: dibuja con Línea, Figuras, Símbolo, Texto y Bloques');
+    antes(); uni().libre = { elems: [], desde: 'blanco', vb: vbHoja(S.p) }; S.sel.clear(); S.tool = 'linea'; listo(); barra(); toast('Hoja en blanco: dibuja con Línea, Figuras, Símbolo, Texto y Bloques');
   }
   if (a === 'uni-menu') { S.menu = S.menu === b.dataset.k ? null : b.dataset.k; barra(); }
   if (a === 'uni-sim') { S.sim = b.dataset.k; S.tool = 'sim'; cerrarMenu(); barra(); dibujarSVG(); }
@@ -434,12 +513,13 @@ export function accionUnilineal(a, b) {
     else if (b.dataset.celda) return false;   // lo resuelve el editor: abre la ficha en ese campo
   }
   if (a === 'uni-reset') { delete uni().textos?.[b.dataset.k]; listo(); }
+  if (a === 'uni-lim-auto') { antes(); delete uni().limites.d; listo(); barra(); }
   if (a === 'uni-topo') { cambiarTopo(S.p, b.dataset.k); listo(); }
   if (a === 'uni-ficha-dibujo') { const n = fichaConDibujo(S.p); listo(); toast(n ? `Ficha actualizada con el dibujo (${n} ${n === 1 ? 'dato' : 'datos'})` : 'No había datos para actualizar'); }
   if (a === 'uni-reset-all') { if (confirm('¿Volver todos los textos del unilineal al texto calculado?')) { uni().textos = {}; listo(); } }
   return true;
 }
-const TRAZO = new Set(['l', 'r', 'c', 'p']);   // partes con trazo (color, grosor y, las cerradas, relleno)
+const TRAZO = new Set(['l', 'r', 'c', 'p', 'm']);   // partes con trazo (color, grosor y, las cerradas, relleno)
 function listo(panel = true) { if (S.p) migrarTramos(S.p); cambio(); dibujarSVG(); if (panel) S.cb.panel && S.cb.panel(); }
 
 document.addEventListener('change', ev => {
@@ -448,6 +528,8 @@ document.addEventListener('change', ev => {
   const [pre, ...resto] = k.split('.'), campo = resto.join('.');
   // igual a lo que trae la ficha (o vacío) = no se guarda: sigue mandando la ficha
   if (typeof v === 'string' && t.dataset.ficha != null && v.trim() === t.dataset.ficha.trim()) { if (pre === 'L') delete L[campo]; else if (pre === 'x') delete U.extras?.[campo]; else if (pre === 'p') delete p[campo]; t.value = ''; listo(true); return; }
+  if (pre === 'h') { cambiarHoja(campo, v); return; }
+  if (k === 'u.limRect') { antes(); U.limites = { ...(U.limites || {}), rect: v }; if (!v) delete U.limites.rect; listo(); barra(); return; }
   if (pre === 'p') { if (campo === 'cantInv') p.cantInv = Math.max(1, Math.round(parseNum(v) || 1)); else p[campo] = v; }
   else if (pre === 'L') { if (campo.startsWith('largo_')) { const n = parseNum(v); if (n != null && isFinite(n)) L[campo] = n; else delete L[campo]; } else if (String(v).trim()) L[campo] = v; else delete L[campo]; }
   else if (pre === 'u' && campo === 'base') { if (v) U.base = v; else delete U.base; }
@@ -543,10 +625,11 @@ function galeria() {
 /* ---------- Panel cuando el unilineal es un dibujo editable ---------- */
 function panelLibre(p, sec) {
   const L = p.uni.libre, el = [...S.sel].map(i => L.elems[i]).filter(Boolean), tipos = new Set(el.map(e => e.t));
-  const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo', c: 'círculo', p: 'trazo' };
+  const N = { l: 'línea', r: 'recuadro', x: 'texto', s: 'símbolo', c: 'círculo', p: 'trazo', m: 'límites del proyecto' };
   let h = sec('Dibujo editable', `<p class="mut">${L.desde === 'blanco' ? 'El unilineal se dibuja desde cero (hoja en blanco):' : `El unilineal «${esc(BASES_UNI.find(b => b.id === L.desde)?.n || baseUni(p).n)}» está como dibujo:`} elige partes con clic o ventana, muévelas, cópialas (Ctrl+C / Ctrl+V, también entre proyectos), bórralas (Supr) o agrega líneas, textos, símbolos y bloques con la barra de arriba. Doble clic en un texto para escribirlo.</p>
     <p class="mut">Los datos del proyecto (inversor, strings, largos) ya no cambian este dibujo solos.</p>
     <div class="row wrap"><button class="btn sm" data-act="uni-bases">Elegir otra base</button><button class="btn sm" data-act="uni-regenerar">Volver a la base</button></div>`);
+  h += secHoja(sec);
   if (!el.length) return h + sec('Selección', '<p class="mut">Nada elegido. Clic en una parte, o arrastra una ventana: de izquierda a derecha toma lo que queda adentro; de derecha a izquierda, lo que toca.</p>');
   const v = (k, def) => { const xs = [...new Set(el.map(e => e[k]))]; return xs.length === 1 ? (xs[0] ?? def) : def; };
   let c = `<p class="mut">${el.length} parte(s): ${[...tipos].map(t => N[t]).join(', ')}.</p>`;

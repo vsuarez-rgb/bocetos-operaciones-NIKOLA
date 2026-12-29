@@ -10,7 +10,7 @@ import { CANAL, EQUIPOS, PANELES } from './catalogo.js';
 import { escala, panelDe, inversorDe, calcCA, zonaPoly, CAIDA_MAX, medidaEquipo } from './geom.js';
 import { dibujar, cargarImg, colorString, vistaNitida, rectDe, esCerrada, textoCota } from './render.js';
 import { hoy } from './store.js';
-import { dibujoLibre, VB_UNI, vbLibre } from './uni-dibujo.js';
+import { dibujoLibre, VB_UNI, vbLibre, vbHoja, pathLim, LADOS_LIM } from './uni-dibujo.js';
 import { datosProyecto, vacio, textoDato, campoFicha, RAYA } from './fuente-datos.js';
 import { piezasTableros } from './tablero.js';
 import { hayEnMuro, extensionMuro, imagenesHoja } from './muro/puente.js';
@@ -244,6 +244,8 @@ function rosaSVG(r) {   // mismo dibujo que el norte del plano (render.js · dib
      base     · cuál de los unilineales base de Ops se usa (BASES_UNI); sin elegir = el sugerido por el inversor
      textos   · { clave: texto } reemplaza el texto generado (clic en el texto para escribirlo)
      consumo, tierra, dcSwitch · mostrar u ocultar esas partes (por defecto se muestran)
+     hoja     · { tipo, vertical, w, h, esc } tamaño de la hoja (js/uni-dibujo.js)
+     limites  · { rect, d: { xl, xa, xb, ya, yc, yb } } recuadro de límites: cuánto se corrió cada lado respecto del automático (mm)
      extras   · { bat, sg, ev } agrega batería, SmartGuard y circuito del cargador EV
    Cada texto lleva data-u="clave" para poder editarlo con clic en el paso Unilineal. */
 export const opcUni = p => ({ textos: {}, extras: {}, ...(p.uni || {}) });
@@ -291,8 +293,21 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const cx = x0 + w * .46, xg = !X.sg && !B.soloEV && !soloDC ? cx - 12 : cx;   // xg: eje de la acometida y del interruptor general
   let s = '', yMax = 0;   // yMax: lo más bajo dibujado fuera del eje (cargador del TEV)
   /* Si con todos los tramos el dibujo no cabe en el alto de la hoja, se achica entero (centrado arriba) y los límites del proyecto lo encierran */
-  const fin = (t, yB) => { yB = Math.max(yB, yMax); const yl = Math.max(y0 + h - 1, yB + 1); t = t.replace('__YB__', yl); const k = Math.min(1, h / (yl + 1 - y0));
+  const fin = (t, yB) => { yB = Math.max(yB, yMax); const yl = Math.max(y0 + h - 1, yB + 1); const k = Math.min(1, h / (yl + 1 - y0)); D.kUni = k; t = t.replace('__LIM__', () => limites(yl, k));
     return k < .999 ? `<g transform="translate(${((x0 + w / 2) * (1 - k)).toFixed(3)} ${(y0 * (1 - k)).toFixed(3)}) scale(${k.toFixed(4)})">${t}</g>` : t; };
+
+  /* Límites del proyecto: los automáticos (todo menos el empalme) más lo que se corrió cada lado a mano, sin salirse de la hoja.
+     data-lim y data-auto (en el orden de LADOS_LIM) y data-cota (la hoja) los usa el paso Unilineal para los tiradores */
+  let limAuto = null;
+  const limites = (yl, k) => {
+    const n2 = v => Math.round(v * 100) / 100, a = { ...limAuto, yb: yl }, UL = U.limites || {}, tx = (x0 + w / 2) * (1 - k), ty = y0 * (1 - k);
+    const cota = [(x0 + .5 - tx) / k, (x0 + w - .5 - tx) / k, (.5 - ty) / k, (y0 + h - .5 - ty) / k].map(n2), v = {};
+    LADOS_LIM.forEach(kk => { const e = kk[0] === 'x' ? 0 : 2; v[kk] = n2(Math.max(cota[e], Math.min(cota[e + 1], a[kk] + (+UL.d?.[kk] || 0)))); });
+    if (UL.rect) { v.xa = v.xl; v.yc = v.ya; }
+    v.xb = Math.max(v.xb, v.xl + 10); v.yb = Math.max(v.yb, v.ya + 10); v.xa = Math.max(v.xl, Math.min(v.xa, v.xb - 10)); v.yc = Math.max(v.ya, Math.min(v.yc, v.yb - 10));
+    const l = o => LADOS_LIM.map(kk => n2(o[kk])).join(',');
+    return `<path d="${pathLim(v)}" fill="none" stroke="${C.guia}" stroke-width="${LW}" data-lim="${l(v)}" data-auto="${l(a)}" data-cota="${cota.join(',')}"/>` + TU('limites', (v.yc > v.ya ? v.xa : Math.max(v.xl, Math.min(a.xa, v.xb - 45))) + 3, v.ya + 5, 'LÍMITES DEL PROYECTO', 2.4);
+  };
 
   /* Barra de tierra de protección (azul, dos puntos) y lazo de tierra/neutro punteado por arriba y por abajo del tablero */
   const barraT = (x, y, tw, th, k) => { const bx = x + 4, by = y + Math.min(th * .32, 9), d = `fill="none" stroke="#111" stroke-width="${LW}" stroke-dasharray="2.4 1.2"`;
@@ -362,16 +377,15 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
       .map(([k, d], i) => TU(k, ex - 11, yE - 2.9 + i * 1.9 * KT, d.v ?? d, 1.4, { a: 'end', falta: d.falta })).join('');
     // potencia y tensión del EMPALME (ficha), no del inversor
     if (!B.soloEV) { const eK = dt('empPot'), eV = dt('empV'); s += TU('emp.pot', ex + ew + 3, yE - 1.2, `${eK.v} kW / ${eV.v} V`, FU, { falta: eK.falta || eV.falta }); }
-    // límites: todo menos el empalme (con un escalón), rótulo arriba a la derecha
-    const xa = ex + ew + 6, xb = x0 + w - 2, ya = y0 + 1, yb = y0 + h - 1, yc = ey + eh + 4, xl = x0 + 2;
-    s += `<path d="M${xa} ${ya}H${xb}V__YB__H${xl}V${yc}H${xa}Z" fill="none" stroke="${C.guia}" stroke-width="${LW}"/>` + TU('limites', xa + 3, ya + 5, 'LÍMITES DEL PROYECTO', 2.4);
+    // límites: todo menos el empalme (con un escalón); se dibujan al final, cuando se sabe hasta dónde llega el dibujo (fin)
+    limAuto = { xa: ex + ew + 6, xb: x0 + w - 2, ya: y0 + 1, yc: ey + eh + 4, xl: x0 + 2 }; s += '__LIM__';
   } else if (!soloDC) s += TU('og.titulo', cx, ey + 4, 'SISTEMA AISLADO (OFF GRID) · SIN CONEXIÓN A LA RED', 2.4, { a: 'middle', b: true, ff: FSERIF });
 
   /* ---- Alturas: bloques fijos y huecos repartidos (el dibujo llena la hoja) ---- */
   const conTFV = !!TP.tfv;
   const hTG = B.soloEV ? 40 : conTFV ? (X.ev ? 38 : 30) : 44, hTFV = 28, hInv = soloAC ? 20 : conTFV ? 40 : 44, hStr = soloAC ? 0 : conTFV ? 46 : 50, hArr = B.offgrid ? 12 : ey + eh - y0 + 2;
   const nGap = B.soloEV ? 2 : conTFV ? 3 : 2;
-  const gap = Math.max(22, Math.min(40, (h - hArr - hTG - (conTFV ? hTFV : 0) - (B.soloEV ? 30 : hInv + hStr)) / nGap));
+  const gap = Math.max(22, Math.min(40, ((D.hUni || h) - hArr - hTG - (conTFV ? hTFV : 0) - (B.soloEV ? 30 : hInv + hStr)) / nGap));
   const tw = Math.min(w * .42, 120), tx = cx - tw / 2;
   const ty = y0 + hArr + gap;
   /* Tierra de servicio y protección (estándar común): sale a la IZQUIERDA, justo sobre el tablero; punto en la acometida,
@@ -400,7 +414,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     if (U.consumo !== false) s += circuito(cx + tw * .3, ty + 16, ty + hTG + 6, 'tg.consumo', 'Consumo', false, '1') + leyenda(tx + tw + 6, ty + hTG + 3, 'tg.consumo', '1', 'Consumo');
     if (B.enFV) s += circuito(cx - tw * .3, ty + 16, ty + hTG + 6, 'tg.fv', 'Circuito FV existente', true);
     const cy = ty + hTG + gap; s += ln(cx, ty + 34, cx, cy) + TU('evc.0', cx - 2.6, ty + hTG + 8, `Conductor ${polos}x6 mm² + T`, FU, { a: 'end' }) + TU('evc.1', cx - 2.6, ty + hTG + 11, 'Tub. EMT Ø25mm', FU, { a: 'end' });
-    return s + cargador(cx, cy, 'ev.cg', E.marca, E.kw, false);
+    return fin(s + cargador(cx, cy, 'ev.cg', E.marca, E.kw, false), cy + 17);
   }
 
   /* ---- Tablero(s): TGyFV (sin TFV) o TG + TFV separados ---- */
@@ -619,8 +633,11 @@ async function imagenPlanta(p, R, SI, vw, vh, ventana, { letra, textos } = {}) {
 /* recuadro = [ancho, alto] en mm: el unilineal completo se arma con la forma de su recuadro y llena todo (como en la Lámina 01 de siempre) */
 export function unilinealSVG(p, R, SI, parte, recuadro) {
   const ku = recuadro && !parte && !p.uni?.libre ? Math.max(.4, Math.min(4, 1.45 * Math.min(recuadro[0] / 380, recuadro[1] / 456))) : 0;
-  const D = datos(p, R, SI), dc = parte === 'dc' && !p.uni?.libre, [w, h] = p.uni?.libre ? vbLibre(p.uni.libre) : dc ? VB_DC : ku ? [recuadro[0] / ku, recuadro[1] / ku] : VB_UNI;
-  const dib = p.uni?.libre ? unilineal(p, D, SI, 0, 0, w, h) : dc ? unilineal(p, D, SI, 0, 24, w, h - 24, 'dc') : unilineal(p, D, SI, 0, 4, w, h - 4, parte === 'ac' ? 'ac' : undefined);
+  const D = datos(p, R, SI), dc = parte === 'dc' && !p.uni?.libre; let [w, h] = p.uni?.libre ? vbLibre(p.uni.libre) : ku ? [recuadro[0] / ku, recuadro[1] / ku] : vbHoja(p, dc ? VB_DC : VB_UNI);
+  const y0 = dc ? 24 : 4, armar = () => unilineal(p, D, SI, 0, y0, w, h - y0, dc ? 'dc' : parte === 'ac' ? 'ac' : undefined);
+  let dib = p.uni?.libre ? unilineal(p, D, SI, 0, 0, w, h) : armar();
+  // Si no cabe a lo alto, en vez de achicar el dibujo (fin) se agranda la hoja en la misma proporción: se ve igual y cada parte queda suelta para editarla
+  if (!ku && !p.uni?.libre && D.kUni < .999) { D.hUni = h - y0; const f = ((h - y0) / D.kUni + y0 + .01) / h; w *= f; h *= f; dib = armar(); }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%"><rect width="${w}" height="${h}" fill="#fff"/>${dib}</svg>`;
 }
 export const VB_DC = [260, 182];
