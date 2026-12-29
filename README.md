@@ -32,10 +32,10 @@ Es un sitio **estático**: HTML, CSS y JavaScript sin compilación. No hay que i
 
 ## Muro de equipos
 
-En las hojas «Zona de equipos», el paso Equipos y canalización trabaja sobre la foto del muro, con perspectiva y medidas en cm:
+En las hojas «Zona de equipos», los equipos y la canalización se dibujan sobre la foto del muro, con perspectiva y medidas en cm:
 
-1. **Escala:** cuatro esquinas de un rectángulo conocido (sirve para fotos en ángulo) o una línea medida (fotos de frente).
-2. **Nivel de piso:** un clic en la foto, o el borde de abajo del rectángulo si llega al suelo. Sin piso no se revisan las alturas de las normas.
+1. **Escala** (paso Escala): cuatro esquinas de un rectángulo conocido (sirve para fotos en ángulo) o una línea medida (fotos de frente).
+2. **Nivel de piso** (este y los siguientes, en el paso Equipos): un clic en la foto, o el borde de abajo del rectángulo si llega al suelo. Sin piso no se revisan las alturas de las normas.
 3. **Emplazamiento:** disposiciones de los planos de Ops según el inversor, la batería y la fase. Después se mueve, agrega o quita cada equipo; las holguras se avisan solas.
 4. **Canalización:** se une a los equipos y se reacomoda al moverlos. Sus metros van en una cubicación aparte y **no** entran en las tablas ni en la caída de tensión.
 5. **Foto real, capas e imagen:** cada equipo puede llevar su foto; el muro sale en el informe y las láminas (en el DXF no).

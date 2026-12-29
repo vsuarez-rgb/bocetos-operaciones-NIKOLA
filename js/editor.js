@@ -49,8 +49,11 @@ let alSalir = null;
 let MV = null;
 const hojaMuro = () => !!E && esHojaMuro(E.p, E.hojaId ? hojaActiva()?.tipo : tipoPrincipal(E.proyecto));
 const enMuro = () => hojaMuro() && E.step === 'equipos';
-/* Al entrar al paso sin la escala lista, parte ajustándola */
-const herrMuro = () => { if (enMuro() && E.tool === 'sel' && E.p.img && E.p.muro?.cal !== true && E.p.muro?.modoEsc !== 'linea' && !escala(E.p)) E.tool = 'mcal'; };
+/* Hoja de muro: el paso Escala parte con la herramienta que falta; el de Equipos no toca la escala */
+/* Paso Escala de una hoja de muro: 4 esquinas o una línea */
+const escMuro = () => hojaMuro() && E.step === 'escala';
+const modoEscMuro = () => E.p.muro?.modoEsc || (escala(E.p) ? 'linea' : 'esquinas');
+const herrMuro = () => { if (escMuro()) E.tool = !E.p.img ? 'sel' : modoEscMuro() === 'linea' ? (escala(E.p) ? 'sel' : 'ref') : E.p.muro?.cal ? 'sel' : 'mcal'; };
 
 export function abrirEditor(p, volver) {
   alSalir = volver;
@@ -252,7 +255,7 @@ function opcionesHerr() {
 function accionesPaso() {
   const p = E.p, s = escala(p);
   switch (E.step) {
-    case 'escala': { const gsd = droneGSD(p);
+    case 'escala': { const gsd = droneGSD(p); if (escMuro()) return `<label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`;
       return `${!s && gsd ? `<button class="sb-b" data-act="usar-dron" title="Usa la altura de vuelo de la foto">Usar la escala del dron</button>` : ''}
         ${!s ? `<label class="sb-b sb-chk" title="Hojas de canalización, equipos o cargador que no necesitan medidas"><input type="checkbox" data-campo="_sinEscala" ${p.sinEscala ? 'checked' : ''}> Sin escala</label>` : ''}
         <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
@@ -314,7 +317,8 @@ const normasHoja = () => E.normas ? revisarNormas(E.p, E.normas, contextoProyect
 function gruposPaso() {
   const p = E.p, norte = vr('norte', 'Norte', ic('north', 20), 'NORTE', p.norte ? 'Clic donde va el norte (clic en el norte del dibujo para girarlo o cambiar su tamaño)' : 'Clic donde va el norte: de él salen la pendiente y la sombra de los paneles inclinados');
   switch (E.step) {
-    case 'escala': return [{ id: 'escala', tecla: 'K', vs: [vr('ref', 'Referencia', ICO_REF, '', 'Clic en los dos extremos de algo que mediste en terreno'), norte] }];
+    case 'escala': if (escMuro()) return p.img ? [{ id: 'escala', tecla: 'K', vs: [modoEscMuro() === 'linea' ? vr('ref', 'Línea de medida conocida', ICO_REF, '', 'Clic en los dos extremos de algo que mediste en terreno') : vr('mcal', '4 esquinas', svgI('<path d="M5 6l14-1v14L5 18z"/>'), '', 'Arrastra las cuatro esquinas a un rectángulo de medida conocida · Enter = listo')] }] : [];
+      return [{ id: 'escala', tecla: 'K', vs: [vr('ref', 'Referencia', ICO_REF, '', 'Clic en los dos extremos de algo que mediste en terreno'), norte] }];
     case 'techos': return [{ id: 'techo', vs: [vr('roof', 'Techo', ic('roof', 20), 'TE', 'Clic en cada esquina · Enter o clic en la primera cierra · escribe metros para un largo exacto')] }];
     case 'elementos': return [{ id: 'zona', tecla: 'Z', vs: Object.entries(ZONAS).map(([k, Z]) => vr('zona', Z.n, icSw(Z.c), 'Z0', Z.d, { zonaK: k })) }];
     case 'paneles': return [
@@ -462,7 +466,8 @@ function pasoOk(k) {
   if (k === 'etiquetas') return !!E.proyecto.etqVisto;
   if (k === 'unilineal') return !!(E.proyecto.uni && Object.keys(E.proyecto.uni).length);
   if (k === 'ficha') return !!(p.ficha && (Object.keys(p.ficha.entradas || {}).length || Object.keys(p.ficha.zonos || {}).length));
-  if (k === 'escala') return !!escala(p) || (hojaMuro() && !!p.muro?.cal) || (!!p.img && !!p.sinEscala);
+  if (k === 'escala' && hojaMuro() && p.muro) return !!p.muro.cal;
+  if (k === 'escala') return !!escala(p) || (!!p.img && !!p.sinEscala);
   if (k === 'techos') return p.roofs.some(r => r.closed);
   if (k === 'elementos') return p.zonas.length > 0 || !!p.sinElementos;
   if (k === 'paneles') return hojaCorta() ? ((p.figPaneles || []).length + p.rutas.filter(r => r.k === 'riel').length) > 0 : R.n > 0;
@@ -538,8 +543,8 @@ function dibujarTodo() {
   const p = E.p, s = escala(p);
   const selBloque = E.sel && E.sel.t === 'bloque' ? E.sel : null;
   E.hits = [];
-  dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala' || (enMuro() && p.muro?.modoEsc === 'linea' && (E.tool === 'ref' || !p.muro.cal)),
-    fondo: hojaMuro() ? g2 => MV.pintar(g2, enMuro()) : null,
+  dibujar(g, p, E.V, { hits: E.hits, rotulos: E.step === 'etiquetas', capas: E.capas, sel: E.sel, step: E.step, R: E.R, SI: E.SI, fotoAlpha: fotoOp(), selBloque, selPanels: E.step === 'strings' ? panelesDelActivo() : null, verRef: E.step === 'escala' && (!escMuro() || modoEscMuro() === 'linea'),
+    fondo: hojaMuro() ? g2 => MV.pintar(g2, enMuro() || (escMuro() && E.tool === 'mcal')) : null,
     temp: (g2, T) => temporal(g2, T) });
   if (E.rejilla && s) rejilla(g, W, H, s);
   flechasPendiente(g);
@@ -795,7 +800,7 @@ function objetoEn(q) {
   const eq = E.capas.has('equipos') && equipoEn(q); if (eq) return { t: 'equipo', id: eq.id };
   const rt = E.capas.has('canal') && rutaEn(q); if (rt) return { t: 'ruta', id: rt.id };
   if (E.step === 'elementos' || E.step === 'techos') { const z = E.capas.has('zonas') && zonaEn(q); if (z) return { t: 'zona', id: z.id }; }
-  if (E.step === 'escala' && E.p.ref && distSeg(q, E.p.ref.a, E.p.ref.b) < tol()) return { t: 'ref' };
+  if (E.step === 'escala' && !(escMuro() && modoEscMuro() === 'esquinas') && E.p.ref && distSeg(q, E.p.ref.a, E.p.ref.b) < tol()) return { t: 'ref' };
   const fg = E.capas.has('paneles') && figEn(q); if (fg) return { t: 'fig', id: fg.id };
   const r = E.capas.has('techos') && techoEn(q); if (r && E.step !== 'equipos') return { t: 'roof', id: r.id };
   return null;
@@ -809,7 +814,7 @@ function down(ev) {
   if (ev.button === 1 || E.tool === 'pan' || E.espacio) { E.D = { kind: 'pan', s: sp, o: [E.V.ox, E.V.oy] }; return; }
   if (ev.button !== 0) return;
   const q = cursorFoto(), raw = aFoto(...sp), p = E.p;
-  if (enMuro() && (E.tool === 'sel' || HERR_MURO.test(E.tool))) {   // muro: primero textos, cotas y figuras de la hoja; después los equipos
+  if ((enMuro() && (E.tool === 'sel' || HERR_MURO.test(E.tool))) || (escMuro() && E.tool === 'mcal')) {   // muro: primero textos, cotas y figuras de la hoja; después los equipos
     const o = E.tool === 'sel' ? objetoEn(raw) : null, r = (ev.pointerType === 'touch' ? 22 : 11) / E.V.k;
     if (o && !(o.t === 'forma' && MV.agarra(raw, r))) MV.limpiar();
     else { E.sel = null; const prev = snap(); E.D = { kind: 'muro', s: sp, q: raw, prev, arr: MV.agarra(raw, r), o: [E.V.ox, E.V.oy], mov: false }; panel(); dibujarTodo(); return; }
@@ -1255,7 +1260,7 @@ function terminar() {
   if (t) { E.temp = null; dibujarTodo(); }
   prompt('Comando:');
 }
-function cancelar() { MV.limpiar(); E.temp = null; E.D = null; E.esperando = null; if (enMuro() || !['ref', 'roof', 'zona', 'str'].includes(E.tool)) E.tool = 'sel'; prompt('Comando:'); log('*Cancelar*'); render(); }
+function cancelar() { MV.limpiar(); E.temp = null; E.D = null; E.esperando = null; if (enMuro() || escMuro() || !['ref', 'roof', 'zona', 'str'].includes(E.tool)) E.tool = 'sel'; prompt('Comando:'); log('*Cancelar*'); render(); }
 function asignarPaneles(keys, quitar, ventana) {
   const p = E.p; let st = p.strings.find(x => x.id === E.strAct);
   if (!st) { st = nuevoString(); }
@@ -1412,6 +1417,7 @@ function irPaso(k) { cerrarRapido(); MV.limpiar(); E.step = k; E.tool = HERR_DEF
 function textoPista() {
   const p = E.p, t = E.tool;
   if (enMuro() && (t === 'sel' || HERR_MURO.test(t))) return MV.pistaTxt();
+  if (escMuro() && (t === 'sel' || t === 'mcal')) return t === 'mcal' ? MV.pistaTxt() : p.muro?.cal ? 'Escala lista · para cambiarla, usa el panel de la derecha' : 'Ajusta la escala del muro en el panel de la derecha';
   return {
     ref: p.ref ? 'Clic en dos puntos para trazar otra referencia' : 'Clic en los dos extremos de algo que mediste (un borde del techo)',
     roof: 'Clic en cada esquina · Enter o clic en la primera esquina cierra · escribe el largo en metros y Tab para el ángulo',
@@ -1425,7 +1431,7 @@ function textoPista() {
 }
 function pista() {
   const h = $('#hint'), txt = textoPista(), op = $('.op-pista'); if (op) op.textContent = txt; if (!h) return;
-  h.textContent = txt; h.hidden = !txt || enMuro();   // en el muro ese lugar es de los avisos de holgura; la ayuda queda en la barra
+  h.textContent = txt; h.hidden = !txt || enMuro() || escMuro();   // en el muro ese lugar es de los avisos de holgura; la ayuda queda en la barra
 }
 
 /* ---------- Hojas de diseño: pestañas, cambiar, crear, editar ---------- */
@@ -1544,7 +1550,8 @@ function panel() {
   // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles.
   const propiedades = () => sl && !(sl.t === 'roof' && ['techos', 'paneles'].includes(E.step)) && !(sl.t === 'bloque' && E.step === 'paneles') ? caja(`Propiedades · ${nombreSel(sl)}`, propsSel(sl, { num, rango, seg }), 'pp-prop') : '';
 
-  if (E.step === 'escala') {
+  if (escMuro()) h += MV.panelEscala(num) + propiedades();
+  else if (E.step === 'escala') {
     const gsd = droneGSD(p), dif = s && gsd ? Math.abs(gsd - s) / s * 100 : null;
     h += caja(hojaCorta() ? 'Foto y escala' : 'Escala de la foto', `
       ${!p.ref ? `<p class="mut">Traza una línea sobre algo que mediste en terreno (barra de arriba) y escribe su largo. ${hojaCorta() ? 'Es opcional: sin escala igual puedes dibujar equipos, canalización y textos.' : ''}</p>` : ''}
@@ -1858,7 +1865,7 @@ document.addEventListener('click', ev => {
   if (E.step === 'unilineal' && accionUnilineal(a, b)) return;
   if (E.step === 'informe' && a.startsWith('lam-') && accionLamina(a, b, E.proyecto, cambioPagina, () => panel())) return;   // cajetín de las láminas A1, dentro de Informe
   if (E.step === 'lamina' && accionLamina(a, b, E.proyecto, cambioPagina, () => panel())) return;
-  if (a.startsWith('muro-')) { if (enMuro()) MV.accion(a, b); return; }
+  if (a.startsWith('muro-')) { if (enMuro() || escMuro()) MV.accion(a, b); return; }
   switch (a) {
     case 'salir': guardarYa().then(() => { cerrarEditor(); alSalir && alSalir(); }); break;
     case 'paso': irPaso(k); break;

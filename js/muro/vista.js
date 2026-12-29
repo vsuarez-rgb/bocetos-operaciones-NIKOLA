@@ -175,23 +175,29 @@ export function crearVistaMuro(c) {
       ${i.fotoId ? `<label class="f"><span>Esquinas redondeadas</span><input type="range" data-campo="muro:i.rad" min="0" max="${(i.w * .25).toFixed(1)}" step="0.1" value="${M.radOf(i)}"></label>` : ''}
       <div class="row wrap">${z ? '' : `<label class="btn sm">${ic('upload', 14)} ${i.fotoId ? 'Cambiar foto' : 'Usar foto real'}<input type="file" accept="image/*" data-act="muro-foto-eq" hidden></label>`}${i.fotoId ? btn('sinfoto', 'Quitar foto') : ''}${acc}</div>`, 'pp-prop');
   }
-  function panel(formNum) {
-    const P = p(), m = asegurarMuro(P);
-    const subir = t => `<label class="btn sm">${ic('upload', 14)} ${t}<input type="file" accept="image/*" data-act="foto" hidden></label>`;
-    if (!m) return caja('Foto del muro', `${mut('Que se vea completo el muro donde irán los equipos. Sirve también en ángulo.')}${subir('Subir foto')}`);
-    const clv = [P.inversor, P.cantInv || 1].join(); if (m.inv !== clv) { m.inv = clv; M.nombrar(); }
-    const cal = H.t === 'mcal', ok = m.cal && !cal, lin = m.modoEsc === 'linea', v = invSel()[0], cf = M.conflictos(m), B = M.cubicacion(), t = H.t;
-    const E0 = M.emplazamientos(), va = E0.filter(e => e.va).length, L = va && !verTodos ? E0.filter(e => e.va) : E0;
-    const sirve = k => verTodos || !((!tiene('bat') && ['s0', 's1', 'sgs', 'sgt'].includes(k)) || (tri() ? ['lc0', 'sgs'] : ['map0', 'sgt']).includes(k));
-    return ficha() + caja('Muro y escala', `<div class="seg">${[['esquinas', '4 esquinas'], ['linea', 'Una línea']].map(([k, n]) => `<button data-act="muro-esc" data-k="${k}" aria-pressed="${m.modoEsc === k}">${n}</button>`).join('')}</div>
+  const subir = t => `<label class="btn sm">${ic('upload', 14)} ${t}<input type="file" accept="image/*" data-act="foto" hidden></label>`;
+  const sinFoto = () => caja('Foto del muro', `${mut('Que se vea completo el muro donde irán los equipos. Sirve también en ángulo.')}${subir('Subir foto')}`);
+  /* Paso Escala de la hoja */
+  function panelEscala(formNum) {
+    const P = p(), m = asegurarMuro(P); if (!m) return sinFoto();
+    const cal = H.t === 'mcal', ok = m.cal && !cal, lin = m.modoEsc === 'linea';
+    return caja('Muro y escala', `<div class="seg">${[['esquinas', '4 esquinas'], ['linea', 'Una línea']].map(([k, n]) => `<button data-act="muro-esc" data-k="${k}" aria-pressed="${m.modoEsc === k}">${n}</button>`).join('')}</div>
         ${lin ? `${mut('Sin perspectiva: para fotos tomadas de frente. Traza una línea sobre algo que mediste y escribe su largo.')}${P.ref ? formNum('ref.mm', P.ref.mm ? fmt(P.ref.mm / 1000, 2) : '', { l: 'Largo real de la línea', u: 'm' }) : ''}<div class="row wrap"><button type="button" class="btn sm ${P.ref ? '' : 'pri'}" data-act="muro-ref">${P.ref ? 'Trazar de nuevo' : 'Trazar la línea'}</button>${subir('Cambiar foto')}</div>`
         : `${cal ? mut('Lleva las cuatro esquinas a un rectángulo que conozcas: el muro, una puerta, una ventana o una hoja pegada. Luego escribe su medida real.') : ''}
           <div class="row">${num('cw', m.cw, 'Ancho real (cm)')}${num('ch', m.ch, 'Alto real (cm)')}</div><div class="row wrap">${btn('cal', cal ? 'Listo' : 'Ajustar 4 esquinas', { c: cal ? 'pri' : '' })}${subir('Cambiar foto')}</div>`}
-        ${ok ? aviso('Escala lista.', true) : ''}`)
+        ${ok ? aviso('Escala lista.', true) : ''}`);
+  }
+  function panel() {
+    const P = p(), m = asegurarMuro(P); if (!m) return sinFoto();
+    const clv = [P.inversor, P.cantInv || 1].join(); if (m.inv !== clv) { m.inv = clv; M.nombrar(); }
+    const ok = m.cal, lin = m.modoEsc === 'linea', v = invSel()[0], cf = M.conflictos(m), B = M.cubicacion(), t = H.t;
+    const E0 = M.emplazamientos(), va = E0.filter(e => e.va).length, L = va && !verTodos ? E0.filter(e => e.va) : E0;
+    const sirve = k => verTodos || !((!tiene('bat') && ['s0', 's1', 'sgs', 'sgt'].includes(k)) || (tri() ? ['lc0', 'sgs'] : ['map0', 'sgt']).includes(k));
+    return ficha() + (ok ? '' : caja('Escala del muro', `${mut('Primero define la escala: cuatro esquinas de medida conocida o una línea. Se hace en el paso Escala.')}<button type="button" class="btn sm pri" data-act="paso" data-k="escala">Ir al paso Escala</button>`))
       + caja('Emplazamiento', `<div class="muro-cond">${[tiene('bat') ? 'Con batería' : 'Sin batería', tri() ? 'Trifásico' : 'Monofásico', (P.cantInv || 1) + (tiene('dos') ? ' inversores' : ' inversor')].map(x => `<span>${x}</span>`).join('')}</div>
         <label class="f"><span>Cantidad de inversores</span><input class="in" data-campo="cantInv" value="${P.cantInv || 1}" inputmode="numeric"></label>
         <label class="chk"><input type="checkbox" data-campo="muro:esq" ${m.esq ? 'checked' : ''}> Equipos en esquina, en dos muros (una hoja por muro)</label>
-        ${!ok ? mut('Primero ajusta la escala.') : mut(va ? 'Elige cómo van los equipos. Reemplaza lo que haya en el muro, menos las zonas a evitar.' : 'Ningún emplazamiento tipo reúne todas las condiciones. Elige el más parecido y ajústalo.')}
+        ${!ok ? mut('Primero define la escala, en el paso Escala.') : mut(va ? 'Elige cómo van los equipos. Reemplaza lo que haya en el muro, menos las zonas a evitar.' : 'Ningún emplazamiento tipo reúne todas las condiciones. Elige el más parecido y ajústalo.')}
         ${!M.tipoDe(v) ? aviso(`Los emplazamientos son para LC0 y MAP0. Para el ${esc(inversorDe(P).modelo)} usa «Inversor elegido» en Agregar equipo.`) : ''}
         <div class="muro-empl">${L.map(e => `<button type="button" data-act="muro-empl" data-n="${e.i}" class="${e.va ? 'va' : ''}" ${ok ? '' : 'disabled'}>${e.svg}<span>${esc(e.n)}</span></button>`).join('')}</div>
         ${va && va < E0.length ? btn('ver', verTodos ? 'Ver solo los que calzan' : `Ver los ${E0.length} emplazamientos`) : ''}`)
@@ -210,8 +216,8 @@ export function crearVistaMuro(c) {
   }
   const pistaTxt = () => { const t = H.t, m = p().muro;
     return t === 'mcal' ? 'Arrastra las cuatro esquinas a un rectángulo de medida conocida · Enter = listo' : t === 'mtodo' ? 'Arrastra para mover todo el conjunto · Esc termina' : t.startsWith('mcan:') ? 'Clic en el origen y después en el destino · Esc termina'
-      : !m?.cal ? 'Ajusta la escala del muro en el panel de la derecha' : 'Clic para elegir · arrastra un equipo, un tramo o un extremo · Supr borra'; };
-  return { pintar, agarra, arrastra, suelta, toca, accion, aplicar, borrar, flecha, fotoEquipo, panel, pistaTxt, listoEsquinas, limpiar: () => { M.limpiar(); clave = ''; }, elegido: () => { const s = M.elegido(); return s.i || s.c; } };
+      : !m?.cal ? 'Falta la escala del muro: se define en el paso Escala' : 'Clic para elegir · arrastra un equipo, un tramo o un extremo · Supr borra'; };
+  return { pintar, agarra, arrastra, suelta, toca, accion, aplicar, borrar, flecha, fotoEquipo, panel, panelEscala, pistaTxt, listoEsquinas, limpiar: () => { M.limpiar(); clave = ''; }, elegido: () => { const s = M.elegido(); return s.i || s.c; } };
 }
 
 /* ---------- Lienzo con zoom y desplazamiento (ventana de recorte) ----------
