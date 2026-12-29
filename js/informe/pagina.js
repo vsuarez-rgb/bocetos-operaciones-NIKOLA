@@ -99,7 +99,7 @@ export function filasTabla(b, datos) {
 }
 
 /* ---------- Bloques ---------- */
-/* Ajuste de una imagen dentro de su recuadro (b.rec = { z: zoom, x, y: corrimiento en fracciones del recuadro}),
+/* Ajuste de una imagen (o del unilineal) dentro de su recuadro (b.rec = { z: zoom, x, y: corrimiento en fracciones del recuadro}),
    hecho con doble clic sobre la imagen: rueda = zoom, arrastrar = mover. Lo que sale del recuadro no se ve. */
 export const transformImg = b => b.rec ? `transform:translate(${(b.rec.x || 0) * 100}%,${(b.rec.y || 0) * 100}%) scale(${b.rec.z || 1});transform-origin:50% 50%` : '';
 async function interior(b, ctx) {
@@ -146,7 +146,7 @@ async function interior(b, ctx) {
     case 'importante':
       return `<div class="bq-imp" style="font-size:${b.tam || 11}pt;text-align:${{ izq: 'left', der: 'right' }[b.alinear] || 'center'}">${rellenar(b.texto ?? 'IMPORTANTE', datos, { editor })}</div>${flechaImportante(b, editor)}`;
     case 'tablero': { const R = calcular(p); return tableroSVG(p, R, calcStrings(p, R), { cual: b.cual || '', editor }).svg; }
-    case 'unilineal': { const R = calcular(p); return unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null); }
+    case 'unilineal': { const R = calcular(p); return `<div class="bq-imgw"><div class="bq-img" style="${transformImg(b)}">${unilinealSVG(p, R, calcStrings(p, R), b.parte || undefined, b.llenar ? adentro(b) : null)}</div></div>`; }
     case 'lamina': {
       const R = calcular(p), SI = calcStrings(p, R);
       const svg = (await (b.lamina === '02' ? lamina02(p, R, SI) : lamina01(p, R, SI, b.cajas, { letra: b.letra, textos: b.textos }))).replace(/width="841mm" height="594mm"/, 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
