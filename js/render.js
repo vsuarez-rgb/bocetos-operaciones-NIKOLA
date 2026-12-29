@@ -3,7 +3,7 @@
    Se usa en el editor (fondo oscuro, como AutoCAD) y para la lámina
    (modo plot: fondo blanco, colores de impresión).
    ========================================================================== */
-import { ZONAS, EQUIPOS, CANAL, COLORES_STRING, CAPAS } from './catalogo.js';
+import { ZONAS, EQUIPOS, CANAL, DIA_DUCTO, COLORES_STRING, CAPAS } from './catalogo.js';
 import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
@@ -260,7 +260,7 @@ export function dibujar(g, p, V, o) {
   p.rutas.forEach(rt => {
     const C = CANAL[rt.k] || CANAL.ca, pts = rt.pts.map(T), sel = esSel(o, 'ruta', rt.id); if (pts.length < 2) return;
     if (!vis(C.riel ? 'rieles' : 'canal')) return;
-    const comoTubo = p.canalVer && !o.bn && CON_TUBO.has(rt.k), rT = comoTubo ? Math.max(1.5 * UD, s ? 16 / s * k : 0) : 0;
+    const comoTubo = p.canalVer && !o.bn && CON_TUBO.has(rt.k), rT = comoTubo ? radioTubo(rt, s, k, (plot ? .6 : 1.1) * TRAZO * u) : 0;
     if (sel) { path(g, pts); g.lineWidth = 6 + 2 * rT; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
     const colR = C.libre ? (rt.color || C.c) : C.c, dashR = C.libre ? (rt.dash ? [10, 6] : []) : C.dash;
     if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
@@ -268,7 +268,7 @@ export function dibujar(g, p, V, o) {
       const pvc = DE_PVC.has(rt.k), color = p.canalVer === 'color';
       tubo(g, pts, rT, color ? C.c : pvc ? PVC : ACERO);
       // lo subterráneo lleva su línea al centro: roja en el tubo gris; en el tubo rojo, solo la segmentada de CC
-      if (pvc && (!color || C.dash.length)) { path(g, pts); g.setLineDash(C.dash.map(d => d * u)); g.lineWidth = Math.max(rT * .5, .8 * u); g.strokeStyle = color ? '#fff' : C.c; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
+      if (pvc && (!color || C.dash.length)) { path(g, pts); g.setLineDash(C.dash.map(d => d * u)); g.lineWidth = Math.max(rT * .5, .5 * u); g.strokeStyle = color ? '#fff' : C.c; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
     }
     else { path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = (plot ? .6 : 1.1) * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
     if (sel) grips(g, pts);
@@ -531,8 +531,12 @@ function panelReal(g, pts, { u = 1, sel, bad } = {}) {
   if (sel || bad) { path(g, pts, true); g.lineWidth = (sel ? 2.4 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : '#FF5A5A'; g.stroke(); }
 }
 /* Canalización como tubo (p.canalVer: 'tubo' = del material, 'color' = del color del circuito). A la vista es EMT (acero);
-   lo subterráneo es PVC, como en los planos de traspaso. La tierra y las líneas libres siguen como líneas. Diámetro 32 mm si hay escala, con un mínimo para que se distinga */
-const CON_TUBO = new Set(['cc', 'ca', 'sub', 'subcc']), DE_PVC = new Set(['sub', 'subcc']), ACERO = '#B9C0C4', PVC = '#9BA3A8';
+   lo subterráneo es PVC, como en los planos de traspaso. La tierra y las líneas libres siguen como líneas */
+export const CON_TUBO = new Set(['cc', 'ca', 'sub', 'subcc']);
+const DE_PVC = new Set(['sub', 'subcc']), ACERO = '#B9C0C4', PVC = '#9BA3A8';
+/* Radio en pantalla: el diámetro del ducto (rt.dia) a la escala de la foto, nunca más delgado que la línea normal.
+   Sin escala no hay medida real: un grosor parecido, en proporción al diámetro */
+const radioTubo = (rt, s, k, linea) => { const d = rt.dia || DIA_DUCTO; return Math.max(linea / 2, s ? d / 2 / s * k : d / DIA_DUCTO * .8 * UD); };
 function tubo(g, pts, r, base) {
   const n = parseInt(base.slice(1), 16), tono = f => `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(x => Math.min(255, Math.round(x * f))).join()})`;
   const traza = (w, d, col) => { g.beginPath(); pts.forEach((q, i) => { const x = q[0] + d, y = q[1] + d, z = pts[i + 1];

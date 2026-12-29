@@ -379,7 +379,7 @@ function colas(){S=proyecto().muro;const inv=e=>it(e.i)?.k==='inv';return S.cond
 // Recorrido de cada canalización (sin los cables a la vista), en cm
 function rutas(){S=proyecto().muro;return S.cond.filter(c=>c.ty!=='cab').map(c=>({c,pts:route(c)?.pts})).filter(r=>r.pts)}
 /* Canalización que venía dibujada como línea de varios puntos (cm): se une a los equipos que toca en sus extremos */
-function tender(ty,pts){S=proyecto().muro;const a=ancla(pts[0]);let b=ancla(pts[pts.length-1]);if(a.i!==undefined&&a.i===b.i)b=fr(...pts[pts.length-1]);const c=mc(ty,a,b),r=route(c);
+function tender(ty,pts,o={}){S=proyecto().muro;const a=ancla(pts[0]);let b=ancla(pts[pts.length-1]);if(a.i!==undefined&&a.i===b.i)b=fr(...pts[pts.length-1]);const c=mc(ty,a,b,o),r=route(c);
  if(r?.mid===1&&pts.length===4){const j=Math.abs(r.pts[1][0]-r.pts[0][0])<.01?1:0;c.m=pts[1][j]-r.pts[1][j]}
  return{c,pts:route(c)?.pts||[]}}
 let minis=null;

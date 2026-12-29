@@ -4,9 +4,9 @@
    = mover la vista, F3 refent., F7 rejilla, F8 orto, Esc cancela, Enter termina.
    ========================================================================== */
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
-import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
+import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, DIAMETROS, DIA_DUCTO, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
-import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible } from './render.js';
+import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible, CON_TUBO } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
@@ -1770,6 +1770,8 @@ function propsSel(s, { num, rango, seg }) {
     return `<label class="f"><span>Capa de la línea</span><span class="capa-l"><i style="background:${colR}"></i><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></span></label>
       <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (ver «Colores ▾» en la barra de arriba).</p>
       ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sug && sug !== r.tramo ? `<button class="btn sm" data-act="set" data-campo="ruta.tramo" data-v="${sug}">Usar «${esc(nombreTramo(sug))}» (según los equipos que toca)</button>` : ''}${!r.tramo && !CANAL[r.k]?.dc ? '<p class="mut">Sin tramo, su largo no pasa a las tablas. Se asigna solo si sus extremos tocan dos equipos.</p>' : ''}` : ''}
+      ${CON_TUBO.has(r.k) ? `<label class="f"><span>Diámetro del tubo</span><select class="in" data-campo="ruta.dia">${DIAMETROS.map(d => `<option value="${d}" ${(r.dia || DIA_DUCTO) === d ? 'selected' : ''}>${d} mm</option>`).join('')}</select></label>
+        <p class="mut">${p.canalVer ? (escala(p) ? 'Se dibuja a escala.' : 'La hoja no tiene escala: el grosor es aproximado.') : 'Se nota al elegir «Tubos» o «Tubos de color» en la barra de arriba.'} No cambia el ducto de las tablas.</p>` : ''}
       ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${coloresLibres().map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</div></div>
         <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
@@ -2059,7 +2061,7 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'ruta' && k === 'etqVer') { const rt = obj.ruta(); if (!rt) return; (rt.etq ||= {}).oculta = !v; }
   else if (pre === 'eq' && k === 'etqVer') { const e = obj.eq(); if (!e) return; (e.etq ||= {}).oculta = !v; }
   else if (pre === 'ruta' && k === 'dash') { const rt = obj.ruta(); if (!rt) return; if (v) rt.dash = true; else delete rt.dash; }
-  else if (pre === 'ruta') { const rt = obj.ruta(); if (!rt) return; if (k === 'mManual') { if (n > 0) rt.mManual = n; else delete rt.mManual; } else rt[k] = v; }
+  else if (pre === 'ruta') { const rt = obj.ruta(); if (!rt) return; if (k === 'mManual') { if (n > 0) rt.mManual = n; else delete rt.mManual; } else if (k === 'dia') { if (+v && +v !== DIA_DUCTO) rt.dia = +v; else delete rt.dia; } else rt[k] = v; }
   else if (pre === 'forma') { const f = (p.figuras || []).find(x => s && x.id === s.id); if (!f) return;
     if (k === 'col') f.col = v; else if (k === 'dash') { if (v) f.dash = true; else delete f.dash; } else if (k === 'gr') { if (+v > 1) f.gr = +v; else delete f.gr; }
     else if (k === 'rel') { if (v) f.rel = v; else delete f.rel; } else if (k === 'f' && NOMBRE_FORMA[v]) { f.f = v; if (!esCerrada(f)) delete f.rel; } }

@@ -118,6 +118,9 @@ export const CANAL = {
   riel: { n: 'Riel (dibujo libre)', corto: 'Riel', c: NARANJO, cPlot: NARANJO_PLOT, dash: [], cond: '—', ducto: '—', riel: true }
 };
 
+/* Diámetros de ducto que se pueden elegir [mm] (los mismos del muro). Sin elegir: 32, el de los planos de traspaso */
+export const DIAMETROS = [20, 25, 32, 40, 50, 63], DIA_DUCTO = 32;
+
 /* Colores de strings (como en AutoCAD: cian, magenta, verde, amarillo…). */
 export const COLORES_STRING = ['#00E5FF', '#FF3DFF', '#7CFF4D', '#8FA8FF', '#4DFFC3', '#2EA8FF', '#C6FF4D'];
 

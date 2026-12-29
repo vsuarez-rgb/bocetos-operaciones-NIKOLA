@@ -110,7 +110,7 @@ export function sumarConjunto(p, cj, q) {
   const I = t.equipos.map(e => itemDe(t, e, 10)), c = ap(inv3(h), ...q), medio = (a, b) => (Math.min(...a) + Math.max(...b)) / 2;
   const dx = c[0] - medio(I.map(i => i.x), I.map(i => i.x + i.w)), dy = c[1] - medio(I.map(i => i.y), I.map(i => i.y + i.h)), corre = L => L.map(([x, y]) => [x + dx, y + dy]);
   I.forEach(i => { i.x += dx; i.y += dy; }); m.items.push(...I);
-  con(p, () => t.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => M.tender(DE_CANAL[r.k], corre(r.pts))));
+  con(p, () => t.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => M.tender(DE_CANAL[r.k], corre(r.pts), r.dia ? { dia: r.dia } : {})));
   p.rutas.push(...t.rutas.filter(r => !DE_CANAL[r.k]).map(r => ({ ...r, pts: corre(r.pts).map(z => ap(h, ...z).slice(0, 2)) })));
   return true;
 }
@@ -121,6 +121,6 @@ export function pasarAMuro(p) {
   p.muro = { ...MURO_NUEVO(), foto: uid('f'), modoEsc: 'linea', ...(p.suelo != null ? { piso: [p.w / 2, p.suelo] } : {}) }; delete p.suelo;
   p.muro.items = p.equipos.map(e => itemDe(p, e, s)); asegurarMuro(p);
   let cambiadas = 0; const largo = L => L.reduce((t, q, j) => j ? t + Math.hypot(q[0] - L[j - 1][0], q[1] - L[j - 1][1]) : 0, 0);
-  con(p, () => p.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => { const t = M.tender(DE_CANAL[r.k], r.pts.map(q => q.map(v => v * s / 10))), L = largoM(p, r.pts) * 100; if (Math.abs(largo(t.pts) - L) > Math.max(10, L * .1)) cambiadas++; }));
+  con(p, () => p.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => { const t = M.tender(DE_CANAL[r.k], r.pts.map(q => q.map(v => v * s / 10)), r.dia ? { dia: r.dia } : {}), L = largoM(p, r.pts) * 100; if (Math.abs(largo(t.pts) - L) > Math.max(10, L * .1)) cambiadas++; }));
   p.equipos = []; p.rutas = p.rutas.filter(r => !DE_CANAL[r.k]); return cambiadas;
 }
