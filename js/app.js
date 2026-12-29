@@ -6,6 +6,7 @@ import { ESTADOS, COLORES_STRING } from './catalogo.js';
 import { listar, guardar, borrar, nuevoProyecto, proyectoEjemplo } from './store.js';
 import { calcular, calcStrings } from './geom.js';
 import { cargarImg, dibujar } from './render.js';
+import { imagenesHoja } from './muro/puente.js';
 import { abrirEditor } from './editor.js';
 import { PANELES, INVERSORES } from './catalogo.js';
 import { abrirLibroBytes } from './xlsx/libro.js';
@@ -82,7 +83,7 @@ function card(p) {
 }
 async function miniatura(p) {
   const c = document.querySelector(`[data-mini="${p.id}"]`); if (!c) return;
-  await cargarImg(p.img); const g = c.getContext('2d'); g.fillStyle = '#1E242B'; g.fillRect(0, 0, c.width, c.height);
+  await Promise.all(imagenesHoja(p).map(cargarImg)); const g = c.getContext('2d'); g.fillStyle = '#1E242B'; g.fillRect(0, 0, c.width, c.height);
   if (!p.w) { g.fillStyle = '#698090'; g.font = '14px sans-serif'; g.textAlign = 'center'; g.fillText('Sin foto de dron', c.width / 2, c.height / 2); return; }
   const k = Math.max(c.width / p.w, c.height / p.h), R = calcular(p);
   dibujar(g, p, { k, ox: (p.w * k - c.width) / 2, oy: (p.h * k - c.height) / 2 }, { R, SI: calcStrings(p, R), u: .6, step: 'mini', rotulos: false });

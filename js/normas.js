@@ -25,6 +25,7 @@ import { escala, escalaSimbolos, tamEquipoPx, esReal, largoM, inversorDe, calcul
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { fmt } from './util.js';
 import { topologia, idTramo } from './tramos.js';
+import { hojaNormas, equiposMuro, canalesMuro } from './muro/puente.js';
 
 export const TIPOS_NORMA = {
   montaje: 'Altura de montaje (borde inferior ≥ mín., borde superior ≤ máx.)',
@@ -129,7 +130,7 @@ export function contextoProyecto(P) {
   const hojas = [P, ...(P.hojas || [])];
   let kwp = 0; try { kwp = (P.tipoHojaPrincipal && P.tipoHojaPrincipal !== 'techo') ? 0 : calcular(P).kwp || 0; } catch (e) { }
   return { tipo: P.tipoHojaPrincipal === 'cargador' ? 'cargador' : 'fv', kwp,
-    canales: new Set(hojas.flatMap(h => (h.rutas || []).map(r => r.k))), equipos: new Set(hojas.flatMap(h => (h.equipos || []).map(e => e.k))) };
+    canales: new Set(hojas.flatMap(h => [...(h.rutas || []).map(r => r.k), ...canalesMuro(h)])), equipos: new Set(hojas.flatMap(h => [...(h.equipos || []).map(e => e.k), ...equiposMuro(h)])) };
 }
 export function aplica(n, ctx) {
   if (n.activa === false) return false;
@@ -150,6 +151,7 @@ export function checklist(P, normas) {
 const mmPx = p => escala(p) || escalaSimbolos(p) / (p.tamSimb || 1);
 /* Espacio libre del fabricante para un equipo (mm): el del inversor del proyecto, o el del modelo guardado */
 export function libreFabricante(p, e) {
+  if (e.libre !== undefined) return e.libre;   // equipo del muro: ya trae la suya
   if (e.k === 'inv') return inversorDe(p).libre || null;
   return (e.modeloDatos && e.modeloDatos.libre) || null;
 }
@@ -158,7 +160,9 @@ export function libreFabricante(p, e) {
    ctx = contextoProyecto(proyecto) para filtrar por ámbito (opcional). */
 export function revisarNormas(p, normas, ctx) {
   const out = []; if (!normas) return out;
+  p = hojaNormas(p);   // si la hoja tiene muro, sus equipos y canalización
   const ok = p.normasOk || {}, m = v => `${fmt(v, 2)} m`;
+  const tol = (p.tolNorma || 0) / 1000 || 1e-6;   // m; el muro usa 5 mm
   const hayPiso = p.suelo != null, k = mmPx(p) / 1000, alto = y => (p.suelo - y) * k;
   const caja = e => { const Q = tamEquipoPx(p, e); return { x0: e.x - Q.w / 2, x1: e.x + Q.w / 2, y0: e.y - Q.h / 2, y1: e.y + Q.h / 2 }; };
   const nombre = e => e.rotulo || EQUIPOS[e.k]?.n || 'Equipo';
@@ -170,29 +174,29 @@ export function revisarNormas(p, normas, ctx) {
       if (n.ubic && (e.ubic || 'armario') !== n.ubic) return;
       const C = caja(e), arriba = alto(C.y0), abajo = alto(C.y1), centro = alto(e.y), nom = nombre(e); let texto = null;
       if (n.tipo === 'montaje') {
-        if (n.min != null && abajo < n.min - 1e-6) texto = `${nom}: el borde inferior queda a ${m(abajo)} del piso (mín. ${m(n.min)})`;
-        else if (n.max != null && arriba > n.max + 1e-6) texto = `${nom}: el borde superior queda a ${m(arriba)} del piso (máx. ${m(n.max)})`;
+        if (n.min != null && abajo < n.min - tol) texto = `${nom}: el borde inferior queda a ${m(abajo)} del piso (mín. ${m(n.min)})`;
+        else if (n.max != null && arriba > n.max + tol) texto = `${nom}: el borde superior queda a ${m(arriba)} del piso (máx. ${m(n.max)})`;
       } else if (n.tipo === 'alturaSup') {
-        if (n.max != null && arriba > n.max + 1e-6) texto = `${nom}: la parte de arriba queda a ${m(arriba)} del piso (máx. ${m(n.max)})`;
-        else if (n.min != null && arriba < n.min - 1e-6) texto = `${nom}: la parte de arriba queda a ${m(arriba)} del piso (mín. ${m(n.min)})`;
+        if (n.max != null && arriba > n.max + tol) texto = `${nom}: la parte de arriba queda a ${m(arriba)} del piso (máx. ${m(n.max)})`;
+        else if (n.min != null && arriba < n.min - tol) texto = `${nom}: la parte de arriba queda a ${m(arriba)} del piso (mín. ${m(n.min)})`;
       } else if (n.tipo === 'altCentro') {
-        if ((n.min != null && centro < n.min - 1e-6) || (n.max != null && centro > n.max + 1e-6)) texto = `${nom}: su centro (conector) queda a ${m(centro)} del piso (entre ${m(n.min ?? 0)} y ${m(n.max ?? 99)})`;
-      } else if (n.min != null && abajo < n.min - 1e-6) texto = `${nom}: queda a ${m(abajo)} del piso (mín. ${m(n.min)}${n.ubic ? `, ${n.ubic}` : ''})`;
+        if ((n.min != null && centro < n.min - tol) || (n.max != null && centro > n.max + tol)) texto = `${nom}: su centro (conector) queda a ${m(centro)} del piso (entre ${m(n.min ?? 0)} y ${m(n.max ?? 99)})`;
+      } else if (n.min != null && abajo < n.min - tol) texto = `${nom}: queda a ${m(abajo)} del piso (mín. ${m(n.min)}${n.ubic ? `, ${n.ubic}` : ''})`;
       if (texto) push(n, 'equipo', e.id, texto);
     });
     if (n.tipo === 'libre') reales.filter(deTipo).forEach(e => {
       const F = n.fabricante ? libreFabricante(p, e) || {} : {}, lad = Math.max((n.min || 0) * 1000, F.lados || 0), arr = F.arriba || 0, aba = F.abajo || 0;
       const C = caja(e), pk = mmPx(p), Z = { x0: C.x0 - lad / pk, x1: C.x1 + lad / pk, y0: C.y0 - arr / pk, y1: C.y1 + aba / pk }, nom = nombre(e);
-      const choca = reales.filter(o => o !== e && !['cdj', 'cp', 'bpc', 'sm'].includes(o.k)).find(o => { const D = caja(o); return D.x0 < Z.x1 - 1e-6 && D.x1 > Z.x0 + 1e-6 && D.y0 < Z.y1 - 1e-6 && D.y1 > Z.y0 + 1e-6; });
+      const choca = reales.filter(o => o !== e && !['cdj', 'cp', 'bpc', 'sm'].includes(o.k)).find(o => { const D = caja(o), t = (p.tolNorma || 0) / pk || 1e-6; return D.x0 < Z.x1 - t && D.x1 > Z.x0 + t && D.y0 < Z.y1 - t && D.y1 > Z.y0 + t; });
       const req = [lad && `${fmt(lad, 0)} mm a los lados`, arr && `${fmt(arr, 0)} mm arriba`, aba && `${fmt(aba, 0)} mm abajo`].filter(Boolean).join(', ');
       if (choca) push(n, 'equipo', e.id, `${nom}: ${nombre(choca)} queda dentro de su espacio libre (${req})`);
-      else if (hayPiso && aba && alto(C.y1) * 1000 < aba - 1) push(n, 'equipo', e.id, `${nom}: el fabricante pide ${fmt(aba, 0)} mm libres abajo y quedan ${fmt(alto(C.y1) * 1000, 0)} mm hasta el piso`);
+      else if (hayPiso && aba && alto(C.y1) * 1000 < aba - Math.max(1, p.tolNorma || 0)) push(n, 'equipo', e.id, `${nom}: el fabricante pide ${fmt(aba, 0)} mm libres abajo y quedan ${fmt(alto(C.y1) * 1000, 0)} mm hasta el piso`);
     });
     if (n.tipo === 'canalMin' && hayPiso) (p.rutas || []).forEach(r => {
       const C = CANAL[r.k]; if (!C || C.riel || C.libre || r.aSuelo || r.k === 'sub' || r.k === 'subcc') return;
       if (n.canal && !n.canal.includes(r.k)) return;
       const bajo = Math.min(...r.pts.map(q => alto(q[1])));
-      if (n.min != null && bajo < n.min - 1e-6) push(n, 'ruta', r.id, `${C.corto}: pasa a ${m(Math.max(0, bajo))} del suelo (mín. ${m(n.min)}). Si va a suelo, márcalo en la canalización.`);
+      if (n.min != null && bajo < n.min - tol) push(n, 'ruta', r.id, `${C.corto}: pasa a ${m(Math.max(0, bajo))} del suelo (mín. ${m(n.min)}). Si va a suelo, márcalo en la canalización.`);
     });
     if (n.tipo === 'largoMax' && escala(p)) (p.rutas || []).forEach(r => {
       const C = CANAL[r.k]; if (!C || (n.canal && !n.canal.includes(r.k)) || (n.tramo && idTramo(r.tramo, topologia(p)) !== idTramo(n.tramo, topologia(p)))) return;   // 'inv-tg' = el tramo del inversor al primer tablero (TFV o TGyFV)

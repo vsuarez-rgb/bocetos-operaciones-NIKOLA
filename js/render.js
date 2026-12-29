@@ -6,6 +6,7 @@
 import { ZONAS, EQUIPOS, CANAL, COLORES_STRING, CAPAS } from './catalogo.js';
 import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt } from './util.js';
+import { pintarMuro, tieneMuro } from './muro/puente.js';
 
 const imgs = new Map();
 export function cargarImg(src) {
@@ -116,7 +117,8 @@ export function dibujar(g, p, V, o) {
   else if (!im && !plot) { g.strokeStyle = '#3a4652'; g.setLineDash([6, 6]); g.strokeRect(-V.ox, -V.oy, p.w * k, p.h * k); g.setLineDash([]); }
   if (plot && im && vis('foto')) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-V.ox, -V.oy, p.w * k, p.h * k); }
   if (o.soloFoto) return;
-  if (o.fondo) o.fondo(g);   // muro de equipos: entre la foto y el resto del dibujo
+  // Muro de equipos: entre la foto y el resto del dibujo. El editor pone el suyo en o.fondo (null = sin muro)
+  if (o.fondo) o.fondo(g); else if (o.fondo !== null && vis('equipos')) pintarMuro(g, p, V, imgDe, { mmPx: o.mmPx, leyenda: !o.sinDetalles });
 
   // Techos
   if (vis('techos')) p.roofs.forEach((r, i) => {
@@ -353,7 +355,7 @@ export function dibujar(g, p, V, o) {
     g.save(); g.beginPath(); g.arc(C[0], C[1], Rb, 0, 7); g.clip(); g.fillStyle = plot ? '#fff' : '#1b232b'; g.fill();
     const k2 = k * z, capas = new Set(o.capas || CAPAS.map(x => x.id));
     if (o.bn) capas.delete('foto'); else capas.add('foto');      // la burbuja lleva su foto (en blanco y negro, solo el dibujo)
-    dibujar(g, p, { k: k2, ox: d.c[0] * k2 - C[0], oy: d.c[1] * k2 - C[1] }, { ...o, sinDetalles: true, soloFoto: false, sel: null, hits: null, temp: null, capas });
+    dibujar(g, p, { k: k2, ox: d.c[0] * k2 - C[0], oy: d.c[1] * k2 - C[1] }, { ...o, sinDetalles: true, soloFoto: false, fondo: o.bn ? null : undefined, sel: null, hits: null, temp: null, capas });
     g.restore(); UD = ud;
     g.beginPath(); g.arc(C[0], C[1], Rb, 0, 7); g.strokeStyle = col; g.lineWidth = 1.3 * u; g.stroke();
     if (d.ver !== false) { const tr = d.rot || rotuloBurbuja(p, d, k, o), fr = 10 * UD * (d.tamRot || 1); texto(g, tr, C[0], C[1] + Rb + 4 * UD, { size: fr, color: tc(), halo: hl('rgba(0,0,0,.7)'), align: 'center', base: 'top' }); hitTexto(g, o, { k: 'det', id: d.id }, tr, C[0], C[1] + Rb + 4 * UD, fr, 'center', 'top'); }
@@ -508,8 +510,13 @@ export function vistaNitida(p, W, wmm, hmm, PX, { R, SI, fotoAlpha = 1, borrador
   dibujar(g, p, V, { ...o, soloFoto: true });
   const foto = c.toDataURL('image/jpeg', .9);
   const c2 = document.createElement('canvas'); c2.width = PX; c2.height = H;
-  dibujar(c2.getContext('2d'), p, V, { ...o, capas: new Set(CAPAS.map(x => x.id).filter(id => id !== 'foto')) });
+  const g2 = c2.getContext('2d'), aparte = bn && tieneMuro(p);   // en blanco y negro el muro va en grises: en negro puro sería una mancha
+  dibujar(g2, p, V, { ...o, ...(aparte ? { fondo: null } : {}), capas: new Set(CAPAS.map(x => x.id).filter(id => id !== 'foto')) });
   if (bn) monocromo(c2);
+  if (aparte) {
+    const c3 = document.createElement('canvas'); c3.width = PX; c3.height = H; pintarMuro(c3.getContext('2d'), p, V, imgDe, { mmPx: o.mmPx, leyenda: false });   // la leyenda es de colores
+    g2.save(); g2.globalCompositeOperation = 'destination-over'; g2.filter = 'grayscale(1)'; g2.drawImage(c3, 0, 0); g2.restore();
+  }
   return { foto, capa: c2.toDataURL('image/png') };
 }
 /* Celdas de una figura de 4 esquinas (filas × columnas), repartidas en perspectiva */

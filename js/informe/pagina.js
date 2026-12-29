@@ -12,6 +12,7 @@ import { textoNotasObra } from '../notas-obra.js';
 import { detalleHTML, dibujoHTML, anclajeBloque, nombreDetalle } from '../detalles.js';
 import { lamina01, lamina02, cajasL01, HOJA_A1, ventanaPlanta, unilinealSVG, cajetinSVG, simbologiaSVG, notasSVG, cuadroSVG } from '../lamina.js';
 import { precargarFicha, valoresInforme, datosProyecto, tramosInforme, vacio, RAYA } from '../fuente-datos.js';
+import { extensionMuro, imagenesHoja } from '../muro/puente.js';
 import { medida, esFijo, bloqueado } from './modelo.js';
 
 export const MM = 96 / 25.4;      // px por mm en pantalla (a escala 1)
@@ -61,7 +62,7 @@ export function ventanaAuto(v, wmm, hmm, encuadre) {
   if (encuadre === 'dibujo') {
     const pts = [];
     (v.roofs || []).forEach(r => pts.push(...r.poly)); (v.equipos || []).forEach(e => pts.push([e.x, e.y])); (v.rutas || []).forEach(r => pts.push(...r.pts));
-    (v.cotas || []).forEach(c => pts.push(c.a, c.b)); (v.textos || []).forEach(t => pts.push(t.p)); (v.detalles || []).forEach(d => pts.push(d.c, d.p)); (v.figuras || []).forEach(f => pts.push(...f.pts)); (v.figPaneles || []).forEach(f => pts.push(...f.pts)); if (v.norte) pts.push([v.norte.x, v.norte.y]);
+    (v.cotas || []).forEach(c => pts.push(c.a, c.b)); (v.textos || []).forEach(t => pts.push(t.p)); (v.detalles || []).forEach(d => pts.push(d.c, d.p)); (v.figuras || []).forEach(f => pts.push(...f.pts)); (v.figPaneles || []).forEach(f => pts.push(...f.pts)); if (v.norte) pts.push([v.norte.x, v.norte.y]); pts.push(...extensionMuro(v));
     if (pts.length > 1) { x0 = Math.min(...pts.map(q => q[0])); x1 = Math.max(...pts.map(q => q[0])); y0 = Math.min(...pts.map(q => q[1])); y1 = Math.max(...pts.map(q => q[1])); const m = Math.max(x1 - x0, y1 - y0) * .1; x0 -= m; x1 += m; y0 -= m; y1 += m; }
   }
   const asp = wmm / hmm; let bw = x1 - x0, bh = y1 - y0;
@@ -74,7 +75,7 @@ export async function imagenHoja(p, id, wmm, hmm, { encuadre, foto, ventana, bor
   const W = ventana && ventana.bw > 0 ? ventana : ventanaAuto(v, wmm, hmm, encuadre);
   const clave = [id, Math.round(wmm), Math.round(hmm), foto, W.x0.toFixed(1), W.y0.toFixed(1), W.bw.toFixed(1), borrador ? 'b' : '', bn ? 'bn' : '', textos || '', letra || ''].join('|');
   if (cacheVistas.has(clave)) return cacheVistas.get(clave);
-  await cargarImg(v.img);
+  await Promise.all(imagenesHoja(v).map(cargarImg));
   const R = calcular(v), SI = calcStrings(v, R);
   const PX = borrador ? 700 : Math.max(800, Math.min(4200, Math.round(wmm * 16)));    // ~400 ppp
   const im = vistaNitida(v, W, wmm, hmm, PX, { R, SI, fotoAlpha: (foto ?? 100) / 100, borrador, bn, textoBlanco: textos !== 'negro', letra });

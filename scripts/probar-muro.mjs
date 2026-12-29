@@ -1,5 +1,10 @@
 // Pruebas de js/muro/motor.js: emplazamientos, medidas y perspectiva del muro (node scripts/probar-muro.mjs)
-import { crearMuro, MURO_NUEVO } from '../js/muro/motor.js';
+import { crearMuro, MURO_NUEVO, pisoDe } from '../js/muro/motor.js';
+import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, pasarAMuro, resumenPaso } from '../js/muro/puente.js';
+import { asegurarMuro, cambiarEscala } from '../js/muro/hoja.js';
+import { revisarNormas, contextoProyecto, NORMAS_BASE } from '../js/normas.js';
+import { INVERSORES } from '../js/catalogo.js';
+import { largoTramo } from '../js/geom.js';
 
 let fallas = 0;
 const casi = (a, b, t = 0.051) => Math.abs(a - b) <= t;   // la tabla del plan va con un decimal
@@ -128,6 +133,58 @@ const m = muro(TORCIDO);
   ok(casi(i.x + i.w / 2, x, 1e-6) && casi(i.y + i.h / 2, y, 1e-6), `perspectiva: esquina ${j + 1} en (${x}, ${y})`, `→ (${i.x + i.w / 2}, ${i.y + i.h / 2})`);
 });
 ok(M.convex(TORCIDO) && !M.convex([TORCIDO[0], TORCIDO[2], TORCIDO[1], TORCIDO[3]]), 'detecta esquinas cruzadas');
+
+// ==================== Etapa 3: piso, normas, equipos nuevos y paso de hojas de antes ====================
+medidas('ev', 18, 33.5, 14.5); medidas('tev', 30, 30, 15); medidas('med', 30, 40, 20);
+const idInv = re => INVERSORES.find(v => re.test(v.modelo)).id;
+const hoja = (o = {}) => ({ img: 'x', w: 1000, h: 700, ref: null, roofs: [], zonas: [], strings: [], equipos: [], rutas: [], cotas: [], textos: [], hojas: [], tipoHojaPrincipal: 'equipos', inversor: idInv(/LC0/), ...o });
+const avisos = p => revisarNormas(p, NORMAS_BASE, contextoProyecto(p));
+const textos = L => L.map(a => a.texto).join(' · ');
+
+// ---------- Nivel de piso ----------
+{
+  const m = muro(TORCIDO); ok(pisoDe(m) === null, 'sin marcar no hay nivel de piso');
+  m.piso = 'base'; ok(pisoDe(m) === CH, 'piso en el borde de abajo del rectángulo');
+  m.piso = [140, 660]; mide(pisoDe(m), CH, 'piso marcado en la foto, en perspectiva'); m.piso = [120, 90]; mide(pisoDe(m), 0, 'piso marcado en la esquina de arriba');
+  const l = muro([[0, 0], [1000, 0], [1000, 700], [0, 700]]); Object.assign(l, { modoEsc: 'linea', cw: 400, ch: 280, piso: [500, 650] }); M.usar(3);
+  mide(pisoDe(l) - de(l.items, 'bat').y - de(l.items, 'bat').h, 0, 'una línea: el emplazamiento se apoya en el piso marcado');
+  const h = hoja({ muro: { ...muro(TORCIDO), piso: 'base' } }); cambiarEscala(h, 'linea');
+  ok(Array.isArray(h.muro.piso) && casi(h.muro.piso[1], 630, 6), 'al cambiar de escala el piso sigue en el mismo lugar de la foto', JSON.stringify(h.muro.piso));
+  const v = hoja({ suelo: 500 }); asegurarMuro(v); ok(v.suelo === undefined && v.muro.piso[1] === 500, 'un piso marcado antes pasa al muro');
+}
+// ---------- Normas en los 9 emplazamientos ----------
+TABLA.forEach(([nombre], n) => {
+  poner(n); P.muro.piso = 'base'; const p = hoja({ muro: P.muro, inversor: idInv(/MAP0/.test(nombre) ? /MAP0/ : /LC0/) }), L = avisos(p);
+  ok(!L.length, `normas, ${nombre}: cumple`, textos(L));
+});
+{
+  poner(3); const p = hoja({ muro: P.muro }), inv = de(P.muro.items, 'inv'), bat = de(P.muro.items, 'bat');
+  ok(contextoProyecto(p).equipos.has('bat') && contextoProyecto(p).canales.has('cc') && contextoProyecto(p).canales.has('ca'), 'el proyecto sabe qué hay en el muro (batería, CC, CA)');
+  ok(hayEnMuro({ ...hoja(), hojas: [{ id: 'h', muro: P.muro }] }, 'inv') && !hayEnMuro(hoja(), 'inv'), 'encuentra el inversor en el muro de otra hoja');
+  inv.y -= 1; ok(!avisos(p).length, 'sin piso no se revisan alturas'); P.muro.piso = 'base';
+  let L = avisos(p); ok(L.length === 1 && L[0].norma.id === 'n-inv-alt' && /2,01 m/.test(L[0].texto) && L[0].id === 'm' + inv.id, 'inversor 1 cm más arriba: avisa que pasa de 2,00 m', textos(L));
+  const Q = puntosMuro(p, L[0].id); ok(Q.length === 4 && casi(Q[0][0], 100 + inv.x * 2, 1e-6) && casi(Q[0][1], 100 + inv.y * 2, 1e-6), 'el aviso se marca sobre el equipo en la foto');
+  p.normasOk = { [L[0].key]: true }; ok(avisos(p)[0].revisada, 'el aviso se puede marcar como revisado'); inv.y += 1.4; ok(!avisos(p).length, 'con menos de 0,5 cm no avisa');
+  inv.y -= .4; const b = bat.y + bat.h; bat.h = 123; bat.y = b - 123; L = avisos(p); ok(L.length === 1 && L[0].norma.id === 'n-inv-libre', 'batería de 3 módulos: avisa el espacio libre', textos(L));
+  bat.h = 87; bat.y = b - 87; const e = extensionMuro(p); ok(e.length > 20 && e.every(q => q.every(Number.isFinite)), 'el muro da su extensión para encuadrar el informe');
+  const c = P.muro.cond.find(x => x.b.y === CH); c.b.y = CH - 10; L = avisos(p); ok(L.some(a => a.norma.id === 'n-canal' && a.id === 'm' + c.id), 'tubo que termina a 10 cm del piso: avisa los 15 cm', textos(L)); c.b.y = CH;
+  M.agregar('tg', { x: 860, y: 480 }); const t = P.muro.items.at(-1); t.ubic = 'intemperie'; t.y = CH - 48 - t.h; L = avisos(p); ok(L.some(a => a.norma.id === 'n-tab-int' && a.id === 'm' + t.id), 'tablero a la intemperie a 48 cm: avisa', textos(L));
+}
+{
+  const p = hoja({ muro: muro(RECTO) }); P.muro.piso = 'base'; M.agregar('ev', { x: 500, y: 330 }); const e = P.muro.items[0]; e.y = CH - 115 - e.h / 2; ok(!avisos(p).length, 'cargador EV con el centro a 1,15 m: cumple', textos(avisos(p)));
+  e.y -= 30; ok(avisos(p)[0]?.norma.id === 'n-ev-con', 'cargador EV con el centro a 1,45 m: avisa'); ok(hojaNormas(hoja({ equipos: [{}] })).muro === undefined, 'una hoja sin muro pasa igual que antes');
+}
+// ---------- Hoja de antes → muro (1 px = 5 mm) ----------
+{
+  const p = hoja({ ref: { a: [0, 0], b: [200, 0], mm: 1000 }, suelo: 600, equipos: [{ id: 'a', k: 'inv', x: 300, y: 240, ang: 0 }, { id: 'b', k: 'tg', x: 500, y: 250, ang: 0, ubic: 'intemperie', rotulo: 'TGyFV' }, { id: 'c', k: 'bat', x: 300, y: 500, mods: 2 }],
+    rutas: [{ id: 'r', k: 'ca', tramo: 'inv-tg', pts: [[342, 240], [460, 240]] }, { id: 's', k: 'cc', pts: [[280, 0], [280, 202]] }, { id: 't', k: 'sub', pts: [[500, 300], [500, 650]] }] });
+  const R = resumenPaso(p); ok(R.equipos === 3 && R.lineas === 2 && R.conTramo === 1 && R.quedan === 1, 'resumen antes de pasar', JSON.stringify(R));
+  const n = pasarAMuro(p), I = p.muro.items, i = de(I, 'inv'), t = de(I, 'tab'), b = de(I, 'bat');
+  ok(n === 0 && I.length === 3 && !p.equipos.length && p.rutas.length === 1 && p.rutas[0].k === 'sub', 'pasan equipos, CC y CA; la subterránea queda', JSON.stringify([n, I.length, p.rutas.length]));
+  mide(i.x + i.w / 2, 150, 'el inversor queda en su lugar'); ok(casi(i.w, 42.5) && t.ubic === 'intemperie' && t.n === 'TGyFV' && b.mod === 2, 'conserva medida, nombre, ubicación y módulos');
+  const c = p.muro.cond.find(x => x.ty === 'ac'); ok(c.a.i === i.id && c.b.i === t.id, 'la canalización queda unida a los equipos'); mide(pisoDe(p.muro), 300, 'el nivel de piso se conserva');
+  ok(largoTramo(p, () => true) === 1.75, 'los metros del muro no se suman a los tramos', '' + largoTramo(p, () => true)); ok(pasarAMuro(hoja({ equipos: [{ k: 'inv', x: 1, y: 1 }] })) === null, 'sin escala no se pasa');
+}
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

@@ -13,6 +13,7 @@ import { hoy } from './store.js';
 import { dibujoLibre, VB_UNI, vbLibre } from './uni-dibujo.js';
 import { datosProyecto, vacio, textoDato, campoFicha, RAYA } from './fuente-datos.js';
 import { piezasTableros } from './tablero.js';
+import { hayEnMuro, extensionMuro, imagenesHoja } from './muro/puente.js';
 import { BASES_UNI, baseSugerida, baseUni, topologia, TRAMOS, distanciaFicha } from './tramos.js';
 export { RAYA };
 
@@ -595,7 +596,7 @@ function notas(p, D, x, y, w) {
 /* Ventana automática de la planta (px de la foto): ajustada a lo dibujado, con la proporción del recuadro */
 export function ventanaPlanta(p, vw, vh) {
   const pts = [];
-  p.roofs.forEach(r => pts.push(...r.poly)); p.equipos.forEach(e => pts.push([e.x, e.y])); p.rutas.forEach(r => pts.push(...r.pts)); (p.figuras || []).forEach(f => pts.push(...f.pts)); if (p.norte) pts.push([p.norte.x, p.norte.y]);
+  p.roofs.forEach(r => pts.push(...r.poly)); p.equipos.forEach(e => pts.push([e.x, e.y])); p.rutas.forEach(r => pts.push(...r.pts)); (p.figuras || []).forEach(f => pts.push(...f.pts)); if (p.norte) pts.push([p.norte.x, p.norte.y]); pts.push(...extensionMuro(p));
   let x0 = 0, y0 = 0, x1 = p.w || 1000, y1 = p.h || 750;
   if (pts.length > 1) { x0 = Math.min(...pts.map(q => q[0])); x1 = Math.max(...pts.map(q => q[0])); y0 = Math.min(...pts.map(q => q[1])); y1 = Math.max(...pts.map(q => q[1])); const m = Math.max(x1 - x0, y1 - y0) * .12; x0 -= m; x1 += m; y0 -= m; y1 += m; }
   // misma proporción que el viewport de la lámina
@@ -604,7 +605,7 @@ export function ventanaPlanta(p, vw, vh) {
 }
 /* ventana = { x0, y0, bw } propia (encuadrada con el mouse en el informe); sin ella, la automática */
 async function imagenPlanta(p, R, SI, vw, vh, ventana, { letra, textos } = {}) {
-  await cargarImg(p.img);
+  await Promise.all(imagenesHoja(p).map(cargarImg));
   const V = ventana && ventana.bw > 0 ? ventana : ventanaPlanta(p, vw, vh);
   const im = vistaNitida(p, V, vw, vh, Math.min(6000, Math.round(vw * 12)), { R, SI, fotoAlpha: .75, textoBlanco: textos !== 'negro', letra });
   const s = escala(p), mmPorMmHoja = s ? V.bw * s / vw : null;   // escala real del viewport
@@ -752,7 +753,7 @@ export function avisosLamina(p, R, SI) {
   const av = [];
   if (!escala(p)) av.push('Falta la escala (paso 1).'); if (!R.n) av.push('No hay paneles (paso 4).');
   if (SI.sinString) av.push(`${SI.sinString} paneles sin string (paso 5).`); SI.lista.filter(x => !x.ok).forEach(x => av.push(`String ${x.idx + 1}: ${x.av.join('; ')}`));
-  if (!p.equipos.some(e => e.k === 'inv')) av.push('No se ubicó el inversor (paso 6).');
+  if (!p.equipos.some(e => e.k === 'inv') && !hayEnMuro(p, 'inv')) av.push('No se ubicó el inversor (paso 6).');
   return av;
 }
 /* Proyecto con el que trabajan lam-dxf, lam-svg y lam-pdf cuando se exporta sin haber pintado este panel */

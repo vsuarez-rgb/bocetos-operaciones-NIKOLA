@@ -99,7 +99,8 @@ Medidas con placa de montaje, en el orden de Huawei: ancho × alto × prof. Iac 
   - SUN2000-K-LB0: arriba 300, abajo 400, lados 350.
   - SUN2000-KTL-M3 (30–50 kW): arriba 500, abajo 600, lados 300, frente 1000.
   - SUN2000-100KTL-M2: arriba 200, abajo 600, lados 600, frente 1000.
-  - Sin dato todavía: L1, LC0, M1, MAP0, MB0, MG0 (rige el mínimo de RGR N°02/2024: 15 cm a cada lado).
+  - SUN2000-K-LC0 y SUN2000-K-MAP0: arriba 300, abajo 400, lados 350. Salen de los planos AutoCAD de Ops, no del manual: **por verificar**.
+  - Sin dato todavía: L1, M1, MB0, MG0 (rige el mínimo de RGR N°02/2024: 15 cm a cada lado).
 - **Imax por MPPT**: MAP0 16 A, M3 30 A, 100KTL-M2 30 A, 150K-MG0 48 A. Falta MB0.
 - **50KTL-M3**: Iac 84,0 A a 380 V (antes 79,8 A, que era a 400 V).
 - **150K-MG0**: 102 kg según la ficha del Drive.
@@ -110,7 +111,7 @@ Medidas con placa de montaje, en el orden de Huawei: ancho × alto × prof. Iac 
 
 ## Pendientes
 
-1. Espacios libres de L1, LC0, M1, MAP0, MB0 y MG0 (manuales que no están en el Drive).
+1. Espacios libres de L1, M1, MB0 y MG0 (manuales que no están en el Drive), y verificar en el manual los de LC0 y MAP0.
 2. Medidas de Wallbox Pulsar Plus, Tesla Wall Connector y EVA (están en la plantilla Campos Autocad pero no hay ficha en el Drive): agregarlas en Configuración → Equipos.
 3. Tableros IP65 / IP40 sobrepuestos: medida según la marca que compre EMAT.
 4. Fichas de modelos que aparecen en la Coordinación EMAT y no están en la app: Canadian 590 / 705 W, Huawei M5 (12–25 kW).

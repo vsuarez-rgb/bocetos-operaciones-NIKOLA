@@ -15,6 +15,7 @@
    ========================================================================== */
 import { inversorDe } from './geom.js';
 import { topologia } from './tramos.js';
+import { hayEnMuro } from './muro/puente.js';
 
 /* Tipos de cubierta (selector de cada techo) y el anclaje que lleva cada una */
 export const CUBIERTAS = [
@@ -32,7 +33,7 @@ const cm = mm => Math.round(mm / 10);
    y avisos del panel (lo que falta para sugerir otras): { notas, avisos } */
 export function notasSugeridas(p) {
   const notas = [], avisos = [], T = topologia(p);
-  const hayInv = (p.equipos || []).some(e => e.k === 'inv') || !!p.inversor;
+  const hayInv = (p.equipos || []).some(e => e.k === 'inv') || hayEnMuro(p, 'inv') || !!p.inversor;
   if (hayInv) {
     const I = inversorDe(p), L = I.libre || {};
     const lados = L.lados ? cm(L.lados) : 40, abajo = L.abajo ? cm(L.abajo) : null, arriba = L.arriba ? cm(L.arriba) : null;

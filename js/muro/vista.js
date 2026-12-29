@@ -5,54 +5,15 @@
    del editor, así las cotas, textos y figuras de la hoja quedan encima del muro.
    ========================================================================== */
 import { $, esc, fmt, uid, ic, toast } from '../util.js';
-import { crearMuro, MURO_NUEVO, MATERIALES } from './motor.js';
-import { escala, inversorDe } from '../geom.js';
+import { crearMuro, MATERIALES, pisoDe } from './motor.js';
+import { asegurarMuro, cambiarEscala, holgura, recordarFotos } from './hoja.js';
+import { inversorDe } from '../geom.js';
 import { cargarImg, imgDe } from '../render.js';
 import { topologia } from '../tramos.js';
 
 export const HERR_MURO = /^(mcal|mtodo|mcan:)/;   // herramientas propias del muro (E.tool)
 
-/* ---------- Datos de la hoja ---------- */
-/* Una hoja es de muro si ya tiene equipos en el muro, o si es una «Zona de equipos» sin equipos ni líneas de los de antes.
-   Las hojas de proyectos existentes se abren como siempre. */
-export const esHojaMuro = (p, tipo) => !!p.muro?.items.length || (tipo === 'equipos' && !p.equipos.length && !p.rutas.length);
-const mover = (m, dx, dy) => { m.items.forEach(i => { i.x += dx; i.y += dy; }); m.cond.forEach(c => [c.a, c.b].forEach(e => { if (e.x !== undefined) { e.x += dx; e.y += dy; } })); };
-/* Deja el muro listo para usarse: lo crea con la foto y, si la escala es una línea, arma el rectángulo de la foto completa */
-export function asegurarMuro(p) {
-  if (!p.img || !p.w) return null;
-  const m = p.muro ||= { ...MURO_NUEVO(), foto: uid('f'), modoEsc: escala(p) ? 'linea' : 'esquinas' };
-  if (!m.quad) m.quad = esquinas(p);
-  if (m.modoEsc === 'linea') {
-    const s = escala(p); m.cal = !!s;
-    if (s) {
-      m.cw = p.w * s / 10; m.ch = p.h * s / 10; m.quad = [[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]];
-      if (m.org) { mover(m, m.org[0] * s / 10, m.org[1] * s / 10); delete m.org; }   // venía de 4 esquinas: los equipos siguen donde estaban
-    }
-  }
-  return m;
-}
-const esquinas = p => [[p.w * .2, p.h * .2], [p.w * .8, p.h * .2], [p.w * .8, p.h * .8], [p.w * .2, p.h * .8]];
-/* Foto nueva en la hoja: los equipos quedan, la escala se vuelve a ajustar */
-export function fotoNuevaMuro(p) { const m = p.muro; if (m) Object.assign(m, { foto: uid('f'), quad: esquinas(p), cal: false }); }
-export function cambiarEscala(p, modo) {
-  const m = p.muro; if (!m || m.modoEsc === modo) return;
-  if (modo === 'esquinas' && m.cal) {   // de la línea a las esquinas: el rectángulo parte con la misma escala
-    const dx = m.cw * .2, dy = m.ch * .2; m.quad = esquinas(p); m.cw *= .6; m.ch *= .6; mover(m, -dx, -dy);
-    m.cw = Math.round(m.cw * 10) / 10; m.ch = Math.round(m.ch * 10) / 10;
-  } else if (modo === 'esquinas') { m.quad = esquinas(p); m.cw = 300; m.ch = 230; }
-  else { if (m.cal && m.items.length) m.org = [...m.quad[0]]; m.cal = false; }
-  m.modoEsc = modo; asegurarMuro(p);
-}
-/* Holgura del fabricante (mm) → [izq, der, arriba, abajo] en cm. LC0 y MAP0 no la traen: queda la del motor */
-export const holgura = L => L && [L.lados, L.arriba, L.abajo].every(v => v != null) ? [L.lados / 10, L.lados / 10, L.arriba / 10, L.abajo / 10] : null;
-
-/* Fotos reales de equipos: el historial no guarda imágenes, así que se reponen desde aquí al deshacer */
-const FOTOS = new Map();
-const cadaHoja = P => [P, ...(P.hojas || [])];
-export function recordarFotos(P) { cadaHoja(P).forEach(h => Object.entries(h.fotosEq || {}).forEach(([id, f]) => { if (f.img) FOTOS.set(id, f.img); })); }
-export function reponerFotos(P) { cadaHoja(P).forEach(h => Object.entries(h.fotosEq || {}).forEach(([id, f]) => { if (!f.img && FOTOS.has(id)) f.img = FOTOS.get(id); })); }
-/* Al abrir el proyecto (todavía sin historial) se sacan las que ningún equipo usa */
-export function limpiarFotos(P) { FOTOS.clear(); cadaHoja(P).forEach(h => { if (h.fotosEq) for (const id in h.fotosEq) if (!(h.muro?.items || []).some(i => i.fotoId === id)) delete h.fotosEq[id]; }); recordarFotos(P); }
+export * from './hoja.js';
 
 /* ---------- Vista: una por editor ----------
    c = { E(): estado del editor, antes(), despues(panel), dibujarTodo(), render(), pista(), ajustar(q): punto de la foto en el centro de la pantalla } */
@@ -111,6 +72,7 @@ export function crearVistaMuro(c) {
       case 'muro-empl': cambia(() => { M.usar(+b.dataset.n); E().sel = null; E().tool = 'sel'; }); c.render(); return;
       case 'muro-mas': cambia(() => { M.agregar(b.dataset.k, xy(c.centro())); E().sel = null; E().tool = 'sel'; }); return;
       case 'muro-canal': usarHerr('mcan:' + b.dataset.k); return;
+      case 'muro-piso': cambia(() => { m.piso = 'base'; }); return;
       case 'muro-todo': usarHerr('mtodo'); return;
       case 'muro-capa': cambia(() => { m.lay[b.dataset.k] = !m.lay[b.dataset.k]; }); return;
       case 'muro-dup': cambia(() => M.duplicar()); return;
@@ -138,6 +100,7 @@ export function crearVistaMuro(c) {
     if (!k.startsWith('i.') || !s.i) return;
     const q = k.slice(2);
     if (q === 'n') { const t = String(v).trim(); if (t) s.i.n = t; }
+    else if (q === 'ubic') s.i.ubic = v;
     else if (q === 'mod') M.modulos(s.i.id, +v);
     else if (q === 'rad') s.i.rad = n;
     else if (q.startsWith('cl')) { if (n === null || n >= 0) s.i.cl[+q[2]] = n || 0; else mala(); }
@@ -205,6 +168,7 @@ export function crearVistaMuro(c) {
     return caja('Equipo elegido', `<label class="f"><span>Nombre</span><input class="in" data-campo="muro:i.n" value="${esc(i.n)}"></label>
       <div class="row">${num('i.w', i.w, 'Ancho (cm)')}${num('i.h', i.h, 'Alto (cm)')}${z ? '' : num('i.d', i.d, 'Fondo (cm)')}</div>
       ${i.k === 'bat' ? sel('i.mod', i.mod, 'Módulos', [[1, '1'], [2, '2'], [3, '3']]) : ''}
+      ${['tab', 'tfv', 'tev'].includes(i.k) ? sel('i.ubic', i.ubic || 'armario', 'Ubicación del tablero', [['armario', 'En armario'], ['intemperie', 'A la intemperie']]) : ''}
       ${M.MAIN[i.k] || z ? `<div class="sub">Holguras (cm)</div><div class="row">${['Izq.', 'Der.', 'Arriba', 'Abajo'].map((n, q) => num('i.cl' + q, i.cl[q], n)).join('')}</div>` : ''}
       ${i.fotoId ? `<label class="f"><span>Esquinas redondeadas</span><input type="range" data-campo="muro:i.rad" min="0" max="${(i.w * .25).toFixed(1)}" step="0.1" value="${M.radOf(i)}"></label>` : ''}
       <div class="row wrap">${z ? '' : `<label class="btn sm">${ic('upload', 14)} ${i.fotoId ? 'Cambiar foto' : 'Usar foto real'}<input type="file" accept="image/*" data-act="muro-foto-eq" hidden></label>`}${i.fotoId ? btn('sinfoto', 'Quitar foto') : ''}${acc}</div>`, 'pp-prop');
@@ -239,7 +203,7 @@ export function crearVistaMuro(c) {
       + caja('Vista e imagen', `<div class="row wrap">${[['col', 'Color por circuito'], ['dim', 'Medidas'], ['clr', 'Holguras'], ['nom', 'Nombres']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
         <label class="f"><span>Adaptar equipos a la luz de la foto</span><input type="range" data-campo="muro:tone" min="0" max="1" step="0.05" value="${m.tone}"></label>
         <div class="row">${btn('png', 'Descargar imagen', { off: !m.items.length || !ok })}</div>`)
-      + caja('Normas', mut('Las normas de altura y espacio libre todavía no se revisan en el muro. Aquí solo se avisan las holguras entre equipos.'));
+      + (ok ? c.normas(pisoDe(m) !== null, lin ? '' : btn('piso', 'El borde de abajo es el piso')) : '');
   }
   const pistaTxt = () => { const t = H.t, m = p().muro;
     return t === 'mcal' ? 'Arrastra las cuatro esquinas a un rectángulo de medida conocida · Enter = listo' : t === 'mtodo' ? 'Arrastra para mover todo el conjunto · Esc termina' : t.startsWith('mcan:') ? 'Clic en el origen y después en el destino · Esc termina'

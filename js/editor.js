@@ -20,6 +20,8 @@ import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
 import { anguloDe, dirDe, puntoPolar, girarPunto, cambiarLado, seCruza } from './lados.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
 import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
+import { pisoDe } from './muro/motor.js';
+import { puntosMuro, pasarAMuro, resumenPaso, tieneMuro } from './muro/puente.js';
 import { crearVistaMuro, esHojaMuro, fotoNuevaMuro, HERR_MURO, limpiarFotos, recordarFotos, reponerFotos } from './muro/vista.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
 
@@ -60,7 +62,7 @@ export function abrirEditor(p, volver) {
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
   limpiarFotos(p);
-  MV = crearVistaMuro({ E: () => E, antes, despues, render, panel, pista, dibujarTodo, centro: () => { const [W, H] = tam(); return aFoto(W / 2, H / 2); } });
+  MV = crearVistaMuro({ normas: cajaNormas, E: () => E, antes, despues, render, panel, pista, dibujarTodo, centro: () => { const [W, H] = tam(); return aFoto(W / 2, H / 2); } });
   herrMuro();
   cargarNormas().then(n => { if (E) { E.normas = n; refrescarRiel(); if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
   // la ficha (Campos Autocad) se carga una vez: al llegar, el unilineal, la barra y los avisos se vuelven a armar con sus datos
@@ -443,6 +445,7 @@ function estadoPaso(k) {
   const p = E.p, ok = !!pasoOk(k);
   if (k === 'equipos') {
     if (normasPendientes().length) return 'crit';
+    if (hojaMuro()) return !ok ? 'vacio' : E.normas && pisoDe(p.muro) === null ? 'warn' : 'ok';
     if (ok && E.normas && p.suelo == null && (vistaEq(p) === 'elevacion' || p.equipos.some(x => esReal(p, x)))) return 'warn';   // sin nivel de piso no se revisan las alturas
   }
   if (k === 'escala' && p.ref && !p.ref.mm && !p.sinEscala) return 'warn';              // referencia trazada sin su medida
@@ -491,8 +494,9 @@ const fotoOp = () => E.p.fotoOpac ?? .85;
 /* Marca en rojo lo que no cumple una norma (y no fue marcado como revisado) */
 function avisosNormas(g) {
   revisarNormas(E.p, E.normas, contextoProyecto(E.proyecto)).filter(a => !a.revisada).forEach(a => {
-    let q = [];
-    if (a.t === 'equipo') { const e = E.p.equipos.find(x => x.id === a.id); if (!e) return; const Q = tamEquipoPx(E.p, e); q = [[e.x - Q.w / 2, e.y - Q.h / 2], [e.x + Q.w / 2, e.y + Q.h / 2]]; }
+    let q = tieneMuro(E.p) ? puntosMuro(E.p, a.id) : [];
+    if (q.length) { /* equipo o canalización del muro */ }
+    else if (a.t === 'equipo') { const e = E.p.equipos.find(x => x.id === a.id); if (!e) return; const Q = tamEquipoPx(E.p, e); q = [[e.x - Q.w / 2, e.y - Q.h / 2], [e.x + Q.w / 2, e.y + Q.h / 2]]; }
     else { const r = E.p.rutas.find(x => x.id === a.id); if (!r) return; q = r.pts; }
     const S = q.map(aPant), x0 = Math.min(...S.map(v => v[0])) - 6, x1 = Math.max(...S.map(v => v[0])) + 6, y0 = Math.min(...S.map(v => v[1])) - 6, y1 = Math.max(...S.map(v => v[1])) + 6;
     g.setLineDash([5, 3]); g.lineWidth = 1.6; g.strokeStyle = '#FF4D4D'; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
@@ -874,7 +878,7 @@ function down(ev) {
     const objetivo = E.sel && E.sel.t === 'multi' && enMulti({ t: 'equipo', id: eq.id }) ? E.sel.items.filter(x => x.t === 'equipo').map(x => p.equipos.find(y => y.id === x.id)).filter(Boolean) : [eq];
     antes(); objetivo.forEach(x => { if (E.rellenoK === 'quitar') delete x.relleno; else x.relleno = E.rellenoK; }); despues(); return;
   }
-  if (E.tool === 'piso') { antes(); p.suelo = q[1]; E.tool = 'sel'; log('NIVEL DE PISO marcado'); despues(); render(); return; }
+  if (E.tool === 'piso') { antes(); if (enMuro()) p.muro.piso = [...q]; else p.suelo = q[1]; E.tool = 'sel'; log('NIVEL DE PISO marcado'); despues(); render(); return; }
   if (E.tool === 'conjunto') { const cj = [...CONJUNTOS_INCLUIDOS, ...(E.conjuntos || [])].find(x => x.id === E.conjunto); if (!cj) return; antes();
     if (cj.vista && !p.equipos.length) p.vistaEquipos = cj.vista;
     const r = insertarConjunto(p, cj, q); E.sel = r.equipos[0] ? { t: 'equipo', id: r.equipos[0].id } : null; E.tool = 'sel'; log(`CONJUNTO  ${cj.nombre}`); despues(); render(); return; }
@@ -1534,7 +1538,7 @@ function panel() {
   const p = E.p, R = E.R, s = escala(p);
   let h = '';
   // Secciones fijas (sin desplegar): arriba el resumen del paso, después las propiedades de lo elegido
-  const caja = (titulo, cuerpo, cls = '') => cuerpo ? `<section class="pp pp-fijo ${cls}"><div class="pp-h">${titulo}</div><div class="pp-b">${cuerpo}</div></section>` : '';
+  const caja = cajaP;
   const { num, rango, seg } = formu();
   const sl = E.sel;
   // Propiedades de lo elegido (paleta Propiedades). Techo y bloque tienen la suya en Techos y Paneles.
@@ -1652,7 +1656,7 @@ function panel() {
       ${p.zonas.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.nombreDentro" ${p.nombreDentro ? 'checked' : ''}> Nombre dentro del área, en su color (si cabe; si no, va como etiqueta)</label>` : ''}
       ${grupo('incl', 'Inclinación de los paneles (techos automáticos)', p.roofs.filter(r => r.closed && r.modo !== 'manual' && inclPanelesDe(r)), x => x.etqTxt || `Techo ${p.roofs.indexOf(x) + 1} · ${inclPanelesDe(x)}º`)}
       ${grupo('inclb', 'Inclinación de cada bloque', p.roofs.flatMap(r => (r.bloques || []).filter(b => b.id && (b.incl != null ? b.incl : inclPanelesDe(r))).map(b => ({ id: b.id, etq: b.etq, etqTxt: b.etqTxt, incl: b.incl, _r: r }))), x => x.etqTxt || `Bloque · ${x.incl != null ? x.incl : inclPanelesDe(x._r)}º`)}
-      ${!p.equipos.length && !p.rutas.length && !p.strings.length ? '<p class="mut">Esta hoja no tiene equipos, canalizaciones ni strings.</p>' : ''}`);
+      ${!p.equipos.length && !p.rutas.length && !p.strings.length ? `<p class="mut">${tieneMuro(p) ? 'Los nombres y medidas de los equipos del muro se muestran desde el paso Equipos, en «Vista e imagen».' : 'Esta hoja no tiene equipos, canalizaciones ni strings.'}</p>` : ''}`);
     const reales = p.equipos.filter(x => esReal(p, x)), medVis = x => x.verMed === true || (x.verMed !== false && p.verMedidas);
     if (reales.length) h += caja('Medidas de los equipos', `<div class="lista etq-lista">${reales.map(x => `<div class="etq-f"><button class="etq-ojo" data-act="med-ojo" data-id="${x.id}" title="${medVis(x) ? 'Ocultar' : 'Mostrar'} sus medidas">${ic(medVis(x) ? 'eye' : 'eyeoff', 14)}</button><span class="etq-n" style="cursor:default">${esc(x.rotulo || EQUIPOS[x.k]?.n || 'Equipo')}</span></div>`).join('')}</div>`);
     h += caja('Cotas y textos', `${rango('hoja.tamCotas', Math.round((p.tamCotas || 1) * 100), 30, 300, 'Tamaño del texto de las cotas', ' %')}
@@ -1662,12 +1666,7 @@ function panel() {
   if (enMuro()) h += propiedades() + MV.panel(num);
   else if (E.step === 'equipos') {
     h += propiedades();
-    const avisos = E.normas ? revisarNormas(p, E.normas, contextoProyecto(E.proyecto)) : [], pend = avisos.filter(a => !a.revisada);
-    const chk = E.normas ? checklist(E.proyecto, E.normas) : [], chkOk = chk.filter(c => c.ok).length;
-    h += caja(`Normas en el dibujo${pend.length ? ` · ${pend.length} advertencia(s)` : ''}`, `${p.suelo == null && (vistaEq(p) === 'elevacion' || p.equipos.some(x => esReal(p, x))) ? `<p class="mut">Para revisar alturas y espacios libres marca el nivel de piso en la foto (vista de frente).</p><button class="btn sm" data-act="tool" data-k="piso">Marcar nivel de piso</button>` : ''}
-      ${avisos.length ? `<div class="normas">${avisos.map(a => `<label class="norma${a.revisada ? ' ok' : ''}"><input type="checkbox" data-act="norma-ok" data-k="${esc(a.key)}" ${a.revisada ? 'checked' : ''}><span>${esc(a.texto)}<em title="${esc(textoFuente(a.norma))}">${esc(a.norma.nombre)} · ${esc(textoFuente(a.norma))}</em></span></label>`).join('')}</div>
-        <p class="mut">Si ya lo revisaste y está bien, marca la casilla y desaparece del dibujo.</p>` : p.suelo != null || escala(p) ? `<div class="aviso ok">${ic('check', 16)}<span>Todo cumple las normas activas.</span></div>` : ''}
-      <div class="row wrap">${p.suelo != null ? '<button class="btn sm" data-act="tool" data-k="piso">Marcar el piso de nuevo</button><button class="btn sm" data-act="piso-quitar">Quitar nivel de piso</button>' : ''}<button class="btn sm" data-act="config" data-k="normas">Normas…</button></div>`);
+    h += cajaNormas(p.suelo != null) + cajaPasar();
     h += caja('Equipos', `${p.equipos.length ? '' : '<p class="mut">Usa «Insertar» en la barra de arriba para poner equipos o un conjunto ya armado.</p>'}
       <label class="f"><span>Cantidad de inversores</span><input class="in" data-campo="cantInv" value="${p.cantInv || 1}" inputmode="numeric"></label>
       <label class="chk"><input type="checkbox" data-campo="hoja.verMedidas" ${p.verMedidas ? 'checked' : ''}> Mostrar las medidas de los equipos con medida real (mm)</label>
@@ -1684,6 +1683,28 @@ function panel() {
   el.innerHTML = h;
   refrescarBarra();
   ventanaBloque();
+}
+const cajaP = (titulo, cuerpo, cls = '') => cuerpo ? `<section class="pp pp-fijo ${cls}"><div class="pp-h">${titulo}</div><div class="pp-b">${cuerpo}</div></section>` : '';
+/* Normas de la hoja activa. piso = hay nivel de piso; extra = otro botón para marcarlo (muro) */
+function cajaNormas(piso, extra = '') {
+  const p = E.p, muro = hojaMuro(), avisos = E.normas ? revisarNormas(p, E.normas, contextoProyecto(E.proyecto)) : [], pend = avisos.filter(a => !a.revisada);
+  const pide = !piso && (muro || vistaEq(p) === 'elevacion' || p.equipos.some(x => esReal(p, x))), marcar = t => `<button class="btn sm" data-act="tool" data-k="piso" aria-pressed="${E.tool === 'piso'}">${t}</button>`;
+  return cajaP(`Normas en el dibujo${pend.length ? ` · ${pend.length} advertencia(s)` : ''}`, `${pide ? `<p class="mut">${muro ? 'Sin nivel de piso no se revisan las alturas. Márcalo en la foto' + (extra ? ' o, si el rectángulo llega hasta el suelo, usa su borde de abajo.' : '.') : 'Para revisar alturas y espacios libres marca el nivel de piso en la foto (vista de frente).'}</p><div class="row wrap">${marcar('Marcar nivel de piso')}${extra}</div>` : ''}
+    ${avisos.length ? `<div class="normas">${avisos.map(a => `<label class="norma${a.revisada ? ' ok' : ''}"><input type="checkbox" data-act="norma-ok" data-k="${esc(a.key)}" ${a.revisada ? 'checked' : ''}><span>${esc(a.texto)}<em title="${esc(textoFuente(a.norma))}">${esc(a.norma.nombre)} · ${esc(textoFuente(a.norma))}</em></span></label>`).join('')}</div>
+      <p class="mut">Si ya lo revisaste y está bien, marca la casilla y desaparece del dibujo.</p>` : (muro ? piso && tieneMuro(p) : piso || escala(p)) ? `<div class="aviso ok">${ic('check', 16)}<span>Todo cumple las normas activas.</span></div>` : ''}
+    <div class="row wrap">${piso ? `${marcar('Marcar el piso de nuevo')}<button class="btn sm" data-act="piso-quitar">Quitar nivel de piso</button>` : ''}<button class="btn sm" data-act="config" data-k="normas">Normas…</button></div>`);
+}
+/* Hoja «Zona de equipos» de antes, vista de frente: se puede pasar al muro, solo si el usuario lo pide */
+const tipoHojaAct = () => E.hojaId ? hojaActiva()?.tipo : tipoPrincipal(E.proyecto);
+function cajaPasar() {
+  const p = E.p; if (tipoHojaAct() !== 'equipos' || vistaEq(p) !== 'elevacion' || !p.img || !(p.equipos.length + p.rutas.length)) return '';
+  return cajaP('Muro de equipos', `<p class="mut">Pasa esta hoja al muro: equipos con su aspecto real, holguras, canalización unida a los equipos y cubicación.${escala(p) ? '' : ' Primero pon la escala de la hoja.'}</p><button class="btn sm" data-act="pasar-muro" ${escala(p) ? '' : 'disabled'}>Pasar a Muro de equipos</button>`);
+}
+function alMuro() {
+  const p = E.p, r = resumenPaso(p);
+  if (!confirm(`¿Pasar esta hoja a Muro de equipos?\n\n${r.equipos} equipo(s) y ${r.lineas} canalización(es) se convierten.${r.quedan ? `\n${r.quedan} línea(s) subterráneas, de tierra o libres quedan como están.` : ''}${r.conTramo ? `\n\nOjo: ${r.conTramo} canalización(es) tienen tramo asignado. Los metros del muro no pasan a las tablas ni a la caída de tensión.` : ''}\n\nSe puede deshacer.`)) return;
+  antes(); const n = pasarAMuro(p); E.sel = null; E.tool = 'sel'; MV.limpiar(); log('PASAR A MURO'); despues(); render(); pista();
+  toast(n ? `Hoja pasada al muro. Revisa ${n} canalización(es): cambiaron de recorrido` : 'Hoja pasada al muro');
 }
 const largoRuta = (p, r) => escala(p) ? largoM(p, r.pts) : (r.mManual || 0);
 const stepper = (campo, val) => `<span class="stp"><button data-act="stp" data-campo="${campo}" data-d="-1">−</button><b>${val}</b><button data-act="stp" data-campo="${campo}" data-d="1">+</button></span>`;
@@ -1900,7 +1921,8 @@ document.addEventListener('click', ev => {
     case 'conj-guardar': { const n = (window.prompt('Nombre del conjunto (queda guardado en este navegador para otros proyectos):', 'Mi zona de equipos') || '').trim(); if (!n) break; const cj = conjuntoDeHoja(p, n); if (!cj) break; E.conjuntos = [...(E.conjuntos || []), cj]; guardarAjuste('conjuntosEquipos', E.conjuntos); toast(`Conjunto «${n}» guardado`); panel(); break; }
     case 'linea-color': E.lineaColor = b.dataset.v; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
     case 'linea-dash': E.lineaDash = !E.lineaDash; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
-    case 'piso-quitar': antes(); delete p.suelo; despues(); break;
+    case 'piso-quitar': antes(); if (enMuro()) delete p.muro.piso; else delete p.suelo; despues(); break;
+    case 'pasar-muro': alMuro(); break;
     case 'config': abrirConfig(b.dataset.k || 'normas'); break;
     case 'relleno': E.rellenoK = k; E.tool = 'relleno'; E.temp = null; render(); pista(); break;
     case 'guia-quitar': { const t = E.sel && p.textos.find(x => x.id === E.sel.id); if (t) { antes(); delete t.guia; despues(); } break; }
