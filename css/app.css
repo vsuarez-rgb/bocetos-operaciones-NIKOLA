@@ -907,3 +907,14 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
 .muro-lz canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .muro-rec aside { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 700px) { .dlg.muro-rec[open] { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } }
+
+/* Paneles en perspectiva: los mismos 4 puntos en dos fotos */
+.dlg.dlg-persp { width: min(1500px, 97vw); height: min(900px, 94vh); max-width: none; max-height: none; padding: 16px 18px; }
+.dlg-persp[open] { display: flex; flex-direction: column; gap: 10px; }
+.dlg-persp h2 { margin: 0; } .dlg-persp [data-guia] { margin: 4px 0 0; font-size: 14px; color: var(--ink); } .dlg-persp [data-guia].mal { color: var(--crit); }
+.persp-ops { display: flex; gap: 12px; flex-wrap: wrap; } .persp-ops [hidden] { display: none; } .persp-ops .f { min-width: 260px; }
+.persp-2 { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.persp-2 figure { margin: 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; } .persp-2 figcaption { font-size: 12.5px; font-weight: 600; }
+.persp-2 canvas { flex: 1; min-height: 0; width: 100%; background: #1E242B; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.persp-ay { font-size: 12px; }
+@media (max-width: 800px) { .persp-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }

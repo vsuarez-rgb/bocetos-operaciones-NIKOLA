@@ -7,6 +7,8 @@ import { ZONAS, EQUIPOS, CANAL, DIA_DUCTO, COLORES_STRING, CAPAS } from './catal
 import { zonaPoly, escala, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
+import { panelFoto, luzCielo } from './panel-foto.js';
+import { panelesPersp } from './perspectiva.js';
 
 const imgs = new Map();
 export function cargarImg(src) {
@@ -47,7 +49,7 @@ const fuente = (size, nota) => `${pesoLetra()} ${size}px ${famLetra(nota)}`;
 /* Unidad de dibujo (px de pantalla): proporcional a la foto, como el espacio modelo de AutoCAD. Textos, cotas,
    símbolos y marcas se miden con ella: crecen con el zoom y salen del mismo tamaño en el informe y las láminas.
    Los grosores de línea siguen en u (como las plumas de AutoCAD: iguales en pantalla). */
-let UD = 1;
+let UD = 1, LUZ = null;   // LUZ: reflejo del cielo de los paneles con aspecto real
 /* Tinta de los textos del dibujo, como en AutoCAD: blanca sobre la foto (pantalla, y planos con foto), negra sin foto
    o en blanco y negro. NEGRO = textos negros; PLOT = se dibuja para imprimir. Las fija dibujar(). */
 let NEGRO = false, PLOT = false;
@@ -111,6 +113,7 @@ export function dibujar(g, p, V, o) {
   /* Unidad de las etiquetas: si cambian de tamaño con el zoom (lo normal), su lugar por defecto también es parte del
      dibujo (proporcional a la foto), así salen en el mismo lugar en el editor, el informe y las láminas */
   const uE = () => UD;
+  LUZ = p.panelReal && !o.bn ? luzCielo(g, -V.ox, -V.oy, (p.w || 1000) * k, (p.h || 750) * k) : null;
   // Foto
   const im = imgDe(p.img);
   if (im && vis('foto')) { g.save(); g.globalAlpha = o.fotoAlpha ?? (plot ? .55 : .85); g.drawImage(im, -V.ox, -V.oy, p.w * k, p.h * k); g.restore(); }
@@ -182,7 +185,7 @@ export function dibujar(g, p, V, o) {
       /* Módulo como en los planos de AutoCAD: borde verde fino, achurado diagonal fino del mismo verde, relleno verde suave,
          círculo con el número del string en serif y, solo en estructura, una V que marca la pendiente (apunta hacia donde baja) */
       const bad = pn.bad, verde = real ? '#E8EEF2' : plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : real ? 'rgba(255,255,255,.6)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
-      if (real) panelReal(g, pts, { u, sel, bad });
+      if (real) panelReal(g, pts, { u, sel, bad, lugar: pn.q[0], ...(pn.wmm && pn.hmm ? { rel: Math.max(pn.wmm, pn.hmm) / Math.min(pn.wmm, pn.hmm) } : {}) });
       else { path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill(); }
       // achurado (sin achurar dentro del triángulo de la pendiente ni dentro del círculo del número del string)
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
@@ -200,7 +203,7 @@ export function dibujar(g, p, V, o) {
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
       g.restore(); }
       // flecha de la pendiente (V): de las esquinas del lado alto al centro, apuntando hacia donde baja el panel
-      if (conV) { g.save(); fueraNum(); g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .45 : .8) * TRAZO * u; g.stroke(); g.restore(); }
+      if (conV && !real) { g.save(); fueraNum(); g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .45 : .8) * TRAZO * u; g.stroke(); g.restore(); }
       if (!real) { path(g, pts, true); g.lineWidth = (sel ? 2.4 : (plot ? .95 : 1.6) * TRAZO) * u; g.lineJoin = 'miter'; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke(); }
       // etiqueta del string dentro del panel ("1.1")
       if (conNum) {
@@ -230,9 +233,12 @@ export function dibujar(g, p, V, o) {
   if (vis('paneles')) (p.figPaneles || []).forEach(f => {
     const sel = esSel(o, 'fig', f.id), pts = f.pts.map(T), real = !!p.panelReal && !o.bn;
     if (f.tipo === 'poly' || f.pts.length !== 4) { panelDibujo(g, pts, { plot, u, sel }); }
-    else celdasFigura(f).forEach(c => { const q = c.map(T); if (real) { sombraPanel(g, q); panelReal(g, q, { u, sel }); } else panelDibujo(g, q, { plot, u, sel }); });
+    else celdasFigura(f).forEach(c => { const q = c.map(T); if (real) { sombraPanel(g, q); panelReal(g, q, { u, sel, lugar: c[0] }); } else panelDibujo(g, q, { plot, u, sel }); });
     if (sel) { path(g, pts, true); g.setLineDash([5, 4]); g.lineWidth = 1.4; g.strokeStyle = '#FAB704'; g.stroke(); g.setLineDash([]); grips(g, pts); }
   });
+
+  // Paneles de la hoja del techo, en la perspectiva de esta foto
+  if (vis('paneles') && p.persp) dibujarPersp(g, p, T, { real: !!p.panelReal && !o.bn, plot, u });
 
   // Rieles (naranjos): los calculados sobre los paneles
   if (vis('rieles') && R && R.rieles) (R.rieles.perfiles || []).forEach(([a, b]) => lineaDoble(g, [T(a), T(b)], plot ? CANAL.perfil.cPlot : CANAL.perfil.c, u, mediaPerfil(p, k)));
@@ -513,22 +519,22 @@ function textoZona(g, txt, z, c, k, p) {
 const oscurecer = c => { const n = parseInt(c.slice(1, 7), 16), f = v => Math.round(v * .7).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
 /* Panel con aspecto real: marco de aluminio, celdas (6 a lo ancho, 24 medias celdas a lo largo) y brillo. pts: 4 esquinas en px de pantalla */
 function sombraPanel(g, pts) { const d = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])) * .045; path(g, pts.map(q => [q[0] + d, q[1] + d * 1.4]), true); g.fillStyle = 'rgba(0,0,0,.38)'; g.fill(); }
-function panelReal(g, pts, { u = 1, sel, bad } = {}) {
-  const [A, B, C, D] = pts, a = dist(A, B), b = dist(A, D), ancho = Math.min(a, b), largo = Math.max(a, b), m = .022, n = m * ancho / (largo || 1);
-  const P = (s, t) => { const [x, y] = a <= b ? [s, t] : [t, s]; return lerp(lerp(A, B, x), lerp(D, C, x), y); };   // s a lo ancho, t a lo largo
-  const Q = (s0, t0, s1, t1) => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)], raya = (p, q) => { g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); };
-  path(g, pts, true); g.fillStyle = '#C6CCD1'; g.fill(); g.lineJoin = 'miter'; g.lineWidth = Math.min(.6 * u, ancho * .02); g.strokeStyle = '#4A535B'; g.stroke();
-  const x0 = P(0, 0), x1 = P(1, 1), l = g.createLinearGradient(x0[0], x0[1], x1[0], x1[1]); [[0, '#26364C'], [.45, '#152236'], [1, '#0B1320']].forEach(([k, c]) => l.addColorStop(k, c));
-  path(g, Q(m, n, 1 - m, 1 - n), true); g.fillStyle = l; g.fill();
-  if (ancho / 6 > 2.5) {   // de lejos las celdas no se distinguen: no se dibujan
-    g.beginPath(); for (let i = 1; i < 6; i++) raya(P(m + (1 - 2 * m) * i / 6, n), P(m + (1 - 2 * m) * i / 6, 1 - n));
-    const N = largo / 24 > 2.5 ? 24 : 12; for (let i = 1; i < N; i++) raya(P(m, n + (1 - 2 * n) * i / N), P(1 - m, n + (1 - 2 * n) * i / N));
-    g.lineWidth = ancho * .007; g.strokeStyle = 'rgba(190,208,226,.34)'; g.stroke();
-    g.beginPath(); raya(P(m, .5), P(1 - m, .5)); g.lineWidth = ancho * .018; g.strokeStyle = 'rgba(200,214,228,.5)'; g.stroke();
-  }
-  path(g, [P(m, n), P(.62, n), P(.2, 1 - n), P(m, 1 - n)], true); g.fillStyle = 'rgba(255,255,255,.055)'; g.fill();
+function panelReal(g, pts, { u = 1, sel, bad, corto, rel, lugar } = {}) {
+  panelFoto(g, pts, { corto, rel, lugar, luz: LUZ });
   if (bad) { path(g, pts, true); g.fillStyle = 'rgba(255,60,60,.45)'; g.fill(); }
   if (sel || bad) { path(g, pts, true); g.lineWidth = (sel ? 2.4 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : '#FF5A5A'; g.stroke(); }
+}
+/* Paneles de la hoja del techo puestos en esta foto (js/perspectiva.js): sombra, patas, canto y cara, de atrás hacia adelante */
+function dibujarPersp(g, p, T, { real, plot, u }) {
+  const L = panelesPersp(p, celdasFigura); if (!L.length) return;
+  if (real) { g.save(); g.fillStyle = 'rgba(12,16,22,.46)'; g.filter = `blur(${Math.max(.5, dist(T(L[0].q[0]), T(L[0].q[1])) * .02).toFixed(1)}px)`; g.beginPath(); L.forEach(x => { x.sombra.map(T).forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); }); g.fill(); g.restore(); }
+  L.forEach(x => {
+    const q = x.q.map(T); if (!real) { panelDibujo(g, q, { plot, u }); return; }
+    const w = Math.max(.6 * u, Math.min(dist(q[0], q[1]), dist(q[0], q[3])) * .03);
+    x.patas.forEach(z => { const [a, b, c] = z.map(T); path(g, [a, b, c], true); g.lineJoin = 'round'; g.lineWidth = w * 1.5; g.strokeStyle = 'rgba(40,46,52,.8)'; g.stroke(); g.lineWidth = w; g.strokeStyle = '#BFC6CB'; g.stroke(); });
+    path(g, x.canto.map(T), true); g.fillStyle = '#7E868D'; g.fill();
+    panelReal(g, q, { u, corto: x.corto, rel: x.rel, lugar: x.q[0] });
+  });
 }
 /* Canalización como tubo (p.canalVer: 'tubo' = del material, 'color' = del color del circuito). A la vista es EMT (acero);
    lo subterráneo es PVC, como en los planos de traspaso. La tierra y las líneas libres siguen como líneas */

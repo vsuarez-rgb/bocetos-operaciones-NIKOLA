@@ -6,7 +6,7 @@
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, DIAMETROS, DIA_DUCTO, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
-import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible, CON_TUBO } from './render.js';
+import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible, CON_TUBO, celdasFigura } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
@@ -23,6 +23,8 @@ import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
 import { pisoDe } from './muro/motor.js';
 import { puntosMuro, pasarAMuro, resumenPaso, tieneMuro } from './muro/puente.js';
 import { crearVistaMuro, esHojaMuro, fotoNuevaMuro, HERR_MURO, limpiarFotos, recordarFotos, reponerFotos } from './muro/vista.js';
+import { dialogoPerspectiva, fuentes } from './persp-dialogo.js';
+import { panelesPersp } from './perspectiva.js';
 import { topologia, tramosDe, nombreTramo, migrarTramos, rolEquipo, tramoEntre } from './tramos.js';
 
 export const PASOS = [
@@ -38,7 +40,7 @@ let E = null;          // estado del editor
    Las demás (canalización, zona de equipos, cargador…) viven en p.hojas, cada una con
    su foto, escala y dibujos. El editor trabaja con E.p = "la hoja activa vista como
    proyecto": las herramientas no cambian; lo que es de la hoja va a la hoja. */
-const ICONO_HOJA = { principal: 'drone', canalizacion: 'pline', equipos: 'inverter', cargador: 'plug', empalme: 'block', otra: 'crop' };
+const ICONO_HOJA = { principal: 'drone', canalizacion: 'pline', equipos: 'inverter', cargador: 'plug', empalme: 'block', perspectiva: 'grid', otra: 'crop' };
 const hojaActiva = () => E.hojaId ? (E.proyecto.hojas || []).find(h => h.id === E.hojaId) : null;
 const hojaCorta = () => !!E.hojaId || tipoPrincipal(E.proyecto) !== 'techo';      // sin techos ni paneles: foto, dibujo e informe
 /* El menú es el mismo en todas las hojas; Techos y Strings solo en la hoja del dron (Paneles funciona distinto en cada una) */
@@ -264,7 +266,7 @@ function accionesPaso() {
         <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
     case 'techos': return '';   /* mostrar contornos: en «Cotas, etiquetas y textos» */
     case 'elementos': return !p.zonas.length ? `<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : '';
-    case 'paneles': return `${segVer('Paneles', 'hoja.panelReal', p.panelReal ? '1' : '', [['', 'Dibujo'], ['1', 'Real']])}${sbSep}${leyendaColores()}`;
+    case 'paneles': return `${hojaCorta() && E.hojaId && p.img ? `<button class="sb-b" data-act="persp" title="Marcar los mismos 4 puntos en la foto del techo y en esta">${ic('grid', 14)} ${p.persp ? 'Ajustar perspectiva' : 'Paneles en perspectiva'}</button>${sbSep}` : ''}${segVer('Paneles', 'hoja.panelReal', p.panelReal ? '1' : '', [['', 'Dibujo'], ['1', 'Real']])}${sbSep}${leyendaColores()}`;
     case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
       ${p.strings.length ? `${sbSep}<span class="op-strs">${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}</span>` : ''}`;
     case 'equipos': if (enMuro()) { const L = p.muro?.lay; return L ? segVer('Canalización', 'muro:canal', L.lin ? 'lin' : L.col ? 'color' : 'tubo', VER_CANAL.map(([k, n]) => [k || 'lin', n])) : ''; }
@@ -483,7 +485,7 @@ function pasoOk(k) {
   if (k === 'escala') return !!escala(p) || (!!p.img && !!p.sinEscala);
   if (k === 'techos') return p.roofs.some(r => r.closed);
   if (k === 'elementos') return p.zonas.length > 0 || !!p.sinElementos;
-  if (k === 'paneles') return hojaCorta() ? ((p.figPaneles || []).length + p.rutas.filter(r => r.k === 'riel').length) > 0 : R.n > 0;
+  if (k === 'paneles') return hojaCorta() ? (p.persp ? 1 : 0) + ((p.figPaneles || []).length + p.rutas.filter(r => r.k === 'riel').length) > 0 : R.n > 0;
   if (k === 'strings') { const S = E.SI || calcStrings(p, R); return p.strings.length > 0 && !S.sinString && S.lista.every(x => x.ok); }
   if (k === 'equipos' && hojaMuro()) return !!p.muro?.items.length;
   if (k === 'equipos') return E.hojaId ? (p.rutas.length + p.equipos.length + p.cotas.length + p.textos.length + (p.figPaneles || []).length) > 0 : p.equipos.some(e => e.k === 'inv') && p.rutas.length > 0;
@@ -1540,7 +1542,7 @@ function dialogoHoja(h) {
         if (P.img || P.equipos.length || P.rutas.length || P.textos.length) (P.hojas ||= []).unshift(principalAHoja(P));
         vaciarPrincipal(P); P.tipoHojaPrincipal = 'techo'; P.nombreHojaPrincipal = n; despues(false); E.hojaId = '__nueva__'; cambiarHoja(null); toast('Sube la foto de dron y traza su escala');
       }
-      else if (nueva) { const hh = nuevaHoja(fd.get('tipo') || 'otra', n); (P.hojas ||= []).push(hh); despues(false); cambiarHoja(hh.id); toast('Sube la foto de esta hoja y traza su escala'); }
+      else if (nueva) { const hh = nuevaHoja(fd.get('tipo') || 'otra', n); const enPersp = hh.tipo === 'perspectiva'; if (enPersp) hh.sinEscala = true; (P.hojas ||= []).push(hh); despues(false); cambiarHoja(hh.id); toast(enPersp ? 'Sube la foto y después, en Paneles, marca los 4 puntos' : 'Sube la foto de esta hoja y traza su escala'); }
       else if (principal) { P.nombreHojaPrincipal = n; P.tipoHojaPrincipal = fd.get('tipo') || 'techo'; if (!pasosVisibles().some(([k]) => k === E.step)) { E.step = 'escala'; E.tool = HERR_DEF.escala; } despues(); render(); }
       else { h.nombre = n; h.tipo = fd.get('tipo') || h.tipo; despues(); render(); }
     }
@@ -1603,6 +1605,10 @@ function panel() {
     h += propiedades();
   }
   if (E.step === 'paneles' && hojaCorta()) {
+    if (E.hojaId) { const hay = fuentes(E.proyecto, E.hojaId).length, n = p.persp ? panelesPersp(p, celdasFigura).length : 0;
+      h += caja('Paneles en perspectiva', !p.img ? '<p class="mut">Sube primero la foto de esta hoja (paso Escala).</p>' : !hay ? '<p class="mut">Primero pon los paneles en la hoja del techo; después se pueden mostrar en esta foto.</p>'
+        : `<p class="mut">${p.persp ? (n ? `${n} paneles traídos de la foto del techo. Si los cambias allá, aquí se actualizan solos. No se suman al proyecto otra vez.` : 'No hay paneles que mostrar: revisa la hoja del techo o vuelve a marcar los puntos.') : 'Marca los mismos 4 puntos del techo en la foto de dron y en esta, y los paneles aparecen aquí con su perspectiva.'}</p>
+        <div class="row"><button class="btn sm${p.persp ? '' : ' pri'}" data-act="persp">${ic('grid', 14)} ${p.persp ? 'Ajustar los 4 puntos' : 'Marcar los 4 puntos'}</button>${p.persp ? `<button class="btn sm del" data-act="persp-quitar">Quitar</button>` : ''}</div>`); }
     h += caja('Paneles en esta hoja', `<p class="mut">Esta hoja no tiene techos con paneles calculados. Con la barra de arriba puedes dibujar paneles, rieles y perfiles a mano (también en perspectiva).</p>`);
   }
   if (E.step === 'paneles' && !hojaCorta()) {
@@ -1936,6 +1942,9 @@ document.addEventListener('click', ev => {
     case 'pop-cerrar': E.sel = null; panel(); dibujarTodo(); break;
     case 'conj': E.conjunto = k; E.tool = 'conjunto'; E.temp = null; render(); pista(); break;
     case 'conj-del': { const cj = (E.conjuntos || []).find(x => x.id === k); if (cj && confirm(`¿Borrar el conjunto «${cj.nombre}»?`)) { E.conjuntos = E.conjuntos.filter(x => x !== cj); guardarAjuste('conjuntosEquipos', E.conjuntos); if (E.tool === 'conjunto' && E.conjunto === k) E.tool = 'sel'; render(); } break; }
+    case 'persp': if (!fuentes(E.proyecto, E.hojaId).length) { toast('Primero pon los paneles en la hoja del techo'); break; }
+      dialogoPerspectiva(p, E.hojaId, v => { antes(); if (v) { if (!p.persp) p.panelReal = true; p.persp = v; } else delete p.persp; despues(); refrescarBarra(); }); break;
+    case 'persp-quitar': antes(); delete p.persp; despues(); refrescarBarra(); break;
     case 'conj-guardar': { const n = (window.prompt('Nombre del conjunto (queda guardado en este navegador para otros proyectos):', 'Mi zona de equipos') || '').trim(); if (!n) break; const cj = conjuntoDeHoja(p, n); if (!cj) break; E.conjuntos = [...(E.conjuntos || []), cj]; guardarAjuste('conjuntosEquipos', E.conjuntos); toast(`Conjunto «${n}» guardado`); panel(); break; }
     case 'linea-color': E.lineaColor = b.dataset.v; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
     case 'linea-dash': E.lineaDash = !E.lineaDash; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
