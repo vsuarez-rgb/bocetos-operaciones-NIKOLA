@@ -11,7 +11,7 @@
 //   aviso(texto, malo), visor { d, pintar() }, COND.tri.de(), tiene('bat' | 'tri' | 'dos' | 'esq')
 
 export const MATERIALES={emt:'Acero galvanizado',pvc:'PVC gris',bco:'PVC blanco'};
-export const MURO_NUEVO=()=>({foto:null,quad:null,cal:false,cw:300,ch:230,tone:.55,mat:'emt',items:[],cond:[],lay:{col:false,clr:false},id:1});
+export const MURO_NUEVO=()=>({foto:null,quad:null,cal:false,cw:300,ch:230,tone:.55,mat:'emt',items:[],cond:[],lay:{col:false,lin:false,clr:false},id:1});
 
 /* ---------- Homografía (la usan también hoja.js y puente.js) ---------- */
 function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];if(Math.abs(A[i][i])<1e-12)return null;for(let r=0;r<n;r++)if(r!==i){const k=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=k*A[i][c];b[r]-=k*b[i]}}return b.map((v,i)=>v/A[i][i])}
@@ -56,7 +56,7 @@ const batH=i=>{const c=CAT[i.c];return c.hd+c.mh*i.mod+c.bs};
 
 
 /* ---------- Estado: vive en el proyecto (P.muro) ---------- */
-let S={items:[],cond:[],id:1,lay:{}},photo=null,wallMean=[205,205,205],clave='',sel=null,guides=[],drag=null,D=1;
+let S={items:[],cond:[],id:1,lay:{}},photo=null,wallMean=[205,205,205],clave='',sel=null,guides=[],drag=null,D=1,GL=1;
 const alfa=new Map(),imgs=new Proxy({},{get:(_,id)=>{const c=img(id);if(!c)return;if(!alfa.has(id))alfa.set(id,hasA(c));return{el:c,alpha:alfa.get(id)}}});
 const it=id=>S.items.find(i=>i.id===id);
 const mk=(c,x,y,o={})=>{const t=CAT[c],i={id:S.id++,c,k:t.k,n:t.n,x,y,w:t.w,h:t.h,d:t.d,cl:[...(t.cl||[0,0,0,0])],...o};if(t.k==='bat'){i.mod=o.mod||t.mod;i.h=batH(i)}if(t.k==='caja'){i.etq={oculta:true};i.verMed=false}S.items.push(i);return i};
@@ -228,7 +228,8 @@ const MAT={emt:'#B9C0C4',pvc:'#9BA3A8',bco:'#EDEFEF'},WIRE={r:'#D5252B',k:'#2428
 const colorOf=c=>S.lay.col?CIR[c.ty][1]:MAT[c.mat]||MAT.emt;
 function cond(c,sh){
  const r=route(c);if(!r)return;
- if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else tube(p,R,4,WIRE[w])});return}
+ if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(S.lay.lin){if(!sh)line(p,4,WIRE[w],1.3*GL,false)}else if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else tube(p,R,4,WIRE[w])});return}
+ if(S.lay.lin){if(!sh){g.lineJoin='round';line(r.pts,2,CIR[c.ty][1],2.2*GL,false)}return} // como líneas: del color del circuito
  const R=c.dia/20,z=R+.6,p=fillet(r.pts,R*4.2),k=kAt(...p[0]);
  if(sh){shadow(ribbon(p,R),k,1.1,1.7,2.4,.42);return}
  const base=colorOf(c);tube(p,R,z,base);
@@ -346,7 +347,7 @@ function toca(p0){
  if(n.ty==='cab')ladosCable(n.a,a,h.w,unP(...p,3));sel=mc(n.ty,n.a,a,n.cols?{cols:n.cols}:{}).id;h.t='sel';delete h.a;delete h.p;return true}
 function dibujar(c,im,edita){
  if(im)c.drawImage(im,0,0);if(!prep()&&herramienta().t!=='mcal')return;const t=c.getTransform(),h=herramienta(),W=c.canvas.width,A=c.canvas.height;
- g=c;D=edita?visor.d||1:1;V={s:t.a,x:t.e,y:t.f};const k=edita?D:Math.max(Math.max(W,A)/1300,visor.k||0);let bad='',msg='';g.save();g.setTransform(1,0,0,1,0,0);g.imageSmoothingQuality='high';
+ g=c;D=edita?visor.d||1:1;V={s:t.a,x:t.e,y:t.f};const k=edita?D:Math.max(Math.max(W,A)/1300,visor.k||0);GL=k;let bad='',msg='';g.save();g.setTransform(1,0,0,1,0,0);g.imageSmoothingQuality='high';
  if(edita&&h.t==='mcal'){const q=S.quad.map(p=>[p[0]*V.s+V.x,p[1]*V.s+V.y]),ok=H&&convex(S.quad);
   g.fillStyle='rgba(4,24,34,.45)';g.beginPath();g.rect(0,0,W,A);q.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill('evenodd');
   if(ok){g.strokeStyle='rgba(250,183,4,.5)';g.lineWidth=k;g.beginPath();for(let i=1;i<6;i++){g.moveTo(...P(S.cw*i/6,0));g.lineTo(...P(S.cw*i/6,S.ch));g.moveTo(...P(0,S.ch*i/6));g.lineTo(...P(S.cw,S.ch*i/6))}g.stroke()}
@@ -364,7 +365,7 @@ function dibujar(c,im,edita){
   if(n&&n.p){const q=P(...n.p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle=colorDe(n);g.fill();g.strokeStyle='#fff';g.lineWidth=2*k;g.stroke()}
   if(cf.length)bad=textoConflicto(cf[0]);msg=n?(n.a?'Toca el destino':'Toca el origen'):h.t==='mtodo'?'Arrastra un punto para mover todo el conjunto':''}
  }
- if(S.lay.col&&visor.leyenda!==false&&h.t!=='mcal')leyenda(k,W,A);
+ if((S.lay.col||S.lay.lin)&&visor.leyenda!==false&&h.t!=='mcal')leyenda(k,W,A);
  if(edita&&(msg||bad))chip(W/2,24*D,msg||bad,D,msg?'#FAB704':'#B42318',msg?'#082537':'#fff');
  g.restore()}
 const textoConflicto=([a,b])=>a.k==='zona'?`${b.n} invade ${a.n.toLowerCase()}`:hit2(box(a),box(b))?`${a.n} y ${b.n} se superponen`:`${b.n} invade la holgura de ${a.n}`;

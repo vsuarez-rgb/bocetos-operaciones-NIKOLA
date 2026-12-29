@@ -251,6 +251,9 @@ function opcionesHerr() {
     ${['rect', 'circ', 'poly'].includes(E.figK) ? `${sbSep}${sbT('Relleno')}<span class="sb-seg">${seg('_figRel', E.figRel, [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</span>` : ''}`;
   return '';
 }
+/* Cómo se ve algo en esta hoja: dibujo de siempre o aspecto real */
+const VER_CANAL = [['', 'Líneas'], ['tubo', 'Tubos'], ['color', 'Tubos de color']];
+const segVer = (t, campo, val, ops) => `${sbT(t)}<span class="sb-seg">${formu().seg(campo, val, ops)}</span>`;
 /* Acciones y ajustes del paso (no son herramientas): van a la derecha, con cualquier herramienta */
 function accionesPaso() {
   const p = E.p, s = escala(p);
@@ -261,10 +264,11 @@ function accionesPaso() {
         <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
     case 'techos': return '';   /* mostrar contornos: en «Cotas, etiquetas y textos» */
     case 'elementos': return !p.zonas.length ? `<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : '';
-    case 'paneles': return leyendaColores();
+    case 'paneles': return `${segVer('Paneles', 'hoja.panelReal', p.panelReal ? '1' : '', [['', 'Dibujo'], ['1', 'Real']])}${sbSep}${leyendaColores()}`;
     case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
       ${p.strings.length ? `${sbSep}<span class="op-strs">${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}</span>` : ''}`;
-    case 'equipos': if (enMuro()) return ''; return `${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
+    case 'equipos': if (enMuro()) { const L = p.muro?.lay; return L ? segVer('Canalización', 'muro:canal', L.lin ? 'lin' : L.col ? 'color' : 'tubo', VER_CANAL.map(([k, n]) => [k || 'lin', n])) : ''; }
+      return `${segVer('Canalización', 'hoja.canalVer', p.canalVer || '', VER_CANAL)}${sbSep}${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
     case 'etiquetas': return `${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
       ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
   }
@@ -2055,6 +2059,7 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'hoja' && k === 'vista') { p.vistaEquipos = v; }
   else if (pre === 'hoja' && k === 'pisoTxt') { const t = String(v).trim(); if (t) p.pisoTxt = t; else delete p.pisoTxt; }
   else if (pre === 'hoja' && k === 'pisoTam') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete p.pisoTam; else p.pisoTam = Math.max(.2, t); }
+  else if (pre === 'hoja' && ['panelReal', 'canalVer'].includes(k)) { if (v) p[k] = k === 'panelReal' ? true : v; else delete p[k]; }
   else if (pre === 'hoja' && k === 'encerrar') { if (v) p.encerrarStrings = true; else delete p.encerrarStrings; }
   else if (pre === 'hoja' && k === 'nombreDentro') { if (v) p.nombreDentro = true; else delete p.nombreDentro; }
   else if (pre === 'hoja' && k === 'contornos') { delete p.ocultarContornos; if (v) p.mostrarContornos = true; else delete p.mostrarContornos; }
