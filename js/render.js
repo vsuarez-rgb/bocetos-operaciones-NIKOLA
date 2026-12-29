@@ -173,13 +173,17 @@ export function dibujar(g, p, V, o) {
   const stringDe = new Map(); (o.SI ? o.SI.lista : []).forEach(x => x.st.panels.forEach(k2 => { if (!stringDe.has(k2)) stringDe.set(k2, x); }));
   if (vis('paneles') && R) {
     if (!plot) R.sombras.forEach(z => { path(g, z.q.map(T), true); g.fillStyle = 'rgba(120,140,160,.18)'; g.fill(); });
+    /* Aspecto real (p.panelReal, opcional): módulo negro con celdas y marco. En blanco y negro sale siempre el dibujo: el negro sería una mancha */
+    const real = !!p.panelReal && !o.bn;
+    if (real) R.panels.forEach(pn => { if (!pn.off) sombraPanel(g, pn.q.map(T)); });
     R.panels.forEach(pn => {
       const pts = pn.q.map(T), sel = o.selPanels && o.selPanels.has(pn.key);
       if (pn.off) { if (plot) return; path(g, pts, true); g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke(); g.setLineDash([]); return; }
       /* Módulo como en los planos de AutoCAD: borde verde fino, achurado diagonal fino del mismo verde, relleno verde suave,
          círculo con el número del string en serif y, solo en estructura, una V que marca la pendiente (apunta hacia donde baja) */
-      const bad = pn.bad, verde = plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
-      path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill();
+      const bad = pn.bad, verde = real ? '#E8EEF2' : plot ? VERDE_PLOT : '#2FD06B', tinta = bad ? 'rgba(255,90,90,.7)' : real ? 'rgba(255,255,255,.6)' : (plot ? VERDE_PLOT : 'rgba(47,208,107,.7)');
+      if (real) panelReal(g, pts, { u, sel, bad });
+      else { path(g, pts, true); g.fillStyle = bad ? 'rgba(255,70,70,.30)' : plot ? RELLENO_PANEL_PLOT : 'rgba(47,208,107,.16)'; g.fill(); }
       // achurado (sin achurar dentro del triángulo de la pendiente ni dentro del círculo del número del string)
       const c = centroid(pts), L = Math.max(dist(pts[0], pts[2]), 4);
       const si = stringDe.get(pn.key), lado = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])), conNum = !!(si && vis('strings') && lado > (plot ? 4 * UD : 16));   /* en pantalla, si el panel se ve de al menos 16 px (antes dependía del ancho de la foto y se perdían en fotos grandes); en los planos, casi siempre */
@@ -190,26 +194,26 @@ export function dibujar(g, p, V, o) {
       /* la V marca la pendiente de la estructura: solo en paneles con inclinación propia (bloque o techo en estructura).
          Los sobrepuestos al techo van sin V, como en los planos de AutoCAD */
       const blP = rrP && pn.bi != null ? (rrP.bloques || [])[pn.bi] : null, conV = ((blP && blP.incl != null ? blP.incl : rrP && rrP.inclPan != null ? rrP.inclPan : 0) || 0) > 0;
-      g.save(); fueraNum(); path(g, pts, true); if (conV) { g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.closePath(); } g.clip('evenodd'); g.strokeStyle = tinta; g.lineWidth = (plot ? .4 : .7) * TRAZO * u;
+      if (!real) { g.save(); fueraNum(); path(g, pts, true); if (conV) { g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.closePath(); } g.clip('evenodd'); g.strokeStyle = tinta; g.lineWidth = (plot ? .4 : .7) * TRAZO * u;
       const ax = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]), ay = norm([pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]]), dd = norm([ax[0] + ay[0], ax[1] + ay[1]]), pp = [-dd[1], dd[0]];
       const paso = Math.max((plot ? 2.5 : 4) * UD, L / 8);
       for (let t = -L; t <= L; t += paso) { g.beginPath(); g.moveTo(c[0] + pp[0] * t - dd[0] * L, c[1] + pp[1] * t - dd[1] * L); g.lineTo(c[0] + pp[0] * t + dd[0] * L, c[1] + pp[1] * t + dd[1] * L); g.stroke(); }
-      g.restore();
+      g.restore(); }
       // flecha de la pendiente (V): de las esquinas del lado alto al centro, apuntando hacia donde baja el panel
       if (conV) { g.save(); fueraNum(); g.beginPath(); g.moveTo(pts[i1][0], pts[i1][1]); g.lineTo(c[0], c[1]); g.lineTo(pts[i2][0], pts[i2][1]); g.strokeStyle = tinta; g.lineWidth = (plot ? .45 : .8) * TRAZO * u; g.stroke(); g.restore(); }
-      path(g, pts, true); g.lineWidth = (sel ? 2.4 : (plot ? .95 : 1.6) * TRAZO) * u; g.lineJoin = 'miter'; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke();
+      if (!real) { path(g, pts, true); g.lineWidth = (sel ? 2.4 : (plot ? .95 : 1.6) * TRAZO) * u; g.lineJoin = 'miter'; g.strokeStyle = sel ? '#FAB704' : bad ? '#FF5A5A' : verde; g.stroke(); }
       // etiqueta del string dentro del panel ("1.1")
       if (conNum) {
         /* Círculo sin relleno propio: detrás del número se ve solo el verde transparente del panel (el achurado y la V no
            entran), con borde del verde del panel, y el número girado a lo largo del lado corto del módulo, leyendo de abajo
            hacia arriba o de izquierda a derecha */
         const r = rNum, tn = si.st.numTxt || si.etq;
-        g.beginPath(); g.arc(c[0], c[1], r, 0, 7);
+        g.beginPath(); g.arc(c[0], c[1], r, 0, 7); if (real) { g.fillStyle = 'rgba(10,18,30,.8)'; g.fill(); }
         g.lineWidth = (plot ? .45 : 1.1) * TRAZO * u; g.strokeStyle = bad ? '#FF5A5A' : verde; g.stroke();
         const corto = dist(pts[0], pts[1]) <= dist(pts[0], pts[3]) ? [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]] : [pts[3][0] - pts[0][0], pts[3][1] - pts[0][1]];
         let aT = Math.atan2(corto[1], corto[0]); if (aT >= Math.PI / 2 - 1e-6) aT -= Math.PI; else if (aT < -Math.PI / 2 - 1e-6) aT += Math.PI;
         g.save(); g.translate(c[0], c[1]); g.rotate(aT);
-        texto(g, tn, 0, .5, { size: r * 1.05, color: '#111', halo: null, align: 'center', base: 'middle', font: SERIF, peso: 400 }); g.restore();
+        texto(g, tn, 0, .5, { size: r * 1.05, color: real ? '#fff' : '#111', halo: null, align: 'center', base: 'middle', font: SERIF, peso: 400 }); g.restore();
         hitTexto(g, o, { k: 'strnum', id: si.st.id }, tn, c[0], c[1], r * 1.05, 'center', 'middle');
       }
     });
@@ -224,9 +228,9 @@ export function dibujar(g, p, V, o) {
 
   // Paneles dibujados a mano (sin escala o en perspectiva): misma apariencia que los paneles
   if (vis('paneles')) (p.figPaneles || []).forEach(f => {
-    const sel = esSel(o, 'fig', f.id), pts = f.pts.map(T);
+    const sel = esSel(o, 'fig', f.id), pts = f.pts.map(T), real = !!p.panelReal && !o.bn;
     if (f.tipo === 'poly' || f.pts.length !== 4) { panelDibujo(g, pts, { plot, u, sel }); }
-    else celdasFigura(f).forEach(c => panelDibujo(g, c.map(T), { plot, u, sel }));
+    else celdasFigura(f).forEach(c => { const q = c.map(T); if (real) { sombraPanel(g, q); panelReal(g, q, { u, sel }); } else panelDibujo(g, q, { plot, u, sel }); });
     if (sel) { path(g, pts, true); g.setLineDash([5, 4]); g.lineWidth = 1.4; g.strokeStyle = '#FAB704'; g.stroke(); g.setLineDash([]); grips(g, pts); }
   });
 
@@ -256,10 +260,12 @@ export function dibujar(g, p, V, o) {
   p.rutas.forEach(rt => {
     const C = CANAL[rt.k] || CANAL.ca, pts = rt.pts.map(T), sel = esSel(o, 'ruta', rt.id); if (pts.length < 2) return;
     if (!vis(C.riel ? 'rieles' : 'canal')) return;
-    if (sel) { path(g, pts); g.lineWidth = 6; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
+    const comoTubo = p.canalVer && !o.bn && CON_TUBO.has(rt.k), rT = comoTubo ? Math.max(1.5 * UD, s ? 16 / s * k : 0) : 0;
+    if (sel) { path(g, pts); g.lineWidth = 6 + 2 * rT; g.strokeStyle = 'rgba(250,183,4,.35)'; g.stroke(); }
     const colR = C.libre ? (rt.color || C.c) : C.c, dashR = C.libre ? (rt.dash ? [10, 6] : []) : C.dash;
     if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
-    path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = (plot ? .6 : 1.1) * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]);
+    if (comoTubo) tubo(g, pts, rT, p.canalVer === 'color' ? C.c : ACERO);
+    else { path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = (plot ? .6 : 1.1) * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
     if (sel) grips(g, pts);
     // etiqueta propia (se mueve, cambia de tamaño, se fija o se quita)
     if (o.rotulos !== false) { const m = Math.floor((rt.pts.length - 1) / 2), mid = lerp(rt.pts[m], rt.pts[m + 1], .5), a = T(mid);
@@ -500,6 +506,37 @@ function textoZona(g, txt, z, c, k, p) {
 }
 /* Color más oscuro para imprimir sobre blanco (los colores de zona son claros) */
 const oscurecer = c => { const n = parseInt(c.slice(1, 7), 16), f = v => Math.round(v * .7).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255); };
+/* Panel con aspecto real: marco de aluminio, celdas (6 a lo ancho, 24 medias celdas a lo largo) y brillo. pts: 4 esquinas en px de pantalla */
+function sombraPanel(g, pts) { const d = Math.min(dist(pts[0], pts[1]), dist(pts[0], pts[3])) * .045; path(g, pts.map(q => [q[0] + d, q[1] + d * 1.4]), true); g.fillStyle = 'rgba(0,0,0,.38)'; g.fill(); }
+function panelReal(g, pts, { u = 1, sel, bad } = {}) {
+  const [A, B, C, D] = pts, a = dist(A, B), b = dist(A, D), ancho = Math.min(a, b), largo = Math.max(a, b), m = .022, n = m * ancho / (largo || 1);
+  const P = (s, t) => { const [x, y] = a <= b ? [s, t] : [t, s]; return lerp(lerp(A, B, x), lerp(D, C, x), y); };   // s a lo ancho, t a lo largo
+  const Q = (s0, t0, s1, t1) => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)], raya = (p, q) => { g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); };
+  path(g, pts, true); g.fillStyle = '#C6CCD1'; g.fill(); g.lineJoin = 'miter'; g.lineWidth = Math.min(.6 * u, ancho * .02); g.strokeStyle = '#4A535B'; g.stroke();
+  const x0 = P(0, 0), x1 = P(1, 1), l = g.createLinearGradient(x0[0], x0[1], x1[0], x1[1]); [[0, '#26364C'], [.45, '#152236'], [1, '#0B1320']].forEach(([k, c]) => l.addColorStop(k, c));
+  path(g, Q(m, n, 1 - m, 1 - n), true); g.fillStyle = l; g.fill();
+  if (ancho / 6 > 2.5) {   // de lejos las celdas no se distinguen: no se dibujan
+    g.beginPath(); for (let i = 1; i < 6; i++) raya(P(m + (1 - 2 * m) * i / 6, n), P(m + (1 - 2 * m) * i / 6, 1 - n));
+    const N = largo / 24 > 2.5 ? 24 : 12; for (let i = 1; i < N; i++) raya(P(m, n + (1 - 2 * n) * i / N), P(1 - m, n + (1 - 2 * n) * i / N));
+    g.lineWidth = ancho * .007; g.strokeStyle = 'rgba(190,208,226,.34)'; g.stroke();
+    g.beginPath(); raya(P(m, .5), P(1 - m, .5)); g.lineWidth = ancho * .018; g.strokeStyle = 'rgba(200,214,228,.5)'; g.stroke();
+  }
+  path(g, [P(m, n), P(.62, n), P(.2, 1 - n), P(m, 1 - n)], true); g.fillStyle = 'rgba(255,255,255,.055)'; g.fill();
+  if (bad) { path(g, pts, true); g.fillStyle = 'rgba(255,60,60,.45)'; g.fill(); }
+  if (sel || bad) { path(g, pts, true); g.lineWidth = (sel ? 2.4 : 1.6) * u; g.strokeStyle = sel ? '#FAB704' : '#FF5A5A'; g.stroke(); }
+}
+/* Canalización como tubo (p.canalVer: 'tubo' = acero, 'color' = del color del circuito). Lo subterráneo, la tierra y las
+   líneas libres siguen como líneas. Diámetro 32 mm si hay escala, con un mínimo para que se distinga */
+const CON_TUBO = new Set(['cc', 'ca']), ACERO = '#B9C0C4';
+function tubo(g, pts, r, base) {
+  const n = parseInt(base.slice(1), 16), tono = f => `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(x => Math.min(255, Math.round(x * f))).join()})`;
+  const traza = (w, d, col) => { g.beginPath(); pts.forEach((q, i) => { const x = q[0] + d, y = q[1] + d, z = pts[i + 1];
+      if (!i) g.moveTo(x, y); else if (!z) g.lineTo(x, y); else g.arcTo(x, y, z[0] + d, z[1] + d, Math.min(r * 4.2, dist(pts[i - 1], q) / 2, dist(q, z) / 2)); });
+    g.lineWidth = w * 2 * r; g.strokeStyle = col; g.stroke(); };
+  g.save(); g.setLineDash([]); g.lineJoin = 'round'; g.lineCap = 'butt';
+  traza(1.1, r * .7, 'rgba(0,0,0,.32)'); [[1, 0, .55], [.84, .06, .78], [.6, .17, .98], [.34, .3, 1.14], [.12, .38, 1.34]].forEach(([w, d, f]) => traza(w, -d * r, tono(f)));
+  g.restore();
+}
 /* Un panel (o una figura) con el relleno y achurado verde de los paneles */
 export function panelDibujo(g, pts, { plot, u = 1, sel } = {}) {
   if (pts.length < 3) return;

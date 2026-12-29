@@ -138,7 +138,8 @@ export function crearVistaMuro(c) {
     if (k === 'cw' || k === 'ch') return medida(n) ? void (m[k] = n) : mala();
     if (k === 'tone') { m.tone = n; return; }
     if (k === 'esq') { if (v) m.esq = true; else delete m.esq; return; }
-    if (k === 'mat') { m.mat = v; m.cond.forEach(x => { x.mat = v; }); m.lay.col = false; return; }
+    if (k === 'mat') { m.mat = v; m.cond.forEach(x => { x.mat = v; }); m.lay.col = m.lay.lin = false; return; }
+    if (k === 'canal') { m.lay.col = v === 'color'; m.lay.lin = v === 'lin'; return; }   // tubos, tubos de color o líneas
     if (k === 'c.cols' && s.c) { s.c.cols = v; return; }
     if (k.startsWith('c.') && s.c) { s.c[k.slice(2)] = k === 'c.dia' ? +v : v; return; }
     if (!k.startsWith('i.') || !s.i) return;
@@ -260,7 +261,7 @@ export function crearVistaMuro(c) {
       + (cf.length ? caja('Holguras', cf.map(x => aviso(esc(M.textoConflicto(x)) + '.')).join('')) : '')
       + caja('Canalización del muro', `${sel('mat', m.mat, 'Material', Object.entries(MATERIALES))}
         ${B.length ? `<div class="sub">Cubicación</div><dl class="dl">${B.map(o => `<dt>${color(M.CIR[o.ty][1])}${M.CIR[o.ty][0]}, ${o.dia} mm</dt><dd>${fmt(o.l / 100, 1)} m · ${o.b} curva${o.b === 1 ? '' : 's'}</dd>`).join('')}</dl>${mut('Estos metros van aparte: no entran en la caída de tensión.')}` : ''}`)
-      + caja('Vista e imagen', `<div class="row wrap">${[['col', 'Color por circuito'], ['clr', 'Holguras']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
+      + caja('Vista e imagen', `<div class="row wrap">${[['clr', 'Holguras']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
         ${mut('Los nombres y las medidas se ven y se editan en el paso Cotas, etiquetas y textos.')}
         <label class="f"><span>Adaptar equipos a la luz de la foto</span><input type="range" data-campo="muro:tone" min="0" max="1" step="0.05" value="${m.tone}"></label>
         <div class="row">${btn('png', 'Descargar imagen', { off: !m.items.length || !ok })}</div>`)
