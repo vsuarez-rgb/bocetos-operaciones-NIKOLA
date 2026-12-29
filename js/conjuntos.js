@@ -56,6 +56,10 @@ export const CONJUNTOS_INCLUIDOS = [
     equipos: [{ k: 'marca', x: 400, y: 400, rotulo: 'Ubicación propuesta' }], rutas: [] }
 ];
 
+/* Los que se ofrecen en una hoja: en «Zona de equipos» los 4 de instalaciones los reemplazan los emplazamientos del muro
+   (js/muro/); quedan la ubicación propuesta y los guardados por cada persona. Los proyectos que ya los usaron no cambian. */
+export const conjuntosPara = (tipoHoja, propios) => [...CONJUNTOS_INCLUIDOS.filter(c => tipoHoja !== 'equipos' || c.id === 'cj-marca'), ...(propios || [])];
+
 /* Punto de anclaje en mm: el borde del equipo n del conjunto, con su medida real en esta hoja */
 function anclaje(q, eqMm) {
   const E = eqMm[q.e]; if (!E) return null;

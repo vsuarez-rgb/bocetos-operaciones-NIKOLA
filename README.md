@@ -16,7 +16,7 @@ Es un sitio **estático**: HTML, CSS y JavaScript sin compilación. No hay que i
 | 3 · Elementos | Obstáculos, zonas no utilizables, objetos que se retiran y pasillos. |
 | 4 · Paneles | Automático (llena el techo respetando retiro y zonas) o manual por bloques filas × columnas, como un arreglo de AutoCAD. Rieles por techo o por bloque (perpendiculares o paralelos) y, aparte, **perfiles** (rojos, 2 por fila, a lo largo de la fila: sobresalen del bloque, llegan hasta el borde del techo o se dibujan a mano); se pueden poner los dos. Rieles y perfiles también se pueden dibujar a mano. |
 | 5 · Strings | Se asignan paneles a cada MPPT con clic o ventana. Calcula Voc, Voc en frío, Vmp, potencia y caída de tensión, y avisa si algo se sale del rango del inversor. |
-| 6 · Equipos y canalización | Inversor, tableros, medidor, baterías, etc. a escala, y recorridos CC / CA / subterráneo / tierra con su largo. |
+| 6 · Equipos y canalización | Inversor, tableros, medidor, baterías, etc. a escala, y recorridos CC / CA / subterráneo / tierra con su largo. Las hojas «Zona de equipos» nuevas usan el **Muro de equipos** (ver abajo). |
 | Unilineal | Se arma solo con los datos del proyecto, con el estilo de los planos de Ops (tableros, protecciones con rótulo de 4 líneas, Smart Guard, batería, EV, entradas DC con VACANTE). Cualquier texto se cambia con un clic. En proyectos grandes (trifásico, más de un string por MPPT o más de 4 MPPT) va en dos láminas: AC y DC. |
 | Informe y planos | Dos secciones de páginas: **Informe** (para el cliente) y **Láminas y planos** (A1 de siempre, planos para el contratista); el cajetín, firmas y notas de las láminas se editan ahí mismo. Páginas armadas con bloques que se mueven y cambian de tamaño: texto (con {Campos} de la ficha o del DWG), imagen, vista de cualquier hoja de diseño, tablas, unilineal y láminas A1 (modo plano). Tamaño y orientación por página. Tablas editables en la misma página (doble clic en una celda) y vistas encuadradas con el mouse como una ventana gráfica de AutoCAD (doble clic, rueda = zoom, arrastrar = mover, escala 1:N), con o sin marco. Plantillas incluidas a partir de los informes reales (Propuesta de diseño, Planos contratista, Láminas A1) y plantillas propias guardadas para reutilizar. PDF de todas las páginas, cada una con su tamaño. |
 
@@ -29,6 +29,18 @@ Es un sitio **estático**: HTML, CSS y JavaScript sin compilación. No hay que i
 - **Ctrl+Z / Ctrl+Y** deshacer / rehacer · **Ctrl+S** guardar
 - Pantalla como AutoCAD: **barra superior** = lo que se dibuja o inserta en cada paso (techo, tipos de zona, rieles y perfiles a mano, strings, Insertar equipos o conjuntos, canalizaciones, cotas y textos); **barra lateral** = Seleccionar, Encuadre, Ajustar, Medir (DIST), **Figura** (línea, flecha, rectángulo, círculo o figura libre, con color, trazo, grosor y relleno, en cualquier paso) y Borrar; **panel derecho** = resumen del paso y propiedades de lo elegido (también del bloque de paneles); **CAPAS** en la barra de estado.
 - Línea de comandos: `TECHO`, `ZONA`, `COTA`, `DIST`, `TEXTO`, `NORTE`, `CC`, `CA`, `SUB`, `EQUIPO`, `BORRAR`, `ZOOM`, `STRING`, `AUTOSTRING`, `PASO 1-7`, `AYUDA`. Mientras dibujas, escribe un número (en metros) para el siguiente punto.
+
+## Muro de equipos
+
+En las hojas «Zona de equipos», el paso Equipos y canalización trabaja sobre la foto del muro, con perspectiva y medidas en cm:
+
+1. **Escala:** cuatro esquinas de un rectángulo conocido (sirve para fotos en ángulo) o una línea medida (fotos de frente).
+2. **Nivel de piso:** un clic en la foto, o el borde de abajo del rectángulo si llega al suelo. Sin piso no se revisan las alturas de las normas.
+3. **Emplazamiento:** disposiciones de los planos de Ops según el inversor, la batería y la fase. Después se mueve, agrega o quita cada equipo; las holguras se avisan solas.
+4. **Canalización:** se une a los equipos y se reacomoda al moverlos. Sus metros van en una cubicación aparte y **no** entran en las tablas ni en la caída de tensión.
+5. **Foto real, capas e imagen:** cada equipo puede llevar su foto; el muro sale en el informe y las láminas (en el DXF no).
+
+Las hojas antiguas se abren como siempre; «Pasar a Muro de equipos» las convierte si se pide. Los 4 conjuntos de instalaciones ya no se ofrecen en estas hojas; los conjuntos guardados por cada persona sí. Prueba: `node scripts/probar-muro.mjs`.
 
 ## Estructura
 
@@ -45,6 +57,7 @@ js/catalogo.js      ← Colores, capas, símbolos y notas; arma paneles e invers
 docs/EQUIPOS-EMAT.md  Las mismas medidas en tablas, con fuentes y pendientes
 js/store.js         Guardado en el navegador (IndexedDB) y proyecto de ejemplo
 js/xlsx/libro.js    Lector de Excel (.xlsx/.xlsm) sin dependencias: lo usan la app y los scripts
+js/muro/            Muro de equipos: motor.js (catálogo, emplazamientos, dibujo), hoja.js (datos), vista.js (pantalla), puente.js (normas, informe, conversión)
 js/ficha/           Ficha del proyecto (paso 0): importar Campos Autocad, datos y catálogos
 js/util.js          Utilidades e íconos
 assets/             Logos y foto de dron de ejemplo

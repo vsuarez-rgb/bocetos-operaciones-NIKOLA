@@ -1,6 +1,7 @@
 // Pruebas de js/muro/motor.js: emplazamientos, medidas y perspectiva del muro (node scripts/probar-muro.mjs)
 import { crearMuro, MURO_NUEVO, pisoDe } from '../js/muro/motor.js';
-import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, pasarAMuro, resumenPaso } from '../js/muro/puente.js';
+import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, pasarAMuro, resumenPaso, sumarConjunto } from '../js/muro/puente.js';
+import { conjuntosPara, CONJUNTOS_INCLUIDOS, conjuntoDeHoja } from '../js/conjuntos.js';
 import { asegurarMuro, cambiarEscala } from '../js/muro/hoja.js';
 import { revisarNormas, contextoProyecto, NORMAS_BASE } from '../js/normas.js';
 import { INVERSORES } from '../js/catalogo.js';
@@ -184,6 +185,18 @@ TABLA.forEach(([nombre], n) => {
   mide(i.x + i.w / 2, 150, 'el inversor queda en su lugar'); ok(casi(i.w, 42.5) && t.ubic === 'intemperie' && t.n === 'TGyFV' && b.mod === 2, 'conserva medida, nombre, ubicación y módulos');
   const c = p.muro.cond.find(x => x.ty === 'ac'); ok(c.a.i === i.id && c.b.i === t.id, 'la canalización queda unida a los equipos'); mide(pisoDe(p.muro), 300, 'el nivel de piso se conserva');
   ok(largoTramo(p, () => true) === 1.75, 'los metros del muro no se suman a los tramos', '' + largoTramo(p, () => true)); ok(pasarAMuro(hoja({ equipos: [{ k: 'inv', x: 1, y: 1 }] })) === null, 'sin escala no se pasa');
+}
+
+// ==================== Etapa 4: conjuntos ====================
+{
+  const mio = { id: 'cjx', nombre: 'Mío', equipos: [], rutas: [] }, ids = t => conjuntosPara(t, [mio]).map(c => c.id).join();
+  ok(ids('equipos') === 'cj-marca,cjx', 'zona de equipos: quedan la ubicación propuesta y los guardados', ids('equipos')); ok(ids('cargador').split(',').length === CONJUNTOS_INCLUIDOS.length + 1, 'en las demás hojas siguen todos');
+  const p0 = hoja({ ref: { a: [0, 0], b: [200, 0], mm: 1000 }, equipos: [{ id: 'a', k: 'inv', x: 300, y: 240 }, { id: 'b', k: 'tg', x: 500, y: 240, modo: 'real' }], rutas: [{ id: 'r', k: 'ca', pts: [[342, 240], [460, 240]] }, { id: 't', k: 'tie', pts: [[500, 300], [500, 350]] }] });
+  const cj = conjuntoDeHoja(p0, 'Mi muro'), p = hoja({ muro: muro(RECTO) }); M.agregar('gen', { x: 140, y: 500 });
+  ok(sumarConjunto(p, cj, [500, 330]), 'un conjunto guardado entra al muro'); const I = p.muro.items, i = de(I, 'inv'), t = de(I, 'tab');
+  ok(I.length === 3 && new Set([...I, ...p.muro.cond].map(x => x.id)).size === 4, '  se suma a lo que había, sin repetir números'); mide(t.x + t.w / 2 - i.x - i.w / 2, 100, '  distancia entre centros');
+  mide((i.x + t.x + t.w) / 2, 200, '  queda centrado donde se pide'); const c = p.muro.cond[0]; ok(c.ty === 'ac' && c.a.i === i.id && c.b.i === t.id, '  su canalización queda unida a los equipos');
+  ok(p.rutas.length === 1 && casi(p.rutas[0].pts[0][0], 100 + (t.x + t.w / 2) * 2, 1), '  la tierra queda como línea de la hoja', JSON.stringify(p.rutas[0]?.pts)); ok(!sumarConjunto(p, mio, [500, 330]), '  uno sin equipos no hace nada');
 }
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');

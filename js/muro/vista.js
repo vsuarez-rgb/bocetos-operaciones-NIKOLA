@@ -7,6 +7,7 @@
 import { $, esc, fmt, uid, ic, toast } from '../util.js';
 import { crearMuro, MATERIALES, pisoDe } from './motor.js';
 import { asegurarMuro, cambiarEscala, holgura, recordarFotos } from './hoja.js';
+import { sumarConjunto } from './puente.js';
 import { inversorDe } from '../geom.js';
 import { cargarImg, imgDe } from '../render.js';
 import { topologia } from '../tramos.js';
@@ -71,6 +72,7 @@ export function crearVistaMuro(c) {
       case 'muro-cal': E().tool === 'mcal' ? listoEsquinas() : usarHerr('mcal'); return;
       case 'muro-empl': cambia(() => { M.usar(+b.dataset.n); E().sel = null; E().tool = 'sel'; }); c.render(); return;
       case 'muro-mas': cambia(() => { M.agregar(b.dataset.k, xy(c.centro())); E().sel = null; E().tool = 'sel'; }); return;
+      case 'muro-conj': { const cj = c.conjuntos().find(x => x.id === b.dataset.k); if (!cj) return; cambia(() => { if (!sumarConjunto(p(), cj, c.centro())) toast('Ese conjunto no tiene equipos.'); E().sel = null; E().tool = 'sel'; }); return; }
       case 'muro-canal': usarHerr('mcan:' + b.dataset.k); return;
       case 'muro-piso': cambia(() => { m.piso = 'base'; }); return;
       case 'muro-todo': usarHerr('mtodo'); return;
@@ -195,6 +197,7 @@ export function crearVistaMuro(c) {
         ${va && va < E0.length ? btn('ver', verTodos ? 'Ver solo los que calzan' : `Ver los ${E0.length} emplazamientos`) : ''}`)
       + caja('Agregar equipo', `${cf.map(x => aviso(esc(M.textoConflicto(x)) + '.')).join('')}
         <div class="row wrap">${v.anchoCm ? btn('mas', 'Inversor elegido', { k: 'elegido', off: !ok }) : ''}${Object.entries(M.CAT).filter(([k]) => sirve(k)).map(([k, q]) => btn('mas', esc(q.n.replace(/(Inversor|Batería) \w+-/, '$1 ')), { k, off: !ok })).join('')}</div>
+        ${c.conjuntos().length ? `<div class="sub">Conjuntos guardados</div><div class="row wrap">${c.conjuntos().map(x => btn('conj', esc(x.nombre), { k: esc(x.id), off: !ok })).join('')}</div>` : ''}
         ${m.items.length ? mut('Arrastra un equipo para moverlo. Con las flechas avanza 1 cm.') : ''}`)
       + caja('Canalización del muro', `${mut('Elige el circuito, haz clic en el origen y luego en el destino. Queda unida a los equipos y se reacomoda al moverlos.')}
         <div class="row wrap">${Object.entries(M.CIR).filter(([k]) => k !== 'bat' || tiene('bat') || verTodos).map(([k, q]) => btn('canal', color(q[1]) + q[0], { k, off: !ok, on: t === 'mcan:' + k })).join('')}</div>

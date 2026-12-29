@@ -8,7 +8,7 @@ import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STR
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
 import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
-import { CONJUNTOS_INCLUIDOS, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
+import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente } from './normas.js';
 import { paginaConfig, dialogoEquipo } from './config.js';
@@ -62,7 +62,7 @@ export function abrirEditor(p, volver) {
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
   limpiarFotos(p);
-  MV = crearVistaMuro({ normas: cajaNormas, E: () => E, antes, despues, render, panel, pista, dibujarTodo, centro: () => { const [W, H] = tam(); return aFoto(W / 2, H / 2); } });
+  MV = crearVistaMuro({ normas: cajaNormas, conjuntos: () => E.conjuntos || [], E: () => E, antes, despues, render, panel, pista, dibujarTodo, centro: () => { const [W, H] = tam(); return aFoto(W / 2, H / 2); } });
   herrMuro();
   cargarNormas().then(n => { if (E) { E.normas = n; refrescarRiel(); if (E.step === 'equipos') { panel(); dibujarTodo(); } } });
   // la ficha (Campos Autocad) se carga una vez: al llegar, el unilineal, la barra y los avisos se vuelven a armar con sus datos
@@ -326,7 +326,7 @@ function gruposPaso() {
       return [
         { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
         { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
-        { id: 'conj', vs: [...CONJUNTOS_INCLUIDOS, ...(E.conjuntos || [])].map(cj => vr('conjunto', `Conjunto · ${cj.nombre}`, ICO_CONJ, '', cj.detalle || 'Clic donde va la esquina superior izquierda del conjunto', { conjunto: cj.id })) },
+        { id: 'conj', vs: conjuntosPara(tipoHojaAct(), E.conjuntos).map(cj => vr('conjunto', `Conjunto · ${cj.nombre}`, ICO_CONJ, '', cj.detalle || 'Clic donde va la esquina superior izquierda del conjunto', { conjunto: cj.id })) },
         { id: 'relleno', tecla: 'L', vs: RELLENOS.map(([k, n, h, i]) => vr('relleno', n, i, '', `${h} · clic en un equipo (o en los elegidos con la ventana)`, { rellenoK: k })) },
         { id: 'piso', vs: [vr('piso', 'Nivel de piso', ICO_PISO, '', 'Clic a la altura del piso terminado (±0,00): desde ahí se miden las alturas de las normas')] }].filter(g => g.vs.length); }
     case 'etiquetas': return [

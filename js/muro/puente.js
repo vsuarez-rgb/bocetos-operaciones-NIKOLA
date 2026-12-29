@@ -11,6 +11,7 @@ import { EQUIPOS, modeloPorId } from '../catalogo.js';
 import { escala, inversorDe, medidaEquipo, largoM } from '../geom.js';
 import { crearMuro, MURO_NUEVO, muroAFoto, pisoDe, ap, inv3 } from './motor.js';
 import { asegurarMuro, holgura } from './hoja.js';
+import { insertarConjunto } from '../conjuntos.js';
 
 /* Tipos del muro → tipos de EQUIPOS y CANAL. Batería y comunicación no existen en CANAL: solo se ven en el muro */
 const A_EQUIPO = { inv: 'inv', bat: 'bat', sg: 'sg', tab: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', caja: 'cdj', bpc: 'bpc', gen: 'otro' };
@@ -89,6 +90,18 @@ function itemDe(p, e, s) {
   if (e.k === 'bat') i.mod = Math.max(1, Math.min(3, e.mods || 3));
   if (e.ubic) i.ubic = e.ubic;
   return i;
+}
+/* Pone en el muro un conjunto guardado por el usuario, centrado en el punto q de la foto. false si no trae equipos */
+export function sumarConjunto(p, cj, q) {
+  const m = p.muro, h = m?.cal && muroAFoto(m); if (!h || !cj.equipos.length) return false;
+  const v = { ref: { a: [0, 0], b: [100, 0], mm: 1000 }, equipos: [], rutas: [], vistaEquipos: 'elevacion' }, t = Object.create(p, Object.fromEntries(Object.entries(v).map(([k, value]) => [k, { value }])));   // hoja de paso: 1 px = 1 cm
+  insertarConjunto(t, cj, [0, 0]);
+  const I = t.equipos.map(e => itemDe(t, e, 10)), c = ap(inv3(h), ...q), medio = (a, b) => (Math.min(...a) + Math.max(...b)) / 2;
+  const dx = c[0] - medio(I.map(i => i.x), I.map(i => i.x + i.w)), dy = c[1] - medio(I.map(i => i.y), I.map(i => i.y + i.h)), corre = L => L.map(([x, y]) => [x + dx, y + dy]);
+  I.forEach(i => { i.x += dx; i.y += dy; }); m.items.push(...I);
+  con(p, () => t.rutas.filter(r => DE_CANAL[r.k] && r.pts.length > 1).forEach(r => M.tender(DE_CANAL[r.k], corre(r.pts))));
+  p.rutas.push(...t.rutas.filter(r => !DE_CANAL[r.k]).map(r => ({ ...r, pts: corre(r.pts).map(z => ap(h, ...z).slice(0, 2)) })));
+  return true;
 }
 /* Convierte la hoja. Necesita la escala de una línea. Las líneas CC y CA quedan unidas a los equipos que tocan; las
    subterráneas, la tierra y las líneas libres siguen como están. Devuelve cuántas cambiaron de recorrido, o null si no se pudo. */
