@@ -78,6 +78,13 @@ export function pintarMuro(g, p, V, foto, { mmPx, leyenda = true } = {}) {
   try { con(p, () => M.dibujar(g, null, false)); } finally { g.restore(); }
 }
 
+/* Frente de cada equipo del muro en px de la foto, [{ i, q: 4 esquinas }]: render.js pone ahí nombres y medidas */
+export function frentesMuro(p, foto) {
+  if (!tieneMuro(p) || !foto(p.img)) return [];
+  asegurarMuro(p); if (!p.muro.cal) return [];
+  FOTO = src => src ? foto(src) || undefined : undefined; return con(p, M.frentes);
+}
+
 /* ---------- Pasar una hoja de antes al muro ---------- */
 const DE_CANAL = { cc: 'dc', ca: 'ac' };
 /* Lo que cambia al convertir, para avisar antes: líneas que pasan y cuántas suman hoy a las tablas y a la caída de tensión */
@@ -91,6 +98,8 @@ function itemDe(p, e, s) {
   if (e.k === 'inv') i.elegido = true;
   if (e.k === 'bat') i.mod = Math.max(1, Math.min(3, e.mods || 3));
   if (e.ubic) i.ubic = e.ubic;
+  if (T.k === 'caja' || e.etq?.oculta) i.etq = { oculta: true };
+  if (T.k === 'caja') i.verMed = false; else if (e.verMed != null) i.verMed = e.verMed;
   return i;
 }
 /* Pone en el muro un conjunto guardado por el usuario, centrado en el punto q de la foto. false si no trae equipos */

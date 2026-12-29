@@ -1,6 +1,6 @@
 // Pruebas de js/muro/motor.js: emplazamientos, medidas y perspectiva del muro (node scripts/probar-muro.mjs)
 import { crearMuro, MURO_NUEVO, pisoDe } from '../js/muro/motor.js';
-import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, pasarAMuro, resumenPaso, sumarConjunto } from '../js/muro/puente.js';
+import { hojaNormas, hayEnMuro, puntosMuro, extensionMuro, frentesMuro, pasarAMuro, resumenPaso, sumarConjunto } from '../js/muro/puente.js';
 import { conjuntosPara, CONJUNTOS_INCLUIDOS, conjuntoDeHoja } from '../js/conjuntos.js';
 import { asegurarMuro, cambiarEscala } from '../js/muro/hoja.js';
 import { revisarNormas, contextoProyecto, NORMAS_BASE } from '../js/normas.js';
@@ -214,6 +214,17 @@ TABLA.forEach(([nombre], n) => {
   const h = { t: 'mcan:cab-rk' }, p = { muro: { ...MURO_NUEVO(), foto: 'f', cal: true, cw: CW, ch: CH, quad: RECTO.map(q => [...q]) } }, N = crearMuro({ proyecto: () => p, herramienta: () => h, img: () => foto, invSel: () => [], aviso() {}, visor: { d: 1, pintar() {} }, COND: { tri: { de: () => undefined } }, tiene: () => false });
   const a = N.agregar('lc0', { x: 400, y: 200 }), b = N.agregar('cdc', { x: 380, y: 300 }); N.agarra({ x: 400, y: 190 }, 5); N.toca({ x: 400, y: 190 }); const r1 = N.toca({ x: 380, y: 300 }), c = p.muro.cond[0];
   ok(r1 && c?.ty === 'cab' && c.cols === 'rk' && c.a.i === a.id && c.a.s === 'b' && c.b.i === b.id && c.b.s === 't', 'cable con dos clics: sale por abajo del inversor y entra por arriba de la caja', JSON.stringify(c)); ok(!N.cubicacion().length, '  no suma metros de tubo');
+}
+
+// ==================== Nombres y medidas: van por equipo, en «Cotas, etiquetas y textos» ====================
+{
+  const m = muro(RECTO); M.agregar('zona', { x: 200, y: 200 }); const i = M.agregar('lc0', { x: 500, y: 330 }); M.conCajas(i.id); const p = hoja({ muro: m }), F = frentesMuro(p, () => foto), a = F[0].q;
+  ok(F.length === 3 && F[0].i === i && F.every(f => f.q.flat().every(Number.isFinite)), 'cada equipo da su frente en la foto; las zonas no', JSON.stringify(F.map(f => f.i.k)));
+  ok(a[1][0] > a[0][0] && casi(a[0][1], a[1][1], 1e-6) && a[2][1] > a[1][1], '  esquinas en el sentido del reloj, desde arriba a la izquierda', JSON.stringify(a));
+  ok(!i.etq && F.slice(1).every(f => f.i.etq.oculta && f.i.verMed === false), '  las cajas parten sin nombre ni medidas'); ok(!frentesMuro({ ...p, muro: { ...m, cal: false } }, () => foto).length, '  sin escala no hay nombres ni medidas');
+  const viejo = lay => { const q = hoja({ muro: { ...muro(RECTO), lay: { col: true, clr: false, ...lay } } }); M.agregar('lc0', { x: 500, y: 330 }); q.muro = P.muro = { ...P.muro, lay: q.muro.lay }; asegurarMuro(q); return q.muro; };
+  const v0 = viejo({ dim: false, nom: false }), v1 = viejo({ dim: true, nom: true });
+  ok(v0.items[0].etq.oculta && v0.items[0].verMed === false && !v1.items[0].etq?.oculta && v1.items[0].verMed === true && !('nom' in v1.lay) && !('dim' in v1.lay) && v1.lay.col, 'un muro de antes conserva lo que se veía', JSON.stringify([v0, v1]));
 }
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');

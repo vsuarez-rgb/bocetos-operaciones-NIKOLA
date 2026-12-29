@@ -11,7 +11,7 @@
 //   aviso(texto, malo), visor { d, pintar() }, COND.tri.de(), tiene('bat' | 'tri' | 'dos' | 'esq')
 
 export const MATERIALES={emt:'Acero galvanizado',pvc:'PVC gris',bco:'PVC blanco'};
-export const MURO_NUEVO=()=>({foto:null,quad:null,cal:false,cw:300,ch:230,tone:.55,mat:'emt',items:[],cond:[],lay:{col:false,dim:false,clr:false,nom:false},id:1});
+export const MURO_NUEVO=()=>({foto:null,quad:null,cal:false,cw:300,ch:230,tone:.55,mat:'emt',items:[],cond:[],lay:{col:false,clr:false},id:1});
 
 /* ---------- Homografía (la usan también hoja.js y puente.js) ---------- */
 function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];if(Math.abs(A[i][i])<1e-12)return null;for(let r=0;r<n;r++)if(r!==i){const k=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=k*A[i][c];b[r]-=k*b[i]}}return b.map((v,i)=>v/A[i][i])}
@@ -59,7 +59,7 @@ const batH=i=>{const c=CAT[i.c];return c.hd+c.mh*i.mod+c.bs};
 let S={items:[],cond:[],id:1,lay:{}},photo=null,wallMean=[205,205,205],clave='',sel=null,guides=[],drag=null,D=1;
 const alfa=new Map(),imgs=new Proxy({},{get:(_,id)=>{const c=img(id);if(!c)return;if(!alfa.has(id))alfa.set(id,hasA(c));return{el:c,alpha:alfa.get(id)}}});
 const it=id=>S.items.find(i=>i.id===id);
-const mk=(c,x,y,o={})=>{const t=CAT[c],i={id:S.id++,c,k:t.k,n:t.n,x,y,w:t.w,h:t.h,d:t.d,cl:[...(t.cl||[0,0,0,0])],...o};if(t.k==='bat'){i.mod=o.mod||t.mod;i.h=batH(i)}S.items.push(i);return i};
+const mk=(c,x,y,o={})=>{const t=CAT[c],i={id:S.id++,c,k:t.k,n:t.n,x,y,w:t.w,h:t.h,d:t.d,cl:[...(t.cl||[0,0,0,0])],...o};if(t.k==='bat'){i.mod=o.mod||t.mod;i.h=batH(i)}if(t.k==='caja'){i.etq={oculta:true};i.verMed=false}S.items.push(i);return i};
 const mc=(ty,a,b,o={})=>{const c={id:S.id++,ty,a,b,dia:32,mat:S.mat||'emt',m:0,...o};S.cond.push(c);return c};
 const at=(i,s,t=null)=>({i:i.id,s,t}),fr=(x,y)=>({x,y});
 
@@ -245,7 +245,6 @@ const box=i=>[i.x,i.y,i.x+i.w,i.y+i.h],hit2=(a,b,e=.5)=>a[0]<b[2]-e&&a[2]>b[0]+e
 const zoneOf=i=>[i.x-i.cl[0],i.y-i.cl[2],i.x+i.w+i.cl[1],i.y+i.h+i.cl[3]];
 function conflicts(){const o=[];S.items.forEach(a=>{if(!MAIN[a.k]&&a.k!=='zona')return;S.items.forEach(b=>{if(a===b)return;const zb=a.k==='zona';if(!MAIN[b.k]&&!(zb&&b.k!=='zona'))return;if(hit2(zoneOf(a),box(b)))o.push([a,b])})});return o}
 function chip(x,y,t,k,bg='rgba(255,255,255,.94)',fg='#082537'){g.font=`600 ${12*k}px Montserrat,Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(t).width+12*k,h=20*k;g.fillStyle=bg;g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,5*k);g.fill();g.fillStyle=fg;g.fillText(t,x,y+.5*k)}
-function cota(a,b,t,k,z){const p=P(...a,z),q=P(...b,z),l=Math.hypot(q[0]-p[0],q[1]-p[1]);if(l<4)return;const u=[(q[0]-p[0])/l,(q[1]-p[1])/l];const dr=()=>{g.beginPath();g.moveTo(...p);g.lineTo(...q);[p,q].forEach(e=>{g.moveTo(e[0]-u[1]*6*k,e[1]+u[0]*6*k);g.lineTo(e[0]+u[1]*6*k,e[1]-u[0]*6*k)});g.stroke()};g.strokeStyle='rgba(8,37,55,.7)';g.lineWidth=4*k;dr();g.strokeStyle='#fff';g.lineWidth=1.8*k;dr();chip((p[0]+q[0])/2,(p[1]+q[1])/2,t,k)}
 function hatch(i,c,k){const b=zoneOf(i),o=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]];g.save();fill(o,0,c+'2e');path(o,0);g.clip();g.beginPath();for(let s=b[0]-(b[3]-b[1]);s<b[2];s+=9){const p=P(s,b[3]),q=P(s+b[3]-b[1],b[1]);g.moveTo(...p);g.lineTo(...q)}g.strokeStyle=c+'88';g.lineWidth=1*k;g.stroke();g.restore();g.setLineDash([7*k,5*k]);line(o,0,c,1.8*k);g.setLineDash([])}
 function lineaPiso(k){const y=pisoDe(S);if(y===null)return;const X=S.items.flatMap(i=>[i.x,i.x+i.w]),a=Math.min(0,...X)-10,b=Math.max(S.cw,...X)+10,p=P(a,y),q=P(b,y),t=()=>{g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()};
  g.strokeStyle='rgba(8,37,55,.6)';g.lineWidth=3.4*k;t();g.setLineDash([10*k,5*k]);g.strokeStyle='#fff';g.lineWidth=1.6*k;t();g.setLineDash([]);
@@ -263,8 +262,6 @@ function scene(k,edit){
  vis.forEach(i=>{if(i.fotoId&&imgs[i.fotoId]&&imgs[i.fotoId].alpha)return;const o=rr(i.x,i.y,i.w,i.h,radOf(i)),q=kAt(i.x+i.w/2,i.y+i.h/2),d=i.d;shadow(o,q,d*.22,d*.42,d*.9,.36);shadow(o,q,.4,.9,1.8,.5)});
  S.cond.filter(c=>c.ty!=='cab').forEach(c=>cond(c));S.cond.filter(c=>c.ty==='cab').forEach(c=>cond(c));
  [...vis].sort((a,b)=>(a.k==='bpc'?0:1)-(b.k==='bpc'?0:1)).forEach(item);
- if(S.lay.dim)vis.forEach(i=>{if(i.k==='caja')return;cota([i.x,i.y-5],[i.x+i.w,i.y-5],f1(i.w)+' cm',k,i.d);if(i.h>16)cota([i.x-5,i.y],[i.x-5,i.y+i.h],f1(i.h)+' cm',k,i.d)});
- if(S.lay.nom)vis.forEach(i=>{if(i.k==='caja')return;const p=P(i.x+i.w/2,i.y+(i.k==='bpc'?i.h/2:i.h*.78),i.d);chip(p[0],p[1],i.n,k,'rgba(8,37,55,.92)','#fff')});
  return cf;
 }
 const small=(el,m=1800)=>{const k=Math.min(1,m/Math.max(el.width,el.height)),c=document.createElement('canvas');c.width=el.width*k;c.height=el.height*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);return c};
@@ -371,9 +368,11 @@ function dibujar(c,im,edita){
  if(edita&&(msg||bad))chip(W/2,24*D,msg||bad,D,msg?'#FAB704':'#B42318',msg?'#082537':'#fff');
  g.restore()}
 const textoConflicto=([a,b])=>a.k==='zona'?`${b.n} invade ${a.n.toLowerCase()}`:hit2(box(a),box(b))?`${a.n} y ${b.n} se superponen`:`${b.n} invade la holgura de ${a.n}`;
-function imagen(im,tecnica){ // foto a tamaño completo, con los equipos dibujados en alta resolución
- const L=Math.max(im.width,im.height);let s=tecnica?2200/L:clamp(2800/L,1,3);s=Math.min(s,Math.sqrt(16e6/(im.width*im.height)));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.setTransform(s,0,0,s,0,0);const m=proyecto().muro,l=m.lay;if(tecnica)m.lay={...l,dim:true,nom:true};try{dibujar(x,im,false)}finally{m.lay=l}return c}
+function imagen(im){ // foto a tamaño completo, con los equipos dibujados en alta resolución
+ const L=Math.max(im.width,im.height);let s=clamp(2800/L,1,3);s=Math.min(s,Math.sqrt(16e6/(im.width*im.height)));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.setTransform(s,0,0,s,0,0);dibujar(x,im,false);return c}
 function cubicacion(){S=proyecto().muro;const r={};S.cond.forEach(c=>{if(c.ty==='cab')return;const p=route(c);if(!p)return;const k=c.ty+c.dia,o=r[k]||(r[k]={ty:c.ty,dia:+c.dia,l:0,b:0});for(let j=1;j<p.pts.length;j++)o.l+=Math.hypot(p.pts[j][0]-p.pts[j-1][0],p.pts[j][1]-p.pts[j-1][1]);o.b+=p.pts.length-2});return Object.values(r)}
+// Frente de cada equipo en px de la foto (arriba izq., arriba der., abajo der., abajo izq.): ahí van su nombre y sus medidas (render.js)
+function frentes(){if(!prep())return[];return S.items.filter(i=>i.k!=='zona').map(i=>({i,q:[[i.x,i.y],[i.x+i.w,i.y],[i.x+i.w,i.y+i.h],[i.x,i.y+i.h]].map(r=>P(...r,i.d))}))}
 // Largo de cada cable a la vista que llega a un inversor, en cm
 function colas(){S=proyecto().muro;const inv=e=>it(e.i)?.k==='inv';return S.cond.filter(c=>c.ty==='cab'&&(inv(c.a)||inv(c.b))).map(c=>({c,pts:route(c)?.pts})).filter(r=>r.pts)}
 // Recorrido de cada canalización (sin los cables a la vista), en cm
@@ -394,5 +393,5 @@ const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
 function enderezar(src,q,i){const M=Math.min(1100,Math.max(src.width,src.height)),k=M/Math.max(i.w,i.h),w=Math.round(i.w*k),h=Math.round(i.h*k),hm=homog([[0,0],[w,0],[w,h],[0,h]],q),sd=src.getContext('2d').getImageData(0,0,src.width,src.height),a=sd.data,W=src.width,o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d'),im=x.createImageData(w,h),d=im.data;
  for(let Y=0,n=0;Y<h;Y++)for(let X=0;X<w;X++,n+=4){const s=ap(hm,X+.5,Y+.5),u=clamp(s[0]-.5,0,W-1.001),v=clamp(s[1]-.5,0,src.height-1.001),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=(iy*W+ix)*4,r=iy<src.height-1?W*4:0,t=ix<W-1?4:0;for(let c=0;c<4;c++)d[n+c]=(a[j+c]*(1-fx)+a[j+t+c]*fx)*(1-fy)+(a[j+r+c]*(1-fx)+a[j+r+t+c]*fx)*fy}
  x.putImageData(im,0,0);return{c:o,al:hasA(o)}}
-return{CAT,CIR,MAIN,f1,radOf,convex,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
+return{CAT,CIR,MAIN,f1,radOf,convex,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
 }

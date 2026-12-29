@@ -6,7 +6,7 @@
 import { $, $$, esc, fmt, parseNum, uid, clone, dist, lerp, rotP, centroid, pointInPoly, distSeg, edgeAngle, anguloBordeCercano, ic, toast, descargar } from './util.js';
 import { PANELES, INVERSORES, ZONAS, EQUIPOS, CANAL, CAPAS, ESTADOS, COLORES_STRING, COLORES_DEFINIDOS, COLORES_LIBRES, COLORES_USUARIO, cargarColoresUsuario, guardarColoresUsuario, GAP_FILA, MODELOS_EQUIPO, idModelo, modeloPorId, cargarEquiposUsuario } from './catalogo.js';
 import { esReal, simboloCuadrado, nPanelesFig, inclPanelesDe, vistaEq, escala, droneGSD, calcular, calcStrings, calcCA, repararStrings, dirBaja, panelDe, inversorDe, zonaPoly, geomTecho, geomBloque, girarV, largoM, nombreString, medidaEquipo, tamEquipoPx, altoTextoPx, perfilesDe, rielesDe, retiroDe, retiroGeneral } from './geom.js';
-import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed } from './render.js';
+import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaDoble, mediaPerfil, radioBurbuja, NOMBRE_FORMA, esCerrada, rectDe, esquinasMed, idEtq, medidaVisible } from './render.js';
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
@@ -326,7 +326,11 @@ function gruposPaso() {
       { id: 'estr', tecla: 'U', vs: ['riel', 'perfil'].map(k => vr('ruta', CANAL[k].n, icLinea(CANAL[k].c), '', `${CANAL[k].corto} a mano: clic en cada punto, Enter o doble clic termina`, { rutaK: k })) },
       { id: 'norte', vs: [norte] }];
     case 'strings': return [{ id: 'str', vs: [vr('str', 'Asignar paneles', ic('string', 20), 'ST', 'Clic en un panel lo agrega o quita del string activo · ventana para varios')] }];
-    case 'equipos': { if (enMuro()) return []; const pend = normasHoja();
+    case 'equipos': { if (enMuro()) { if (!p.img) return []; const H = MV.herramientas(), arma = (L, ayuda) => L.map(x => ({ ...(x.act ? va(x.act, x.n, ICO_CONJ, '', ayuda) : vr(x.tool, x.n, x.linea ? icLinea(x.linea, 0) : icEq(x.col, x.t), '', ayuda)), sec: x.sec }));
+      return [{ id: 'mcanal', tecla: 'R', vs: arma(H.canal, 'Clic en el origen y después en el destino. Queda unida a los equipos y se reacomoda al moverlos') },
+        { id: 'mequipo', tecla: 'E', vs: arma(H.equipos, 'Clic en el muro donde va. Después puedes cambiar su modelo y sus medidas') },
+        { id: 'mconj', vs: arma(H.conjuntos, 'Pone el conjunto guardado al centro de la vista') }].filter(g => g.vs.length); }
+      const pend = normasHoja();
       return [
         { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
         { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
@@ -364,6 +368,11 @@ function usarVariante(x) {
   if (x.act && x.act.startsWith('in-')) { accionInforme(x.act, { dataset: { k: x.k } }); refrescarTools(); return; }   // paso Informe: insertar bloques
   if (x.act === 'zext') { ajustarVista(); dibujarTodo(); return; }
   if (x.act === 'borrar') { borrarSel(); return; }
+  if (/^m(pon|can|conj):/.test(x.tool || x.act || '')) {   // muro de equipos
+    if (!E.p.muro?.cal) return toast('Primero define la escala del muro, en el paso Escala');
+    if (x.act) { MV.accion('muro-conj', { dataset: { k: x.act.slice(6) } }); render(); return; }
+    MV.limpiar(); E.sel = null;
+  }
   Object.assign(E, x.set || {}); E.tool = x.tool; E.temp = null; E.D = null;
   render(); pista();
   const PR = { cota: 'COTA  Precise el primer punto:', medir: 'DIST  Precise el primer punto:', cortar: 'CORTA  Clic en el tramo que se quita (Shift+clic parte la línea):', figura: `${(NOMBRE_FORMA[E.figK] || '').toUpperCase()}  Precise el primer punto:` };
@@ -380,7 +389,7 @@ function abrirFlyout(b) {
   cerrarFlyout(); quitarTip(); const g = grupoPorId(b.dataset.k); if (!g || g.vs.length < 2) return;
   const r = b.getBoundingClientRect(), cur = varianteDe(g), d = document.createElement('div');
   d.className = 'flyout'; d.id = 'flyout'; d.setAttribute('role', 'menu'); d.setAttribute('aria-label', varianteDe(g).n);
-  d.innerHTML = g.vs.map(x => `<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
+  d.innerHTML = g.vs.map((x, i) => `${x.sec && x.sec !== g.vs[i - 1]?.sec ? `<div class="fly-t">${esc(x.sec)}</div>` : ''}<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
   $('#app').appendChild(d);
   d.style.left = r.right + 6 + 'px'; d.style.top = Math.max(8, Math.min(r.top, innerHeight - d.offsetHeight - 8)) + 'px';
   d.addEventListener('keydown', ev => {
@@ -785,8 +794,9 @@ function gripEn(q) {
   if (s.t === 'ref' && E.p.ref) { if (dist(E.p.ref.a, q) < d) return { obj: E.p.ref, k: 'a' }; if (dist(E.p.ref.b, q) < d) return { obj: E.p.ref, k: 'b' }; }
   return null;
 }
-const listaEtq = of => of === 'equipo' ? E.p.equipos : of === 'string' ? E.p.strings : of === 'incl' ? E.p.roofs : of === 'inclb' ? E.p.roofs.flatMap(r => r.bloques || []) : of === 'zona' ? E.p.zonas : E.p.rutas;
-const duenoEtq = s => s && s.t === 'etq' ? listaEtq(s.of).find(x => x.id === s.id) : null;
+const listaEtq = of => of === 'equipo' ? E.p.equipos : of === 'string' ? E.p.strings : of === 'incl' ? E.p.roofs : of === 'inclb' ? E.p.roofs.flatMap(r => r.bloques || []) : of === 'zona' ? E.p.zonas : of === 'muro' ? itemsMuro(E.p) : E.p.rutas;
+const itemsMuro = p => (p.muro?.items || []).filter(i => i.k !== 'zona');
+const duenoEtq = s => s && s.t === 'etq' ? listaEtq(s.of).find(x => idEtq(s.of, x) === s.id) : null;
 function etqEn(q) { const sq = aPant(q); return [...(E.hits || [])].reverse().find(h => h.t === 'etq' && sq[0] >= h.caja[0] && sq[0] <= h.caja[2] && sq[1] >= h.caja[1] && sq[1] <= h.caja[3]); }
 function objetoEn(q) {
   if (E.step === 'etiquetas') { const et = etqEn(q); if (et) return { t: 'etq', of: et.of, id: et.id };
@@ -1369,7 +1379,7 @@ function ejecutar(v) {
   if (['DIST', 'DI', 'MEDIR'].includes(k)) { E.tool = 'medir'; E.temp = null; render(); pista(); prompt('DIST  Precise el primer punto:'); return; }
   if (['TEXTO', 'T', 'TX'].includes(k)) return herr('texto');
   if (k === 'NORTE') return herr('norte');
-  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde el panel de la derecha.'); }
+  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde la barra de la izquierda (clic sostenido muestra la lista).'); }
   if (['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB'].includes(k)) { if (['CC', 'CA', 'SUB'].includes(k)) E.rutaK = k.toLowerCase(); return herr('ruta', 'equipos'); }
   if (['EQUIPO', 'EQ', 'INV'].includes(k)) return herr('equipo', 'equipos');
   if (['BORRAR', 'B', 'E', 'SUPR'].includes(k)) return borrarSel();
@@ -1413,7 +1423,7 @@ function borrarSel() {
 }
 
 /* ---------- Pasos ---------- */
-function irPaso(k) { cerrarRapido(); MV.limpiar(); E.step = k; E.tool = HERR_DEF[k]; herrMuro(); E.temp = null; E.D = null; if (k !== 'paneles' && E.sel && E.sel.t === 'bloque') E.sel = null; if (!['techos', 'paneles'].includes(k) && E.sel && E.sel.t === 'roof') E.sel = null; render(); pista(); programarGuardado(); }
+function irPaso(k) { cerrarRapido(); MV.limpiar(); E.step = k; E.tool = HERR_DEF[k]; herrMuro(); E.temp = null; E.D = null; if (k !== 'paneles' && E.sel && E.sel.t === 'bloque') E.sel = null; if (!['techos', 'paneles'].includes(k) && E.sel && E.sel.t === 'roof') E.sel = null; if (k !== 'etiquetas' && E.sel && E.sel.t === 'etq' && E.sel.of === 'muro') E.sel = null; /* ahí no se ve */ render(); pista(); programarGuardado(); }
 function textoPista() {
   const p = E.p, t = E.tool;
   if (enMuro() && (t === 'sel' || HERR_MURO.test(t))) return MV.pistaTxt();
@@ -1650,22 +1660,22 @@ function panel() {
     // los elementos (zonas) no llevan nombre salvo que se pida: su etiqueta se enciende con etq.ver
     const ocultaEtq = (of, x) => of === 'zona' ? !(x.etq && x.etq.ver) : !!(x.etq && x.etq.oculta);
     const grupo = (of, titulo, xs, nombre) => xs.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="etq-ojo-grupo" data-of="${of}" title="${xs.every(x => ocultaEtq(of, x)) ? 'Mostrar todas' : 'Quitar todas'}">${ic(xs.every(x => ocultaEtq(of, x)) ? 'eyeoff' : 'eye', 14)}</button>${titulo}</div><div class="lista etq-lista">${xs.map((x, i) => { const oc = of === 'zona' ? !(x.etq && x.etq.ver) : x.etq && x.etq.oculta;
-      return `<div class="etq-f${E.sel && E.sel.t === 'etq' && E.sel.id === x.id ? ' on' : ''}"><button class="etq-ojo" data-act="etq-ojo" data-of="${of}" data-id="${x.id}" title="${oc ? 'Mostrar' : 'Quitar'}">${ic(oc ? 'eyeoff' : 'eye', 14)}</button><button class="etq-n" data-act="etq-sel" data-of="${of}" data-id="${x.id}" ${oc ? 'disabled' : ''}>${esc(nombre(x, i))}</button></div>`; }).join('')}</div>` : '';
-    const nEq = x => x.rotulo || EQUIPOS[x.k]?.n || 'Equipo', nRt = x => x.etqTxt || CANAL[x.k]?.corto || 'Canalización', nSt = (x, i) => x.etqTxt || `String ${i + 1}`;
+      return `<div class="etq-f${E.sel && E.sel.t === 'etq' && E.sel.id === idEtq(of, x) ? ' on' : ''}"><button class="etq-ojo" data-act="etq-ojo" data-of="${of}" data-id="${idEtq(of, x)}" title="${oc ? 'Mostrar' : 'Quitar'}">${ic(oc ? 'eyeoff' : 'eye', 14)}</button><button class="etq-n" data-act="etq-sel" data-of="${of}" data-id="${idEtq(of, x)}" ${oc ? 'disabled' : ''}>${esc(nombre(x, i))}</button></div>`; }).join('')}</div>` : '';
+    const nEq = x => x.rotulo || EQUIPOS[x.k]?.n || 'Equipo', nMu = x => x.etqTxt || x.n, muro = itemsMuro(p), nRt = x => x.etqTxt || CANAL[x.k]?.corto || 'Canalización', nSt = (x, i) => x.etqTxt || `String ${i + 1}`;
     E.proyecto.etqVisto = true;
     h += caja('Etiquetas', `${rango('hoja.tamEtq', Math.round((p.tamEtq || 1) * 100), 20, 800, 'Tamaño de todas las etiquetas', ' %')}
       ${p.strings.length ? rango('hoja.tamNumStr', Math.round((p.tamNumStr || 1) * 100), 30, 300, 'Tamaño de los números de string en los paneles', ' %') : ''}
       ${p.strings.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.encerrar" ${p.encerrarStrings === true ? 'checked' : ''}> Encerrar los strings (contorno de color)</label>` : ''}
       ${p.roofs.some(r => r.closed) ? `<label class="chk"><input type="checkbox" data-campo="hoja.contornos" ${p.mostrarContornos ? 'checked' : ''}> Mostrar el contorno de los techos</label>` : ''}
-      ${grupo('equipo', 'Equipos', p.equipos, nEq)}${grupo('ruta', 'Canalizaciones', p.rutas, nRt)}${grupo('string', 'Strings', p.strings, nSt)}
+      ${grupo('equipo', 'Equipos', p.equipos, nEq)}${grupo('muro', 'Equipos del muro', muro, nMu)}${grupo('ruta', 'Canalizaciones', p.rutas, nRt)}${grupo('string', 'Strings', p.strings, nSt)}
       ${p.zonas.length ? `<div class="sub sub-ojo"><button class="etq-ojo" data-act="zona-ojo-todas" title="${p.zonas.every(z => z.oculta) ? 'Mostrar todas' : 'Ocultar todas'}">${ic(p.zonas.every(z => z.oculta) ? 'eyeoff' : 'eye', 14)}</button>Zonas en el dibujo</div><div class="lista etq-lista">${p.zonas.map(z => `<div class="etq-f"><button class="etq-ojo" data-act="zona-ojo" data-id="${z.id}" title="${z.oculta ? 'Mostrar la zona' : 'Ocultar la zona (sigue sin dejar poner paneles)'}">${ic(z.oculta ? 'eyeoff' : 'eye', 14)}</button><span class="etq-n" style="cursor:default${z.oculta ? ';text-decoration:line-through;opacity:.6' : ''}">${esc(z.txt || z.etqTxt || (ZONAS[z.k] || ZONAS.obs).n)}</span></div>`).join('')}</div><p class="mut">Una zona oculta no sale en el dibujo ni en los planos, pero igual no deja poner paneles. En el paso Elementos se ve tenue para editarla.</p>` : ''}
       ${grupo('zona', 'Elementos (su nombre, si quieres ponerlo)', p.zonas.filter(z => !z.oculta), x => x.etqTxt || (ZONAS[x.k] || ZONAS.obs).n)}
       ${p.zonas.length ? `<label class="chk"><input type="checkbox" data-campo="hoja.nombreDentro" ${p.nombreDentro ? 'checked' : ''}> Nombre dentro del área, en su color (si cabe; si no, va como etiqueta)</label>` : ''}
       ${grupo('incl', 'Inclinación de los paneles (techos automáticos)', p.roofs.filter(r => r.closed && r.modo !== 'manual' && inclPanelesDe(r)), x => x.etqTxt || `Techo ${p.roofs.indexOf(x) + 1} · ${inclPanelesDe(x)}º`)}
       ${grupo('inclb', 'Inclinación de cada bloque', p.roofs.flatMap(r => (r.bloques || []).filter(b => b.id && (b.incl != null ? b.incl : inclPanelesDe(r))).map(b => ({ id: b.id, etq: b.etq, etqTxt: b.etqTxt, incl: b.incl, _r: r }))), x => x.etqTxt || `Bloque · ${x.incl != null ? x.incl : inclPanelesDe(x._r)}º`)}
-      ${!p.equipos.length && !p.rutas.length && !p.strings.length ? `<p class="mut">${tieneMuro(p) ? 'Los nombres y medidas de los equipos del muro se muestran desde el paso Equipos, en «Vista e imagen».' : 'Esta hoja no tiene equipos, canalizaciones ni strings.'}</p>` : ''}`);
-    const reales = p.equipos.filter(x => esReal(p, x)), medVis = x => x.verMed === true || (x.verMed !== false && p.verMedidas);
-    if (reales.length) h += caja('Medidas de los equipos', `<div class="lista etq-lista">${reales.map(x => `<div class="etq-f"><button class="etq-ojo" data-act="med-ojo" data-id="${x.id}" title="${medVis(x) ? 'Ocultar' : 'Mostrar'} sus medidas">${ic(medVis(x) ? 'eye' : 'eyeoff', 14)}</button><span class="etq-n" style="cursor:default">${esc(x.rotulo || EQUIPOS[x.k]?.n || 'Equipo')}</span></div>`).join('')}</div>`);
+      ${!p.equipos.length && !muro.length && !p.rutas.length && !p.strings.length ? '<p class="mut">Esta hoja no tiene equipos, canalizaciones ni strings.</p>' : ''}`);
+    const conMed = [...p.equipos.filter(x => esReal(p, x)).map(x => ({ x, of: 'equipo', n: nEq(x) })), ...muro.map(x => ({ x, of: 'muro', n: x.n }))], algMed = conMed.some(q => medidaVisible(p, q.x));
+    if (conMed.length) h += caja('Medidas de los equipos', `<div class="sub sub-ojo"><button class="etq-ojo" data-act="medidas-todas" data-k="${algMed ? 0 : 1}" title="${algMed ? 'Quitar todas' : 'Mostrar todas'}">${ic(algMed ? 'eye' : 'eyeoff', 14)}</button>Ancho y alto, en mm</div><div class="lista etq-lista">${conMed.map(({ x, of, n }) => `<div class="etq-f"><button class="etq-ojo" data-act="med-ojo" data-of="${of}" data-id="${idEtq(of, x)}" title="${medidaVisible(p, x) ? 'Ocultar' : 'Mostrar'} sus medidas">${ic(medidaVisible(p, x) ? 'eye' : 'eyeoff', 14)}</button><span class="etq-n" style="cursor:default">${esc(n)}</span></div>`).join('')}</div>`);
     h += caja('Cotas y textos', `${rango('hoja.tamCotas', Math.round((p.tamCotas || 1) * 100), 30, 300, 'Tamaño del texto de las cotas', ' %')}
       ${p.cotas.length ? `<div class="lista">${p.cotas.map(c => `<button class="li" data-act="sel-obj" data-t="cota" data-id="${c.id}" aria-pressed="${E.sel && E.sel.id === c.id}"><b>Cota</b><span>${esc(textoCota(p, c))}</span></button>`).join('')}</div>` : ''}
       ${p.textos.length ? `<div class="lista">${p.textos.map(t => `<button class="li" data-act="sel-obj" data-t="texto" data-id="${t.id}" aria-pressed="${E.sel && E.sel.id === t.id}"><b>Texto</b><span>${esc(t.s)}</span></button>`).join('')}</div>` : ''}`);
@@ -1763,7 +1773,7 @@ function propsSel(s, { num, rango, seg }) {
     s.items.forEach(x => { c[x.t] = (c[x.t] || 0) + 1; });
     return `<p class="mut">${Object.entries(c).map(([t, n]) => `${n} ${N[t] || t}`).join(' · ')}</p><p class="mut">Arrastra cualquiera para mover todo junto. Mayús + clic suma o quita uno. Supr borra todo lo elegido.</p>${del}`; }
   if (s.t === 'etq') { const ow = duenoEtq(s); if (!ow) return ''; const et = ow.etq || {};
-    const txt = s.of === 'equipo' ? (ow.rotulo || '') : (ow.etqTxt || ''), ph = s.of === 'incl' || s.of === 'inclb' ? 'Inclinación (ej: 15º)' : s.of === 'equipo' ? EQUIPOS[ow.k]?.n : s.of === 'zona' ? (ZONAS[ow.k] || ZONAS.obs).n : s.of === 'string' ? `String ${p.strings.indexOf(ow) + 1}` : CANAL[ow.k]?.corto;
+    const txt = s.of === 'equipo' ? (ow.rotulo || '') : (ow.etqTxt || ''), ph = s.of === 'incl' || s.of === 'inclb' ? 'Inclinación (ej: 15º)' : s.of === 'equipo' ? EQUIPOS[ow.k]?.n : s.of === 'muro' ? ow.n.toUpperCase() : s.of === 'zona' ? (ZONAS[ow.k] || ZONAS.obs).n : s.of === 'string' ? `String ${p.strings.indexOf(ow) + 1}` : CANAL[ow.k]?.corto;
     return `<label class="f"><span>Texto</span><input class="in" data-campo="etq.txt" value="${esc(txt)}" placeholder="${esc(ph || '')}"></label>
       ${rango('etq.tam', Math.round((et.tam || 1) * 100), 20, 1000, 'Tamaño', ' %')}
       <label class="chk"><input type="checkbox" data-campo="etq.fijo" ${et.fijo ? 'checked' : ''}> Fija (no se mueve con el mouse)</label>
@@ -1933,20 +1943,20 @@ document.addEventListener('click', ev => {
     case 'config': abrirConfig(b.dataset.k || 'normas'); break;
     case 'relleno': E.rellenoK = k; E.tool = 'relleno'; E.temp = null; render(); pista(); break;
     case 'guia-quitar': { const t = E.sel && p.textos.find(x => x.id === E.sel.id); if (t) { antes(); delete t.guia; despues(); } break; }
-    case 'medidas-todas': { antes(); const on = b.dataset.k === '1'; p.verMedidas = on; p.equipos.forEach(x => { delete x.verMed; delete x.sinMed; }); despues(); break; }
-    case 'med-ojo': { const e2 = p.equipos.find(x => x.id === b.dataset.id); if (!e2) break; antes(); const visible = e2.verMed === true || (e2.verMed !== false && p.verMedidas); e2.verMed = !visible; if (!visible) delete e2.sinMed; despues(); break; }
+    case 'medidas-todas': { antes(); const on = b.dataset.k === '1'; p.verMedidas = on; [...p.equipos, ...itemsMuro(p)].forEach(x => { delete x.verMed; delete x.sinMed; }); despues(); break; }
+    case 'med-ojo': { const e2 = b.dataset.of === 'muro' ? duenoEtq({ t: 'etq', of: 'muro', id: b.dataset.id }) : p.equipos.find(x => x.id === b.dataset.id); if (!e2) break; antes(); const visible = medidaVisible(p, e2); e2.verMed = !visible; if (!visible) delete e2.sinMed; despues(); break; }
     case 'etq-sel': E.sel = { t: 'etq', of: b.dataset.of, id: b.dataset.id }; panel(); dibujarTodo(); break;
     case 'sel-obj': E.sel = { t: b.dataset.t, id: b.dataset.id }; panel(); dibujarTodo(); break;
-    case 'etq-ojo': { const ow = listaEtq(b.dataset.of).find(x => x.id === b.dataset.id); if (!ow) break; antes(); const et = (ow.etq ||= {});
+    case 'etq-ojo': { const ow = duenoEtq({ t: 'etq', of: b.dataset.of, id: b.dataset.id }); if (!ow) break; antes(); const et = (ow.etq ||= {});
       if (b.dataset.of === 'zona') { if (et.ver) { delete et.ver; if (E.sel && E.sel.id === ow.id) E.sel = null; } else et.ver = true; }
-      else { et.oculta = !et.oculta; if (!et.oculta && E.sel && E.sel.id === ow.id) E.sel = null; } despues(); break; }
+      else { et.oculta = !et.oculta; if (et.oculta && E.sel && E.sel.id === b.dataset.id) E.sel = null; } despues(); break; }
     case 'zona-ojo': { const z = p.zonas.find(x => x.id === b.dataset.id); if (!z) break; antes(); if (z.oculta) delete z.oculta; else { z.oculta = true; if (E.sel && E.sel.id === z.id) E.sel = null; } despues(); break; }
     case 'zona-ojo-todas': { if (!p.zonas.length) break; antes(); const mostrar = p.zonas.every(z => z.oculta); p.zonas.forEach(z => { if (mostrar) delete z.oculta; else z.oculta = true; }); despues(); break; }
     case 'etq-ojo-grupo': { const of = b.dataset.of, xs = of === 'inclb' ? p.roofs.flatMap(r => (r.bloques || []).filter(x => x.id)) : of === 'incl' ? p.roofs.filter(r => r.closed && r.modo !== 'manual') : listaEtq(of); if (!xs.length) break; antes();
       const oc = x => of === 'zona' ? !(x.etq && x.etq.ver) : !!(x.etq && x.etq.oculta), mostrar = xs.every(oc);
       xs.forEach(x => { const et = (x.etq ||= {}); if (of === 'zona') { if (mostrar) et.ver = true; else delete et.ver; } else if (mostrar) delete et.oculta; else et.oculta = true; });
       if (!mostrar && E.sel && E.sel.t === 'etq' && E.sel.of === of) E.sel = null; despues(); break; }
-    case 'etq-todas': { antes(); const k2 = b.dataset.k; [...p.equipos, ...p.rutas, ...p.strings, ...p.roofs, ...p.roofs.flatMap(r => r.bloques || [])].forEach(x => { const et = (x.etq ||= {}); if (k2 === 'ver') delete et.oculta; if (k2 === 'quitar') et.oculta = true; if (k2 === 'lugar') { delete et.dx; delete et.dy; } });
+    case 'etq-todas': { antes(); const k2 = b.dataset.k; [...p.equipos, ...itemsMuro(p), ...p.rutas, ...p.strings, ...p.roofs, ...p.roofs.flatMap(r => r.bloques || [])].forEach(x => { const et = (x.etq ||= {}); if (k2 === 'ver') delete et.oculta; if (k2 === 'quitar') et.oculta = true; if (k2 === 'lugar') { delete et.dx; delete et.dy; } });
       p.zonas.forEach(z => { if (k2 === 'quitar' && z.etq) delete z.etq.ver; if (k2 === 'lugar' && z.etq) { delete z.etq.dx; delete z.etq.dy; } }); E.sel = null; despues(); break; }
     case 'hoja-renombrar': renombrarHoja(); break;
     case 'hoja-duplicar': duplicarHoja(); break;
