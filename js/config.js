@@ -53,7 +53,7 @@ function vistaNormas() {
 }
 function tarjeta(n) {
   const i = C.normas.indexOf(n), base = esBase(n), tipo = n.tipo;
-  const eqs = TIPOS_EQ().concat([['inv', EQUIPOS.inv]]), cans = Object.entries(CANAL).filter(([, X]) => !X.riel && !X.libre);
+  const eqs = TIPOS_EQ().concat([['inv', EQUIPOS.inv]]), cans = [...Object.entries(CANAL).filter(([, X]) => !X.riel && !X.libre), ['cab', { corto: 'Cable a la vista (muro)' }]];
   const usaMin = ['montaje', 'alturaSup', 'alturaInf', 'altCentro', 'libre', 'canalMin'].includes(tipo), usaMax = ['montaje', 'alturaSup', 'altCentro', 'largoMax'].includes(tipo);
   const num = (k, l, u) => `<label class="f mini"><span>${l}</span><span class="fi"><input class="in" data-nn="${k}" value="${n[k] ?? ''}" inputmode="decimal"><em>${u}</em></span></label>`;
   return `<article class="cf-n${n.activa === false ? ' off' : ''}" data-i="${i}">

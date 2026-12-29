@@ -29,7 +29,6 @@ Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: 
 
 ## Esperan una decisión
 
-- **Distancia inversor–tablero:** la nota de obra pide 40 cm (láminas de Ops) y los emplazamientos del muro dejan 35. Definir cuál vale.
 - **Espacio libre de LC0 y MAP0** (35 cm a los lados, 30 arriba, 40 abajo): sale de los planos AutoCAD; verificar en el manual.
 - **Bases de estructuras fijas y ajustables.** La primera versión (tipo de montaje con bases, anclajes y flecha «sube») se quitó por compleja. El usuario va a diseñarlas; no retomar sin su diseño. Dependen de esto: el **detalle de montaje** (corte lateral con el ángulo) y la nota de obra «Bases ajustables de 10°–15°».
 - **Dibujos predeterminados de «Montaje y tipo de anclaje»** (`js/detalles.js`, sacados del DWG con `scripts/dwg/detalles.mjs`). Quedan tres preguntas abiertas: (1) dónde está la **estructura triangular** sobre base de hormigón y en qué caso se usa (¿losa o suelo?); hoy toda estructura muestra el corte A-A con bases ajustables; (2) qué **anclaje para losa** se usa; hoy queda el esquema propio (placa con anclaje químico); (3) **tablero monofásico**: el de 3 rieles (500 × 400 × 200) o el de 2 rieles (400 × 300 × 200), según la medida del tablero en la ficha; confirmar que esa regla sirve. La fase del SAVE sale de la potencia del cargador: más de 7,4 kW es SAVE tri.

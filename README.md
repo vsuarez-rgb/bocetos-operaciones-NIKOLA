@@ -37,7 +37,8 @@ En las hojas «Zona de equipos», los equipos y la canalización se dibujan sobr
 1. **Escala** (paso Escala): cuatro esquinas de un rectángulo conocido (sirve para fotos en ángulo) o una línea medida (fotos de frente).
 2. **Nivel de piso** (este y los siguientes, en el paso Equipos): un clic en la foto, o el borde de abajo del rectángulo si llega al suelo. Sin piso no se revisan las alturas de las normas.
 3. **Emplazamiento:** disposiciones de los planos de Ops según el inversor, la batería y la fase. Después se mueve, agrega o quita cada equipo; las holguras se avisan solas.
-4. **Canalización:** se une a los equipos y se reacomoda al moverlos. Sus metros van en una cubicación aparte y **no** entran en las tablas ni en la caída de tensión.
+   También se puede poner cualquier equipo por separado (clic donde va), elegir su modelo, y agregar a un inversor sus cajas y cables.
+4. **Canalización y cables a la vista:** se une a los equipos y se reacomoda al moverlos. Sus metros van en una cubicación aparte y **no** entran en las tablas ni en la caída de tensión.
 5. **Foto real, capas e imagen:** cada equipo puede llevar su foto; el muro sale en el informe y las láminas (en el DXF no).
 
 Las hojas antiguas se abren como siempre; «Pasar a Muro de equipos» las convierte si se pide. Los 4 conjuntos de instalaciones ya no se ofrecen en estas hojas; los conjuntos guardados por cada persona sí. Prueba: `node scripts/probar-muro.mjs`.

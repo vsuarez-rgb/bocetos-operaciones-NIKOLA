@@ -36,9 +36,9 @@ export function notasSugeridas(p) {
   const hayInv = (p.equipos || []).some(e => e.k === 'inv') || hayEnMuro(p, 'inv') || !!p.inversor;
   if (hayInv) {
     const I = inversorDe(p), L = I.libre || {};
-    const lados = L.lados ? cm(L.lados) : 40, abajo = L.abajo ? cm(L.abajo) : null, arriba = L.arriba ? cm(L.arriba) : null;
-    notas.push({ id: 'libre-muro', texto: `Mínimo ${lados} cm de distancia muro–inversor.`, def: true, por: L.lados ? `Espacio libre a los lados del ${I.modelo} (fabricante)` : 'Valor de las láminas de Ops (el inversor no tiene sus espacios en el catálogo)' });
-    notas.push({ id: 'libre-tab', texto: 'Mínimo 40 cm de distancia inversor–tablero.', def: true, por: 'Láminas de Ops' });
+    const lados = L.lados ? cm(L.lados) : 35, abajo = L.abajo ? cm(L.abajo) : null, arriba = L.arriba ? cm(L.arriba) : null;
+    notas.push({ id: 'libre-muro', texto: `Mínimo ${lados} cm de distancia muro–inversor.`, def: true, por: L.lados ? `Espacio libre a los lados del ${I.modelo} (fabricante)` : 'Distancia de los emplazamientos de Ops (el inversor no tiene sus espacios en el catálogo)' });
+    notas.push({ id: 'libre-tab', texto: `Mínimo ${lados} cm de distancia inversor–tablero.`, def: true, por: 'La misma holgura lateral del inversor, como en los emplazamientos del muro' });
     if (arriba || abajo) notas.push({ id: 'libre-vert', texto: `Dejar libres ${[arriba && `${arriba} cm sobre el inversor`, abajo && `${abajo} cm bajo el inversor`].filter(Boolean).join(' y ')}.`, def: true, por: `Espacio libre del ${I.modelo} (fabricante)` });
   }
   const techos = (p.roofs || []).filter(r => r.closed);

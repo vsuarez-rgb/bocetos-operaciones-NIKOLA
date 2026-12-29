@@ -199,5 +199,22 @@ TABLA.forEach(([nombre], n) => {
   ok(p.rutas.length === 1 && casi(p.rutas[0].pts[0][0], 100 + (t.x + t.w / 2) * 2, 1), '  la tierra queda como línea de la hoja', JSON.stringify(p.rutas[0]?.pts)); ok(!sumarConjunto(p, mio, [500, 330]), '  uno sin equipos no hace nada');
 }
 
+// ==================== Equipos uno por uno y cables a la vista ====================
+{
+  const m = muro(RECTO); m.piso = 'base'; Object.keys(M.CAT).forEach(k => M.agregar(k, { x: 500, y: 330 }));
+  ok(m.items.length === Object.keys(M.CAT).length && m.items.every(i => i.w > 0 && i.h > 0 && Number.isFinite(i.y)), 'cualquier equipo del catálogo se puede poner solo');
+  ok(m.items.filter(i => i.k === 'bat').every(i => casi(alPiso(i), 0, 1e-9)), 'una batería suelta se apoya en el piso marcado');
+}
+[['lc0', /LC0/], ['map0', /MAP0/]].forEach(([c, re]) => {
+  const m = muro(RECTO); m.piso = 'base'; const i = M.agregar(c, { x: 500, y: 238 }); ok(M.conCajas(i.id) && m.items.length === 3 && m.cond.filter(x => x.ty === 'cab').length === 5, `${c}: cajas DC y AC con sus cables`, JSON.stringify([m.items.length, m.cond.length]));
+  ok(m.items.slice(1).every(x => x.par === i.id) && !M.conCajas(i.id), '  siguen al inversor y no se repiten'); const p = hoja({ muro: m, inversor: idInv(re) }); ok(!avisos(p).some(a => a.norma.id === 'n-cola'), '  cables de 40 cm o menos', textos(avisos(p)));
+  m.items.slice(1).forEach(x => { x.y += 35; }); const L = avisos(p).filter(a => a.norma.id === 'n-cola'); ok(L.length === 5 && /\d+ cm \(máx\. 40 cm\)/.test(L[0].texto) && puntosMuro(p, L[0].id).length > 2, '  cajas 35 cm más abajo: avisa y marca los cables', textos(L));
+});
+{
+  const h = { t: 'mcan:cab-rk' }, p = { muro: { ...MURO_NUEVO(), foto: 'f', cal: true, cw: CW, ch: CH, quad: RECTO.map(q => [...q]) } }, N = crearMuro({ proyecto: () => p, herramienta: () => h, img: () => foto, invSel: () => [], aviso() {}, visor: { d: 1, pintar() {} }, COND: { tri: { de: () => undefined } }, tiene: () => false });
+  const a = N.agregar('lc0', { x: 400, y: 200 }), b = N.agregar('cdc', { x: 380, y: 300 }); N.agarra({ x: 400, y: 190 }, 5); N.toca({ x: 400, y: 190 }); const r1 = N.toca({ x: 380, y: 300 }), c = p.muro.cond[0];
+  ok(r1 && c?.ty === 'cab' && c.cols === 'rk' && c.a.i === a.id && c.a.s === 'b' && c.b.i === b.id && c.b.s === 't', 'cable con dos clics: sale por abajo del inversor y entra por arriba de la caja', JSON.stringify(c)); ok(!N.cubicacion().length, '  no suma metros de tubo');
+}
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);

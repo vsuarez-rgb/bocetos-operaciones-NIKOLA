@@ -6,7 +6,7 @@ Archivo generado desde `js/normas.js` (24-11-2026). Fuentes: carpeta *05. Legisl
 - **Checklist**: no se pueden medir en el dibujo; se marcan por proyecto en el paso Equipos y canalización.
 - Se editan en la app: lista de proyectos → **Configuración → Normas**.
 
-## Se revisan en el dibujo (14)
+## Se revisan en el dibujo (15)
 
 | Activa | Norma | Proyectos | Origen | Fuente | Nota |
 |---|---|---|---|---|---|
@@ -22,6 +22,7 @@ Archivo generado desde `js/normas.js` (24-11-2026). Fuentes: carpeta *05. Legisl
 | ✔︎ | Canalizaciones: al menos 15 cm del suelo (salvo que vayan a suelo) | Todos los proyectos | Criterio Nikola | Criterio interno Nikola |  |
 | ◻︎ | Tubería a la vista: conveniente a 2,5 m o más | Todos los proyectos | Normativa SEC | Pliego RIC N°04 Conductores y canalizaciones · pto. 7.16.4.8 · p. 58 | La norma dice "conveniente", no obligatorio. Desactivada para no llenar de avisos las bajadas a los equipos. |
 | ✔︎ | CC: 80 m o menos entre el inversor (AFCI) y el último módulo | Fotovoltaico | Normativa SEC | RGR N°02/2024 (instalaciones FV conectadas a red) · pto. 12.4 · p. 29 | Salvo que el fabricante acredite más. Se revisa cada canalización dibujada. |
+| ✔︎ | Cable sin canalizar entre el inversor y su caja, bandeja o tubo: 40 cm o menos | Fotovoltaico | Normativa SEC | RGR N°02/2024 (instalaciones FV conectadas a red) · Cap. 9 · p. 20 y 23 — **verificar punto** | Se mide en los cables a la vista del Muro de equipos. En las otras hojas queda en el checklist. |
 | ✔︎ | Inversor a más de 30 m del tablero: va un tablero FV junto al inversor | Fotovoltaico | Normativa SEC | RGR N°02/2024 (instalaciones FV conectadas a red) · pto. 14.21 · p. 35 | Se revisan las canalizaciones marcadas como tramo «Inversor – TGFV». |
 | ✔︎ | Tablero a más de 30 m del medidor: va un tablero general junto al medidor | Todos los proyectos | Normativa SEC | Pliego RIC N°02 Tableros · pto. 6.5.2 · p. 13 | Se revisan las canalizaciones marcadas como tramo «TG – Empalme». |
 
