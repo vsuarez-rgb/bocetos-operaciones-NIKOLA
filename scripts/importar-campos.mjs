@@ -23,7 +23,7 @@ const catalogos = { modulos: json('catalogos/modulos.json').modulos, inversores:
 
 const t0 = Date.now();
 const libro = await abrirLibro(ruta);
-const { ficha, resumen } = importarCamposAutocad(libro, dic, { archivo: basename(ruta), catalogos });
+const { ficha, resumen } = importarCamposAutocad(libro, dic, { archivo: basename(ruta), catalogos, plantilla: json('plantilla/plantilla.json') });
 const { datos, faltan } = datosProyectoDesdeFicha(ficha, dic, { paneles: PANELES, inversores: INVERSORES });
 
 const base = basename(ruta).replace(/\.xls[xm]$/i, '');

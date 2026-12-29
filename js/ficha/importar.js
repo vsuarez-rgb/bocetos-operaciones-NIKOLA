@@ -15,6 +15,7 @@
                           agregó a su hoja Equipos y que la plantilla no tiene
    ========================================================================== */
 import { partirRef, numACol, colANum, esErrorExcel } from '../xlsx/libro.js';
+import { mismaDistribucion, adaptarInfo } from './otra-version.js';
 
 const HOJA_INFO = 'Información proyecto';
 export const VERSION_FICHA = 1;
@@ -25,14 +26,28 @@ const norm = s => String(s || '').toUpperCase().replace(/[\s_\-]+/g, '').replace
 /** @returns {{ ficha, resumen }} */
 export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = {}, plantilla = null } = {}) {
   const avisos = [];
-  for (const h of [HOJA_INFO, 'Autocad']) if (!libro.tieneHoja(h)) throw new Error(`El archivo no es un "Campos Autocad": falta la hoja "${h}".`);
-  const IP = libro.hoja(HOJA_INFO), AC = libro.hoja('Autocad');
+  if (!libro.tieneHoja(HOJA_INFO)) throw new Error(`El archivo no es un "Campos Autocad": falta la hoja "${HOJA_INFO}".`);
+  let IP = libro.hoja(HOJA_INFO), AC = libro.tieneHoja('Autocad') ? libro.hoja('Autocad') : null;
+  if (!AC && !plantilla) throw new Error('El archivo no tiene la hoja "Autocad" y no se cargó la plantilla para ubicar sus campos.');
+
+  /* --- Otra versión de la plantilla (filas corridas): se ubica cada campo por su nombre --- */
+  const otraVersion = !!plantilla && !mismaDistribucion(IP, plantilla);
+  if (otraVersion) {
+    const a = adaptarInfo(IP, dic, plantilla);
+    if (!a.hoja.celdas.has('B3') || !a.hoja.celdas.has('B47')) throw new Error('El archivo no es un "Campos Autocad" conocido: no se encontraron sus campos en "Información proyecto".');
+    IP = a.hoja; AC = null;
+    avisos.push('Este Excel usa otra versión de la plantilla: los campos se ubicaron por su nombre. Revisa la ficha antes de usarla.', ...a.avisos);
+    const sinSave = a.faltan.filter(x => !/SAVE/.test(x));
+    if (sinSave.length < a.faltan.length) avisos.push('Este Excel no trae la sección del cargador (SAVE) o parte de ella.');
+    if (sinSave.length) avisos.push(`Campos que este Excel no tiene: ${sinSave.join(', ')}.`);
+  }
+  // El Cuadro de carga de otra versión tiene los strings y tramos en otras filas: no se copia, lo calcula la app
   const CC = libro.tieneHoja('Cuadro de carga') ? libro.hoja('Cuadro de carga') : null;
   if (!CC) avisos.push('El archivo no tiene la hoja "Cuadro de carga": no se importan sus valores.');
 
   /* --- ¿Es la misma versión de la plantilla? La hoja Autocad debe apuntar a las mismas celdas. --- */
   const campos = dic.campos.filter(c => c.tipo === 'campo');
-  const distintas = campos.filter(c => { const f = AC.formula('B' + c.fila); return !f || f.replace(/\$/g, '') !== `'${HOJA_INFO}'!${c.celdaInfo}`; });
+  const distintas = !AC ? [] : campos.filter(c => { const f = AC.formula('B' + c.fila); return !f || f.replace(/\$/g, '') !== `'${HOJA_INFO}'!${c.celdaInfo}`; });
   if (distintas.length) avisos.push(`La hoja Autocad de este archivo no coincide con la plantilla vigente en ${distintas.length} filas (${distintas.slice(0, 6).map(c => c.fila).join(', ')}${distintas.length > 6 ? '…' : ''}). Puede ser una versión antigua: revisa esos campos.`);
 
   /* --- Fila ZonOS --- */
@@ -57,6 +72,8 @@ export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = 
       if (!c.f && v != null) sobrescritos[ref] = { valor: v, campo: campoDe.get(ref)?.id || null, etiqueta: txt(IP.valor((numACol(p.col) === 'G' ? 'F' : 'A') + p.fila)) || null };
     } else if (!c.f && v != null) {
       entradas[ref] = v;
+    } else if (c.f && v != null && otraVersion && campoDe.has(ref)) {
+      entradas[ref] = v;    // en esa versión se calculaba y en la vigente se elige a mano: se conserva el resultado
     } else if (!c.f && c.v === '') {
       entradas[ref] = '';   // celda con solo un apóstrofo: en la plantilla significa "tramo no utilizado" (no es lo mismo que vacía)
     }
@@ -64,9 +81,9 @@ export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = 
 
   /* --- Lo que calculó el Excel --- */
   const autocad = {};
-  for (const c of campos) { const v = limpio(AC.valor('B' + c.fila)); if (v != null) autocad[c.fila] = v; }
+  for (const c of campos) { const v = limpio(AC ? AC.valor('B' + c.fila) : IP.valor(c.celdaInfo)); if (v != null) autocad[c.fila] = v; }
   const cuadro = {};
-  if (CC) for (const c of dic.cuadroDeCarga) { const v = limpio(CC.valor(c.celda)); if (v != null) cuadro[c.celda] = v; }
+  if (CC && !otraVersion) for (const c of dic.cuadroDeCarga) { const v = limpio(CC.valor(c.celda)); if (v != null) cuadro[c.celda] = v; }
 
   /* --- Equipos que el proyecto agregó a su hoja Equipos --- */
   const equiposProyecto = libro.tieneHoja('Equipos') ? equiposNuevos(libro.hoja('Equipos'), IP, catalogos, avisos) : {};
@@ -76,7 +93,7 @@ export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = 
   if (plantilla) {
     // Fórmulas de la plantilla que en este Excel son distintas (versión antigua o cambio a mano)
     for (const [hoja, H] of Object.entries(plantilla.hojas)) {
-      if (!libro.tieneHoja(hoja)) continue; const X = libro.hoja(hoja);
+      if (otraVersion || !libro.tieneHoja(hoja)) continue; const X = libro.hoja(hoja);   // en otra versión las fórmulas apuntan a otras filas
       for (const [ref, f] of Object.entries(H.formulas)) {
         const c = X.celdas.get(ref);
         if (c?.f && normF(c.f) !== normF(f)) (formulasDistintas[hoja] ||= []).push(ref);
@@ -103,7 +120,8 @@ export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = 
       const refs = new Set([...X.celdas.keys(), ...Object.keys(T.valores)]);
       for (const ref of refs) {
         if (priv.has(`${hoja}!${ref}`) || ref in T.formulas) continue;
-        const c = X.celdas.get(ref); if (c?.f && /\[\d+\]/.test(c.f)) continue;      // fórmulas a libros externos: su valor no es confiable
+        const c = X.celdas.get(ref); if (otraVersion && c?.f) continue;   // cálculos auxiliares de esa versión
+        if (c?.f && /\[\d+\]/.test(c.f)) continue;      // fórmulas a libros externos: su valor no es confiable
         const a = limpio(c?.v ?? null), b = limpio(T.valores[ref] ?? null);
         if (!mismoValor(a, b)) cambios[ref] = a;
       }
@@ -121,7 +139,7 @@ export function importarCamposAutocad(libro, dic, { archivo = null, catalogos = 
   const ficha = {
     version: VERSION_FICHA,
     ajustes: separadorDecimal ? { separadorDecimal } : {},
-    origen: { tipo: 'campos-autocad', archivo, importado: new Date().toISOString(), plantilla: plantilla?.huella || null, versionPlantillaDistinta: distintas.length || 0, avisos },
+    origen: { tipo: 'campos-autocad', archivo, importado: new Date().toISOString(), plantilla: plantilla?.huella || null, versionPlantillaDistinta: distintas.length || 0, ...(otraVersion ? { otraVersion: true } : {}), avisos },
     zonos, entradas, sobrescritos, sobrescritosOtras, tablasProyecto, formulasDistintas, tablasDistintas,
     excel: { autocad, cuadroDeCarga: cuadro },
     equiposProyecto
