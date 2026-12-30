@@ -79,15 +79,44 @@ export const COLORES_LINEA = [
 
 /* ---------- Dibujo ---------- */
 const attrsTexto = e => `font-size="${e.size || 1.6}" font-family="${e.ff || FONT}" ${e.it !== false ? 'font-style="italic"' : ''} ${e.b ? 'font-weight="700"' : ''} text-anchor="${e.a || 'start'}" fill="${e.c || '#111'}"`;
-const rellenoDe = e => !e.fill || e.fill === 'none' ? 'none' : e.fill === 'trazo' ? (e.c || '#111') : e.fill;
-export function svgElem(e) {
-  if (e.t === 'l') return `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${e.c || '#111'}" stroke-width="${e.w || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
+export const ACHURADOS = { diag: [-45], cruz: [-45, 45], horiz: [0] };
+const rellenoDe = e => !e.fill || e.fill === 'none' || ACHURADOS[e.fill] ? 'none' : e.fill === 'trazo' ? (e.c || '#111') : e.fill;
+/* Los puntos de una figura cerrada (rectángulo, círculo, línea que vuelve a su inicio o trazo de solo rectas), o null si no se puede rellenar */
+export function contorno(e) {
+  const cierra = q => q.length > 3 && Math.hypot(q[0][0] - q.at(-1)[0], q[0][1] - q.at(-1)[1]) < .02;
+  if (e.t === 'r') return [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]];
+  if (e.t === 'c') return Array.from({ length: 72 }, (_, i) => [e.x + e.r * Math.cos(i * Math.PI / 36), e.y + e.r * Math.sin(i * Math.PI / 36)]);
+  if (e.t === 'l') return cierra(e.pts) ? e.pts : null;
+  if (e.t !== 'p' || !/^\s*M[^A-Za-z]+(L[^A-Za-z]+)+Z?\s*$/.test(e.d)) return null;
+  const n = (e.d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) || []).map(Number), k = e.k || 1, q = []; for (let i = 0; i + 1 < n.length; i += 2) q.push([n[i] * k + (e.x || 0), n[i + 1] * k + (e.y || 0)]);
+  return q.length > 2 && (/Z\s*$/.test(e.d) || cierra(q)) ? q : null;
+}
+/* Achurado de una figura cerrada como rayas de verdad (path): sale igual en pantalla, en el PDF y al copiar el dibujo */
+export function achurado(e) {
+  const P = ACHURADOS[e.fill] && contorno(e); if (!P) return '';
+  let d = '';
+  ACHURADOS[e.fill].forEach(g => {
+    const c = Math.cos(g * Math.PI / 180), s = Math.sin(g * Math.PI / 180), Q = P.map(([x, y]) => [x * c + y * s, y * c - x * s]), ys = Q.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const paso = Math.max(e.paso || 2, (y1 - y0) / 400); if (!(paso > 0)) return;
+    for (let y = (Math.floor(y0 / paso) + .5) * paso; y < y1; y += paso) {
+      const xs = []; Q.forEach((a, i) => { const b = Q[(i + 1) % Q.length]; if ((a[1] <= y) !== (b[1] <= y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); });
+      xs.sort((a, b) => a - b); for (let i = 0; i + 1 < xs.length; i += 2) d += `M${r2(xs[i] * c - y * s)} ${r2(xs[i] * s + y * c)}L${r2(xs[i + 1] * c - y * s)} ${r2(xs[i + 1] * s + y * c)}`;
+    }
+  });
+  return d && `<path d="${d}" fill="none" stroke="${e.c || '#111'}" stroke-width="${r2((e.t === 'l' ? e.w : e.sw) * .6) || .1}"/>`;
+}
+/* Dónde va un trazo o una pieza: movido y, si se agrandó o achicó, con su escala (e.k) */
+export const transf = e => `translate(${e.x || 0} ${e.y || 0})${e.k && e.k !== 1 ? ` scale(${e.k})` : ''}`;
+const conTransf = e => e.x || e.y || (e.k && e.k !== 1) ? `transform="${transf(e)}"` : '';
+export function svgElem(e) { return figuraSVG(e) + (ACHURADOS[e.fill] ? achurado(e) : ''); }
+function figuraSVG(e) {
+  if (e.t === 'l') return `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" fill="${contorno(e) ? rellenoDe(e) : 'none'}" stroke="${e.c || '#111'}" stroke-width="${e.w || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
   if (e.t === 'r') return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.rx || 0}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw || .3}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
   if (e.t === 'x') return `<text x="${e.x}" y="${e.y}" ${attrsTexto(e)}>${lineasSVG(e.s, e.x, e.size || 1.6)}</text>`;
-  if (e.t === 's') return `<g transform="translate(${e.x || 0} ${e.y || 0})">${e.svg}</g>`;
+  if (e.t === 's') return `<g transform="${transf(e)}">${e.svg}</g>`;
   if (e.t === 'c') return `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
   if (e.t === 'm') return `<path d="${pathLim(e)}" fill="${rellenoDe(e)}" stroke="${e.c || '#808080'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''}/>`;
-  if (e.t === 'p') return `<path d="${e.d}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${e.sw ?? LW_UNI}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
+  if (e.t === 'p') return `<path d="${e.d}" ${conTransf(e)} fill="${rellenoDe(e)}" stroke="${e.c || '#111'}" stroke-width="${(e.sw ?? LW_UNI) / (e.k || 1)}" ${e.dash ? `stroke-dasharray="${e.dash}"` : ''} stroke-linejoin="round"/>`;
   return '';
 }
 /* Para la lámina, el informe y la vista: el dibujo completo */
@@ -133,6 +162,15 @@ export function mover(e, dx, dy) {
   if (e.t === 'l') e.pts = e.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]);
   else if (e.t === 'm') { ['xl', 'xa', 'xb'].forEach(k => { e[k] = r2(e[k] + dx); }); ['ya', 'yc', 'yb'].forEach(k => { e[k] = r2(e[k] + dy); }); }
   else { e.x = r2((e.x || 0) + dx); e.y = r2((e.y || 0) + dy); }
+}
+/* Agranda o achica k veces desde el punto (x0, y0). Los grosores de línea no cambian; la letra sí */
+export function escalar(e, k, x0, y0) {
+  const X = v => r2(x0 + (v - x0) * k), Y = v => r2(y0 + (v - y0) * k);
+  if (e.t === 'l') { e.pts = e.pts.map(q => [X(q[0]), Y(q[1])]); return; }
+  if (e.t === 'm') { ['xl', 'xa', 'xb'].forEach(c => { e[c] = X(e[c]); }); ['ya', 'yc', 'yb'].forEach(c => { e[c] = Y(e[c]); }); return; }
+  e.x = X(e.x || 0); e.y = Y(e.y || 0);
+  (e.t === 'r' ? ['w', 'h', 'rx'] : e.t === 'c' ? ['r'] : e.t === 'x' ? ['size'] : []).forEach(c => { if (e[c]) e[c] = r2(e[c] * k); });
+  if (e.t === 'p' || e.t === 's') e.k = Math.round((e.k || 1) * k * 1e5) / 1e5;
 }
 function r2(v) { return Math.round(v * 100) / 100; }
 export const clonar = es => JSON.parse(JSON.stringify(es));

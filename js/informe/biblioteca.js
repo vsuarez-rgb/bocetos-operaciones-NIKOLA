@@ -66,6 +66,7 @@ export function abrirBiblioteca(b, ctx) {
     const svg = limpiarSVG(await svgDeDetalle(k)); if (!svg) { toast('No se pudo copiar ese dibujo'); return; }
     const nombre = (prompt('Nombre de la copia:', `${nombreDetalle(k)} (copia)`) || '').trim(); if (!nombre) return;
     const x = { id: 'dp-' + uid(''), cat: S.cat, nombre, svg, base: k, creado: new Date().toISOString() };
+    const o = propioPorId(k); if (o?.elems) Object.assign(x, JSON.parse(JSON.stringify({ elems: o.elems, vb: o.vb, defs: o.defs })));   // conserva los bloques y achurados
     DETALLES_PROPIOS.push(x); await guardarDetallesPropios(); toast(`«${nombre}» guardado en Propios`); editar(x.id);
   }
   /* Editor dentro de la misma ventana: trabaja sobre una copia; «Guardar» la deja en la biblioteca y en los bloques que la usan */

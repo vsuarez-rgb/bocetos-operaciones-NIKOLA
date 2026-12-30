@@ -12,20 +12,32 @@
    doble clic o Enter termina, Mayús = orto) · Rectángulo y Círculo (dos clics) · Texto (clic y se escribe).
    Largo y ángulo escritos como en AutoCAD (js/entrada-dinamica.js): después del primer punto, un número va al largo en
    mm, Tab pasa al ángulo y Enter pone el punto; en el rectángulo, ancho y alto; en el círculo, el radio. El dibujo está en mm.
+   Barra de una fila, igual a la del editor (js/iconos-cinta.js): herramientas, Bloques, y Color / Línea / Relleno, que cambian lo elegido o
+   lo próximo que se dibuje. Un bloque entra como grupo (e.gp): se elige entero hasta que se separa. Una línea que vuelve a su inicio se puede rellenar.
    Teclas: Supr borra · Ctrl+C / Ctrl+V (pega donde está el mouse) · Ctrl+Z / Ctrl+Y · Esc · rueda = zoom · botón del
    medio o espacio + arrastrar = mover la vista. Doble clic en un texto lo edita.
    ========================================================================== */
-import { esc, toast, areaTexto, textoDe } from '../util.js';
-import { svgElem, mover, clonar } from '../uni-dibujo.js';
+import { esc, toast, areaTexto, textoDe, ic, uid, parseNum } from '../util.js';
+import { svgElem, mover, clonar, escalar, contorno, transf, SIMBOLOS } from '../uni-dibujo.js';
+import { icTrazo, icRelleno, icForma, svgI } from '../iconos-cinta.js';
+import { bloquesReales, bloqueSimbolo, bloquePorId, cargarBloques, guardarBloque, borrarBloque, MIOS } from './bloques-detalle.js';
 import { entradaDinamica } from '../entrada-dinamica.js';
 
 const COLORES = [['#111111', 'Negro'], ['#DD1111', 'Rojo'], ['#2E5BFF', 'Azul'], ['#00A000', 'Verde'], ['#C800C8', 'Magenta'], ['#D4B000', 'Amarillo'], ['#009CA8', 'Cian'], ['#FF7F00', 'Naranjo'], ['#808080', 'Gris']];
 const GROSOR = [[.35, 'Fino'], [.6, 'Normal'], [1, 'Grueso'], [1.8, 'Muy grueso']];
-const RELLENO = [['none', 'Sin relleno'], ['#fff', 'Blanco'], ['trazo', 'Del color']];
-const HERR = [['sel', 'Elegir'], ['linea', 'Línea'], ['rect', 'Rectángulo'], ['circ', 'Círculo'], ['texto', 'Texto']];
+const RELLENO = [['none', 'Sin relleno', ''], ['#fff', 'Blanco (tapa lo de atrás)', 'blanco'], ['trazo', 'Pintado del color', 'solido'], ['diag', 'Achurado diagonal', 'diag'], ['cruz', 'Achurado cruzado', 'cruz'], ['horiz', 'Achurado horizontal', 'horiz']];
+const HERR = [['sel', 'Elegir', ic('cursor')], ['linea', 'Línea', icForma('linea')], ['rect', 'Rectángulo', icForma('rect')], ['circ', 'Círculo', icForma('circ')], ['texto', 'Texto', ic('text')]];
+const IC_PEGAR = svgI('<path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4"/>'), IC_GRUPO = svgI('<path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4"/><rect x="7" y="7" width="6" height="6"/><rect x="11" y="11" width="6" height="6"/>');
+const icRel = k => k === 'blanco' ? '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" fill="#fff" stroke="currentColor"/></svg>' : icRelleno(k);
 const r2 = v => Math.round(v * 100) / 100;
 
 /* ---------- SVG → figuras ---------- */
+/* Texto de un <text>. En los dibujos del DWG cada renglón es un tspan con su propio x y dy: se juntan con salto de línea, desde el primero que no está vacío */
+function renglonesDe(el) {
+  const ts = [...el.children].filter(t => t.tagName.toLowerCase() === 'tspan' && t.getAttribute('x') != null && t.getAttribute('dy') != null && !t.hasAttribute('data-l')); if (!ts.length) return { s: textoDe(el), dy: 0 };
+  let dy = 0, i = 0; while (i < ts.length && (dy += parseFloat(ts[i].getAttribute('dy')) || 0, !ts[i].textContent.trim() && i < ts.length - 1)) i++;
+  return { s: ts.slice(i).map(t => t.textContent).join('\n').trimEnd(), dy };
+}
 export function aFiguras(svgTxt) {
   const doc = new DOMParser().parseFromString(String(svgTxt || ''), 'image/svg+xml'), sv = doc.documentElement;
   const vbA = (sv.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
@@ -52,7 +64,7 @@ export function aFiguras(svgTxt) {
       else if (tag === 'rect') elems.push({ t: 'r', x: n(el, 'x'), y: n(el, 'y'), w: n(el, 'width'), h: n(el, 'height'), rx: n(el, 'rx') || undefined, c, sw, fill, dash });
       else if (tag === 'circle') elems.push({ t: 'c', x: n(el, 'cx'), y: n(el, 'cy'), r: n(el, 'r'), c, sw, fill, dash });
       else if (tag === 'text' && !el.querySelector('[transform]')) {
-        const fw = at(el, 'font-weight') || ''; elems.push({ t: 'x', x: n(el, 'x'), y: n(el, 'y'), s: textoDe(el), size: n(el, 'font-size') || vb[0] / 60, a: at(el, 'text-anchor') || 'start',
+        const fw = at(el, 'font-weight') || '', R = renglonesDe(el); elems.push({ t: 'x', x: n(el, 'x'), y: r2(n(el, 'y') + R.dy), s: R.s, size: n(el, 'font-size') || vb[0] / 60, a: at(el, 'text-anchor') || 'start',
           b: /bold|[6-9]00/.test(fw), it: at(el, 'font-style') === 'italic', c: at(el, 'fill') || h.fill || '#111', ff: at(el, 'font-family') || undefined });
       }
       else pieza(el, h);
@@ -69,21 +81,12 @@ export const svgDeFiguras = (elems, vb, defs = '') => `<svg xmlns="http://www.w3
 /* el: contenedor; x: el detalle propio ({ id, nombre, svg, elems?, vb?, defs? }); cb = { guardar(x), volver() } */
 export function editarDetalle(el, x, cb) {
   if (!x.elems) Object.assign(x, aFiguras(x.svg));
-  const S = { tool: 'sel', sel: new Set(), hist: [], fut: [], temp: null, color: '#111111', grosor: .6, relleno: 'none', vista: [0, 0, x.vb[0], x.vb[1]], sucio: false, mouse: null };
-  const U = x.vb[0] / 300;                                     // unidad de dibujo: los grosores y la letra nueva van en proporción
-  const foto = () => JSON.stringify(x.elems);
+  const S = { tool: 'sel', sel: new Set(), hist: [], fut: [], temp: null, color: '#111111', grosor: .6, dash: false, relleno: 'none', vista: [0, 0, x.vb[0], x.vb[1]], sucio: false, mouse: null };
+  let U = x.vb[0] / 300;                                       // unidad de dibujo: los grosores y la letra nueva van en proporción
+  const foto = () => JSON.stringify([x.elems, x.vb]);
   const antes = () => { S.hist.push(foto()); if (S.hist.length > 80) S.hist.shift(); S.fut = []; S.sucio = true; };
   el.innerHTML = `<div class="ed-det">
-    <div class="ed-det-barra">
-      <div class="row">${HERR.map(([k, n]) => `<button class="btn sm" data-h="${k}">${n}</button>`).join('')}</div>
-      <div class="row ed-det-col">${COLORES.map(([c, n]) => `<button class="ed-det-sw" data-c="${c}" title="${n}" style="background:${c}"></button>`).join('')}</div>
-      <select class="in" data-g title="Grosor de la línea">${GROSOR.map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select>
-      <select class="in" data-f title="Relleno de rectángulos y círculos">${RELLENO.map(([f, n]) => `<option value="${f}">${n}</option>`).join('')}</select>
-      <div class="row"><button class="btn sm" data-a="deshacer" title="Ctrl+Z">↶</button><button class="btn sm" data-a="rehacer" title="Ctrl+Y">↷</button>
-        <button class="btn sm" data-a="copiar" title="Ctrl+C">Copiar</button><button class="btn sm" data-a="pegar" title="Ctrl+V: donde está el mouse">Pegar</button><button class="btn sm" data-a="borrar" title="Supr">Borrar</button>
-        <button class="btn sm" data-a="ajustar" title="Ver todo el dibujo">Ajustar</button></div>
-      <div class="row ed-det-fin"><button class="btn sm" data-a="volver">Volver</button><button class="btn sm" data-a="como">Guardar como nuevo</button><button class="btn sm pri" data-a="guardar">Guardar</button></div>
-    </div>
+    <div class="opciones op-cinta ed-det-barra"></div>
     <div class="ed-det-hoja"><svg class="ed-det-svg" xmlns="http://www.w3.org/2000/svg"><rect class="ed-det-papel"/><g class="ed-det-defs"></g><g class="ed-det-figs"></g><g class="ed-det-sel"></g><g class="ed-det-temp"></g></svg></div>
     <div class="ed-det-pie mut"></div></div>`;
   const svg = el.querySelector('.ed-det-svg'), gF = svg.querySelector('.ed-det-figs'), gS = svg.querySelector('.ed-det-sel'), gT = svg.querySelector('.ed-det-temp'), pie = el.querySelector('.ed-det-pie');
@@ -93,30 +96,62 @@ export function editarDetalle(el, x, cb) {
     tipo: () => (S.temp && { linea: 'polar', rect: 'rect', circ: 'circ' }[S.temp.k]) || null, base: () => S.temp?.pts?.at(-1),
     cursor: () => S.cur, pantalla: () => S.sp, alCambiar: () => temporal(dyn.punto(S.cur)), alConfirmar: q => ponerPunto(q),
     alTerminar: () => { if (S.temp?.k === 'linea') terminarLinea(); }, alCancelar: () => { S.temp = null; temporal(); } });
-  const papel = svg.querySelector('.ed-det-papel'); papel.setAttribute('width', x.vb[0]); papel.setAttribute('height', x.vb[1]);
+  const papel = svg.querySelector('.ed-det-papel'), hoja = () => { U = x.vb[0] / 300; papel.setAttribute('width', x.vb[0]); papel.setAttribute('height', x.vb[1]); };
+  hoja(); cargarBloques().then(() => barra());
 
   const PISTA = { sel: 'Clic elige (Mayús suma) · arrastra en vacío para elegir con ventana · arrastra lo elegido para moverlo · doble clic en un texto lo edita',
-    linea: 'Clic en cada punto · escribe el largo en mm, Tab para el ángulo y Enter pone el punto · Enter sin nada o doble clic termina · Mayús = horizontal/vertical', rect: 'Clic en una esquina y luego en la opuesta · o escribe el ancho, Tab y el alto en mm', circ: 'Clic en el centro y luego en el borde · o escribe el radio en mm', texto: 'Clic donde va el texto' };
+    linea: 'Clic en cada punto · escribe el largo en mm, Tab para el ángulo y Enter pone el punto · Enter sin nada o doble clic termina · Mayús = horizontal/vertical', rect: 'Clic en una esquina y luego en la opuesta · o escribe el ancho, Tab y el alto en mm', circ: 'Clic en el centro y luego en el borde · o escribe el radio en mm', texto: 'Clic donde va el texto', bloque: 'Clic donde va la esquina de arriba a la izquierda del bloque · Esc cancela' };
+  /* ---------- Barra ---------- */
+  const TRAZO = e => ['l', 'r', 'c', 'p', 'm'].includes(e.t);
+  const PROP = {   // qué figuras tienen cada propiedad, y cómo se lee y se cambia
+    c: { de: e => e.t !== 's', lee: e => e.c, pon: (e, v) => { e.c = v; } },
+    d: { de: TRAZO, lee: e => !!e.dash, pon: (e, v) => { if (v) e.dash = `${r2(3 * U)} ${r2(2 * U)}`; else delete e.dash; } },
+    g: { de: TRAZO, lee: e => grosorDe(e), pon: (e, v) => { e[e.t === 'l' ? 'w' : 'sw'] = r2(v * U); } },
+    f: { de: e => !!contorno(e), lee: e => e.fill || 'none', pon: (e, v) => { e.fill = v; if (v in { diag: 1, cruz: 1, horiz: 1 }) e.paso = r2(3 * U); else delete e.paso; } } };
+  const EST = { c: 'color', d: 'dash', g: 'grosor', f: 'relleno' };
+  const grosorDe = e => { const w = (e.t === 'l' ? e.w : e.sw) / U; return GROSOR.reduce((a, [g]) => Math.abs(g - w) < Math.abs(a - w) ? g : a, GROSOR[0][0]); };
+  const elegidas = () => [...S.sel].map(i => x.elems[i]).filter(Boolean);
+  function valor(k) { const es = elegidas(); if (!es.length) return { ok: S.tool !== 'bloque' && !(S.tool === 'texto' && k !== 'c'), v: S[EST[k]] }; const e = es.find(PROP[k].de); return { ok: !!e, v: e ? PROP[k].lee(e) : null }; }
+  const b1 = (a, n, ico, off, tit = n) => `<button class="tool" data-a="${a}" title="${tit}" aria-label="${n}" ${off ? 'disabled' : ''}>${ico}</button>`;
+  const mini = b => { const m = Math.max(b.w, b.h) * .08; return `<svg viewBox="${-m} ${-m} ${b.w + 2 * m} ${b.h + 2 * m}">${b.elems.map(svgElem).join('')}</svg>`; };
+  const boton = (id, n, dib) => `<button class="ed-bl" data-bl="${id}" title="${esc(n)}">${dib}<span>${esc(n)}</span></button>`;
+  function menuBloques() {
+    return `<div class="sb-dd-t">Mis bloques</div>${MIOS.length ? `<div class="ed-bls">${MIOS.map(b => `<span class="ed-bl-w">${boton(b.id, b.nombre, mini(b))}<button class="ed-bl-x" data-blx="${b.id}" title="Borrar este bloque" aria-label="Borrar ${esc(b.nombre)}">${ic('close', 12)}</button></span>`).join('')}</div>` : ''}
+      <button class="fly-i ed-bl-n" data-a="bloque" ${S.sel.size ? '' : 'disabled'}>${ic('plus', 14)}<span class="fly-n">${S.sel.size ? 'Guardar lo elegido como bloque' : 'Elige figuras para guardarlas como bloque'}</span></button>
+      ${bloquesReales().map(([t, bs]) => `<div class="sb-dd-t">${t}</div><div class="ed-bls">${bs.map(b => boton(b.id, b.nombre, mini(b))).join('')}</div>`).join('')}
+      <div class="sb-dd-t">Símbolos del unilineal</div><div class="ed-bls">${Object.entries(SIMBOLOS).filter(([, q]) => !q.rect).map(([k, q]) => boton('s-' + k, q.n, `<svg viewBox="-9 -9 18 18">${q.svg}</svg>`)).join('')}</div>`;
+  }
   function barra() {
-    el.querySelectorAll('[data-h]').forEach(b => b.classList.toggle('pri', b.dataset.h === S.tool));
-    el.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === S.color));
-    el.querySelector('[data-g]').value = String(S.grosor); el.querySelector('[data-f]').value = S.relleno;
-    pie.textContent = `${PISTA[S.tool]} · ${x.elems.length} figuras${S.sel.size ? ` · ${S.sel.size} elegidas` : ''}${S.sucio ? ' · sin guardar' : ''}`;
+    const el0 = el.querySelector('.ed-det-barra'), abierto = el0.querySelector('details[open]')?.dataset.dd, C = valor('c'), Dh = valor('d'), G = valor('g'), F = valor('f'), n = S.sel.size, cj = n ? cajaDe([...S.sel]) : null;
+    const donde = n ? 'de lo elegido' : 'de lo próximo que dibujes', nomF = RELLENO.find(q => q[0] === F.v);
+    const dd = (k, nom, ico, cuerpo, ok, ancho = 'sb-dd-chico') => ok ? `<details class="sb-dd" data-dd="${k}" ${abierto === k ? 'open' : ''}><summary class="op-p" title="${nom}${k === 'bl' ? '' : ' ' + donde}" aria-label="${nom}">${ico}<i class="op-v"></i></summary><div class="sb-dd-p ${ancho}">${cuerpo()}</div></details>` : `<span class="op-p" aria-disabled="true" title="${nom}: lo elegido no tiene esta propiedad">${ico}<i class="op-v"></i></span>`;
+    const it = (k, v, on, ico, nom) => `<button class="fly-i" data-p="${k}" data-v="${v}" aria-checked="${on}"><span class="fly-ic">${ico}</span><span class="fly-n">${nom}</span></button>`;
+    const gr = g => GROSOR.findIndex(q => q[0] === g) + 1 || 2, icG = (d, g) => icTrazo(d, g).replace(/stroke-width="[^"]*"/, `stroke-width="${[1, 1.8, 2.8, 4.4][g - 1]}"`);
+    el0.innerHTML = `<span class="op-hs">${HERR.map(([k, nom, ico]) => `<button class="tool" data-h="${k}" aria-pressed="${k === S.tool}" title="${nom}" aria-label="${nom}">${ico}</button>`).join('')}${dd('bl', 'Bloques', `${ic('block')} <span class="ed-det-n">Bloques</span>`, menuBloques, true, 'ed-bl-m')}</span><span class="sb-sep"></span>
+      <span class="op-props">${dd('c', 'Color', `<i class="sb-color" style="background:${C.ok ? C.v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${COLORES.map(([c, nom]) => `<button data-p="c" data-v="${c}" aria-pressed="${C.v === c}" style="--c:${c}" title="${nom}"></button>`).join('')}</span>`, C.ok)}${
+        dd('l', 'Línea', icG(Dh.v, gr(G.v)), () => `<div class="sb-dd-t">Tipo</div>${it('d', '', !Dh.v, icG(false, 1), 'Continua')}${it('d', '1', !!Dh.v, icG(true, 1), 'Segmentada')}<div class="sb-dd-t">Grosor</div>${GROSOR.map(([g, nom], i) => it('g', g, G.v === g, icG(false, i + 1), nom)).join('')}`, G.ok)}${
+        dd('f', 'Relleno', icRel(nomF ? nomF[2] : ''), () => RELLENO.map(([k, nom, i]) => it('f', k, F.v === k, icRel(i), nom)).join(''), F.ok)}</span><span class="sb-sep"></span>
+      <span class="op-hs">${b1('deshacer', 'Deshacer', ic('undo'), !S.hist.length, 'Deshacer (Ctrl+Z)')}${b1('rehacer', 'Rehacer', ic('redo'), !S.fut.length, 'Rehacer (Ctrl+Y)')}${b1('copiar', 'Copiar', ic('copy'), !n, 'Copiar (Ctrl+C)')}${b1('pegar', 'Pegar', IC_PEGAR, false, 'Pegar donde está el mouse (Ctrl+V)')}${b1('borrar', 'Borrar', ic('trash'), !n, 'Borrar (Supr)')}${
+        elegidas().some(e => e.gp) ? b1('separar', 'Separar', IC_GRUPO, false, 'Separar el bloque en figuras sueltas').replace('class="tool"', 'class="tool" aria-pressed="true"') : b1('agrupar', 'Agrupar', IC_GRUPO, n < 2, 'Agrupar lo elegido: se elige y se mueve junto')}</span><span class="sb-sep"></span>
+      <span class="op-hs">${b1('ajustar', 'Ver todo', ic('ext'), false, 'Ver todo el dibujo')}${b1('hoja', 'Hoja al dibujo', ic('crop'), !x.elems.length, 'Dejar la hoja del tamaño del dibujo')}</span>
+      ${cj && cj.x1 > cj.x0 ? `<label class="op-num" title="Escribe el ancho de lo elegido: se agranda o achica en proporción">Ancho <input class="in" data-ancho value="${String(r2(cj.x1 - cj.x0)).replace('.', ',')}" inputmode="decimal"> mm</label>` : ''}
+      <span class="op-sp"></span><span class="op-hs ed-det-fin"><button class="sb-b" data-a="volver">Volver</button><button class="sb-b" data-a="como" title="Guardar como un dibujo nuevo">Guardar como…</button><button class="sb-b ed-det-ok" data-a="guardar">${ic('save', 13)} Guardar</button></span>`;
+    pie.textContent = `${PISTA[S.tool]} · ${x.elems.length} figuras${n ? ` · ${n} elegidas` : ''}${S.sucio ? ' · sin guardar' : ''} · hoja ${Math.round(x.vb[0])} × ${Math.round(x.vb[1])} mm`;
   }
   /* Figura con su «toque»: un trazo ancho invisible (en px de pantalla) para poder pincharla */
   function figura(e, i) {
     let toque = '';
     const T = 'fill="none" stroke="transparent" stroke-width="12" vector-effect="non-scaling-stroke"';
     if (e.t === 'l') toque = `<polyline points="${e.pts.map(q => q.join(',')).join(' ')}" ${T}/>`;
-    else if (e.t === 'p') toque = `<path d="${esc(e.d)}" ${e.x || e.y ? `transform="translate(${e.x || 0} ${e.y || 0})"` : ''} ${T}/>`;
+    else if (e.t === 'p') toque = `<path d="${esc(e.d)}" transform="${transf(e)}" ${T}/>`;
     else if (e.t === 'r') toque = `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" ${T}/>`;
     else if (e.t === 'c') toque = `<circle cx="${e.x}" cy="${e.y}" r="${e.r}" ${T}/>`;
     return `<g data-i="${i}">${svgElem(e)}${toque}</g>`;
   }
   function dibujar() { gF.innerHTML = x.elems.map(figura).join(''); marcar(); barra(); }
   function marcar() {
-    gS.innerHTML = [...S.sel].map(i => { const g = gF.querySelector(`[data-i="${i}"]`); if (!g) return ''; const b = g.getBBox(), m = 2 * pxU();
-      return `<rect x="${b.x - m}" y="${b.y - m}" width="${b.width + 2 * m}" height="${b.height + 2 * m}" fill="rgba(250,183,4,.08)" stroke="#FAB704" stroke-width="1.2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`; }).join('');
+    const m = 2 * pxU(), cajas = new Map(); S.sel.forEach(i => { const k = x.elems[i]?.gp || i; cajas.set(k, [...(cajas.get(k) || []), i]); });   // un marco por figura o por bloque
+    gS.innerHTML = [...cajas.values()].map(cajaDe).filter(Boolean).map(b => `<rect x="${b.x0 - m}" y="${b.y0 - m}" width="${b.x1 - b.x0 + 2 * m}" height="${b.y1 - b.y0 + 2 * m}" fill="rgba(250,183,4,.08)" stroke="#FAB704" stroke-width="1.2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`).join('');
   }
   const vistaSVG = () => svg.setAttribute('viewBox', S.vista.join(' '));
   const pxU = () => S.vista[2] / (svg.clientWidth || 800);   // unidades de dibujo por px de pantalla
@@ -127,10 +162,12 @@ export function editarDetalle(el, x, cb) {
     const tol = 10 * pxU(); let best = null, bd = tol;
     const ver = v => { const d = Math.hypot(v[0] - q[0], v[1] - q[1]); if (d < bd) { bd = d; best = v; } };
     x.elems.forEach(e => { if (e.t === 'l') e.pts.forEach(ver); else if (e.t === 'r') [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]].forEach(ver); else if (e.t === 'c') ver([e.x, e.y]); });
+    if (S.temp?.k === 'linea' && S.temp.pts.length > 2) ver(S.temp.pts[0]);   // para cerrar la figura justo en su inicio
     return best ? [...best] : q;
   }
   const orto = (a, q, ev) => ev.shiftKey && a ? (Math.abs(q[0] - a[0]) > Math.abs(q[1] - a[1]) ? [q[0], a[1]] : [a[0], q[1]]) : q;
-  const estilo = () => ({ c: S.color, sw: r2(S.grosor * U) });
+  /* Color, línea y relleno de lo que se está dibujando */
+  const conEstilo = e => { e.c = S.color; Object.entries(EST).forEach(([k, n]) => { if (k !== 'c' && PROP[k].de(e)) PROP[k].pon(e, S[n]); }); return e; };
   function temporal(q) {
     const t = S.temp, st = `fill="none" stroke="${S.color}" stroke-width="${S.grosor * U}" stroke-dasharray="${2 * U} ${1.5 * U}"`;
     dyn.actualizar();
@@ -138,9 +175,10 @@ export function editarDetalle(el, x, cb) {
     if (t.k === 'linea') gT.innerHTML = `<polyline points="${[...t.pts, q].map(v => v.join(',')).join(' ')}" ${st}/>`;
     if (t.k === 'rect') { const [a] = t.pts; gT.innerHTML = `<rect x="${Math.min(a[0], q[0])}" y="${Math.min(a[1], q[1])}" width="${Math.abs(q[0] - a[0])}" height="${Math.abs(q[1] - a[1])}" ${st}/>`; }
     if (t.k === 'circ') { const [a] = t.pts; gT.innerHTML = `<circle cx="${a[0]}" cy="${a[1]}" r="${Math.hypot(q[0] - a[0], q[1] - a[1])}" ${st}/>`; }
+    if (t.k === 'bloque') gT.innerHTML = `<g transform="translate(${q[0]} ${q[1]})" opacity=".6">${t.b.elems.map(svgElem).join('')}</g>`;
     if (t.k === 'ventana') { const [a] = t.pts; gT.innerHTML = `<rect x="${Math.min(a[0], q[0])}" y="${Math.min(a[1], q[1])}" width="${Math.abs(q[0] - a[0])}" height="${Math.abs(q[1] - a[1])}" fill="rgba(61,123,255,.1)" stroke="#3D7BFF" stroke-width="1" vector-effect="non-scaling-stroke"/>`; }
   }
-  function terminarLinea() { const t = S.temp; if (t && t.k === 'linea' && t.pts.length > 1) { antes(); x.elems.push({ t: 'l', pts: t.pts, c: S.color, w: r2(S.grosor * U) }); } S.temp = null; temporal(); dibujar(); }
+  function terminarLinea() { const t = S.temp; if (t && t.k === 'linea' && t.pts.length > 1) { antes(); x.elems.push(conEstilo({ t: 'l', pts: t.pts })); } S.temp = null; temporal(); dibujar(); }
   /* Cajita encima del texto: Enter guarda, Shift + Enter baja de línea, Esc cancela */
   function escribirTexto(q, i) {
     const e = i != null ? x.elems[i] : null, m = svg.getScreenCTM(), size = (e ? e.size : 6 * U) * m.a, r = e && gF.querySelector(`[data-i="${i}"] text`)?.getBoundingClientRect();
@@ -166,18 +204,43 @@ export function editarDetalle(el, x, cb) {
     if (!clip || !clip.elems?.length) return;
     const q = S.mouse || [x.vb[0] / 2, x.vb[1] / 2], es = clonar(clip.elems);
     es.forEach(e => mover(e, q[0] - clip.x0, q[1] - clip.y0));
-    antes(); const i0 = x.elems.length; x.elems.push(...es); S.sel = new Set(es.map((_, k) => i0 + k)); dibujar();
+    agregar(es);
   }
-  const hist = (de, a) => { if (!de.length) return; a.push(foto()); x.elems = JSON.parse(de.pop()); S.sel.clear(); S.sucio = true; dibujar(); };
-  /* Aplica color, grosor o relleno a lo elegido */
-  function aplicarSel(k, v) {
-    if (!S.sel.size) return; antes();
-    S.sel.forEach(i => { const e = x.elems[i]; if (!e) return;
-      if (k === 'c') { if (e.t === 's') return; e.c = v; }
-      if (k === 'g') { if (e.t === 'l') e.w = r2(v * U); else if (['r', 'c', 'p'].includes(e.t)) e.sw = r2(v * U); }
-      if (k === 'f' && ['r', 'c'].includes(e.t)) e.fill = v; });
-    dibujar();
+  /* Suma figuras (pegadas o de un bloque) y las deja elegidas; los grupos copiados pasan a ser grupos nuevos */
+  function agregar(es, gp, atras) {
+    const nuevo = {}; es.forEach(e => { if (gp) e.gp = gp; else if (e.gp) e.gp = nuevo[e.gp] ||= uid('g'); });
+    antes(); const i0 = atras ? 0 : x.elems.length; x.elems.splice(i0, 0, ...es); S.sel = new Set(es.map((_, k) => i0 + k)); dibujar();
   }
+  const hist = (de, a) => { if (!de.length) return; a.push(foto()); const [es, vb] = JSON.parse(de.pop()), otra = vb.join() !== x.vb.join(); x.elems = es; x.vb = vb; S.sel.clear(); S.sucio = true; if (otra) { hoja(); ajustar(); } dibujar(); };
+  /* Color, línea o relleno: a lo elegido o, si no hay nada elegido, a lo próximo que se dibuje */
+  function poner(k, v) {
+    const es = elegidas().filter(PROP[k].de);
+    if (S.sel.size) { if (!es.length) return; antes(); es.forEach(e => PROP[k].pon(e, v)); dibujar(); } else { S[EST[k]] = v; barra(); }
+  }
+  /* Un bloque se elige entero: con una de sus figuras van todas */
+  const conGrupo = is => { const gs = new Set(is.map(i => x.elems[i]?.gp).filter(Boolean)); return gs.size ? x.elems.map((e, i) => gs.has(e.gp) || is.includes(i) ? i : -1).filter(i => i >= 0) : is; };
+  function agrupar(si) { if (!S.sel.size) return; antes(); const g = uid('g'); elegidas().forEach(e => { if (si) e.gp = g; else delete e.gp; }); dibujar(); toast(si ? 'Agrupado' : 'Separado en figuras sueltas'); }
+  function anchoSel(t) {
+    const w = parseNum(t), b = cajaDe([...S.sel]); if (!(w > 0) || !b || !(b.x1 > b.x0)) { barra(); return; }
+    const k = w / (b.x1 - b.x0); if (Math.abs(k - 1) < 1e-4) return; antes(); elegidas().forEach(e => escalar(e, k, b.x0, b.y0)); dibujar();
+  }
+  /* La hoja queda del tamaño de lo dibujado, con un margen */
+  function hojaAlDibujo(guardar = true) {
+    const b = cajaDe(x.elems.map((_, i) => i)); if (!b) return; const m = Math.max(5, r2(Math.max(b.x1 - b.x0, b.y1 - b.y0) * .03));
+    if (guardar) antes(); x.elems.forEach(e => mover(e, m - b.x0, m - b.y0)); x.vb = [r2(b.x1 - b.x0 + 2 * m), r2(b.y1 - b.y0 + 2 * m)]; hoja(); ajustar(); dibujar();
+  }
+  const kSim = () => r2(2.5 * U);
+  function elegirBloque(id) { const b = bloquePorId(id, kSim()); if (!b) return; S.tool = 'bloque'; S.sel.clear(); S.temp = { k: 'bloque', b, pts: [[0, 0]] }; gT.innerHTML = ''; cerrarMenus(); marcar(); barra(); }
+  function insertar(q) {
+    const b = S.temp?.b; if (!b) return; const es = clonar(b.elems); es.forEach(e => mover(e, q[0], q[1]));
+    S.temp = null; S.tool = 'sel'; temporal(); agregar(es, es.length > 1 ? uid('g') : null, b.id.startsWith('t-'));   // un tablero vacío va detrás de los aparatos
+    if (b.w > x.vb[0] || b.h > x.vb[1]) { const s0 = S.sel; hojaAlDibujo(false); S.sel = s0; dibujar(); toast('La hoja creció para que quepa el bloque, que está en su medida real'); }
+  }
+  async function crearBloque() {
+    if (!S.sel.size) return; const nombre = (prompt('Nombre del bloque (queda guardado en este navegador, para cualquier detalle):', 'Mi bloque') || '').trim(); if (!nombre) return;
+    const is = [...S.sel].sort((a, b) => a - b); await guardarBloque(nombre, is.map(i => x.elems[i]), cajaDe(is)); cerrarMenus(); barra(); toast(`Bloque «${nombre}» guardado`);
+  }
+  const cerrarMenus = () => el.querySelectorAll('.ed-det-barra details[open]').forEach(d => { d.open = false; });
 
   /* ---------- Mouse ---------- */
   let D = null;
@@ -189,13 +252,15 @@ export function editarDetalle(el, x, cb) {
     if (S.tool === 'sel') {
       const g = ev.target.closest('[data-i]'), i = g ? +g.dataset.i : null;
       if (i != null) {
-        if (ev.shiftKey) { S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i); marcar(); barra(); return; }
-        if (!S.sel.has(i)) { S.sel = new Set([i]); marcar(); barra(); }
+        const is = conGrupo([i]);
+        if (ev.shiftKey) { const quita = S.sel.has(i); is.forEach(j => quita ? S.sel.delete(j) : S.sel.add(j)); marcar(); barra(); return; }
+        if (!S.sel.has(i)) { S.sel = new Set(is); marcar(); barra(); }
         D = { k: 'mover', a: q, gs: [...S.sel].map(j => gF.querySelector(`[data-i="${j}"]`)).filter(Boolean) }; return;
       }
       if (!ev.shiftKey) S.sel.clear(); S.temp = { k: 'ventana', pts: [q] }; D = { k: 'ventana' }; marcar(); barra(); return;
     }
     const qs = enganche(q);
+    if (S.tool === 'bloque') { insertar(qs); return; }
     if (S.tool === 'texto') { escribirTexto(qs); return; }
     if (S.tool === 'linea' || S.tool === 'rect' || S.tool === 'circ') { const a = S.temp?.pts?.at(-1), v = dyn.punto(S.tool === 'linea' ? orto(a, qs, ev) : qs); dyn.limpiar(); ponerPunto(v); }
   });
@@ -205,8 +270,8 @@ export function editarDetalle(el, x, cb) {
     if (S.tool === 'rect' || S.tool === 'circ') {
       if (!S.temp) { S.temp = { k: S.tool, pts: [qs] }; S.cur = qs; temporal(qs); return; }
       const [a] = S.temp.pts; antes();
-      if (S.tool === 'rect') { const w = Math.abs(qs[0] - a[0]), h = Math.abs(qs[1] - a[1]); if (w > 0 && h > 0) x.elems.push({ t: 'r', x: Math.min(a[0], qs[0]), y: Math.min(a[1], qs[1]), w: r2(w), h: r2(h), ...estilo(), fill: S.relleno }); }
-      else { const r = Math.hypot(qs[0] - a[0], qs[1] - a[1]); if (r > 0) x.elems.push({ t: 'c', x: a[0], y: a[1], r: r2(r), ...estilo(), fill: S.relleno }); }
+      if (S.tool === 'rect') { const w = Math.abs(qs[0] - a[0]), h = Math.abs(qs[1] - a[1]); if (w > 0 && h > 0) x.elems.push(conEstilo({ t: 'r', x: Math.min(a[0], qs[0]), y: Math.min(a[1], qs[1]), w: r2(w), h: r2(h) })); }
+      else { const r = Math.hypot(qs[0] - a[0], qs[1] - a[1]); if (r > 0) x.elems.push(conEstilo({ t: 'c', x: a[0], y: a[1], r: r2(r) })); }
       S.temp = null; temporal(); dibujar();
     }
   }
@@ -214,14 +279,17 @@ export function editarDetalle(el, x, cb) {
     const q = pt(ev); S.mouse = q; S.sp = [ev.clientX, ev.clientY];
     if (D && D.k === 'pan') { const k = pxU(); S.vista[0] = D.v[0] - (ev.clientX - D.sx) * k; S.vista[1] = D.v[1] - (ev.clientY - D.sy) * k; vistaSVG(); return; }
     if (D && D.k === 'mover') { const dx = q[0] - D.a[0], dy = q[1] - D.a[1]; D.d = [dx, dy]; D.gs.forEach(g => g.setAttribute('transform', `translate(${dx} ${dy})`)); gS.setAttribute('transform', `translate(${dx} ${dy})`); return; }
-    if (S.temp) { const a = S.temp.pts.at(-1); if (S.temp.k === 'ventana') temporal(q); else { S.cur = orto(a, enganche(q), ev); temporal(dyn.punto(S.cur)); } }
+    if (S.temp) { const a = S.temp.pts.at(-1); if (S.temp.k === 'ventana') temporal(q); else if (S.temp.k === 'bloque') temporal(enganche(q)); else { S.cur = orto(a, enganche(q), ev); temporal(dyn.punto(S.cur)); } }
   });
   svg.addEventListener('pointerup', ev => {
     if (!D) return; const d = D; D = null;
     if (d.k === 'mover') { gS.removeAttribute('transform'); if (d.d && (d.d[0] || d.d[1])) { antes(); S.sel.forEach(i => mover(x.elems[i], d.d[0], d.d[1])); } dibujar(); }
     if (d.k === 'ventana' && S.temp) {
       const a = S.temp.pts[0], q = pt(ev), x0 = Math.min(a[0], q[0]), x1 = Math.max(a[0], q[0]), y0 = Math.min(a[1], q[1]), y1 = Math.max(a[1], q[1]);
-      if (x1 - x0 > 2 * pxU() || y1 - y0 > 2 * pxU()) gF.querySelectorAll('[data-i]').forEach(g => { const b = g.getBBox(); if (b.x >= x0 && b.y >= y0 && b.x + b.width <= x1 && b.y + b.height <= y1) S.sel.add(+g.dataset.i); });
+      if (x1 - x0 > 2 * pxU() || y1 - y0 > 2 * pxU()) {
+        const den = new Set(); gF.querySelectorAll('[data-i]').forEach(g => { const b = g.getBBox(); if (b.x >= x0 && b.y >= y0 && b.x + b.width <= x1 && b.y + b.height <= y1) den.add(+g.dataset.i); });
+        den.forEach(i => { if (conGrupo([i]).every(j => den.has(j))) S.sel.add(i); });          // un bloque entra solo si está completo dentro de la ventana
+      }
       S.temp = null; temporal(); marcar(); barra();
     }
   });
@@ -242,7 +310,7 @@ export function editarDetalle(el, x, cb) {
     const k = ev.key.toLowerCase(), c = ev.ctrlKey || ev.metaKey;
     if (dyn.tecla(ev)) { ev.preventDefault(); return; }             // largo / Tab / ángulo / Enter, como en AutoCAD
     if (ev.key === ' ') { S.espacio = true; ev.preventDefault(); return; }
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (S.temp) { S.temp = null; temporal(); } else { S.sel.clear(); marcar(); barra(); } return; }   // Esc no cierra la ventana
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (el.querySelector('.ed-det-barra details[open]')) cerrarMenus(); else if (S.temp) { S.temp = null; if (S.tool === 'bloque') S.tool = 'sel'; temporal(); barra(); } else if (S.sel.size) { S.sel.clear(); marcar(); barra(); } else { S.tool = 'sel'; barra(); } return; }   // Esc no cierra la ventana
     if (ev.key === 'Enter' && S.tool === 'linea') { ev.preventDefault(); terminarLinea(); return; }
     if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); borrar(); return; }
     if (c && k === 'z') { ev.preventDefault(); ev.stopPropagation(); hist(S.hist, S.fut); return; }
@@ -256,15 +324,19 @@ export function editarDetalle(el, x, cb) {
   /* ---------- Barra ---------- */
   el.addEventListener('click', ev => {
     const h = ev.target.closest('[data-h]'); if (h) { S.tool = h.dataset.h; S.temp = null; temporal(); if (S.tool !== 'sel') { S.sel.clear(); marcar(); } barra(); return; }
-    const sw = ev.target.closest('[data-c]'); if (sw) { S.color = sw.dataset.c; aplicarSel('c', S.color); barra(); return; }
+    const p = ev.target.closest('[data-p]'); if (p) { const { p: k, v } = p.dataset; poner(k, k === 'g' ? +v : k === 'd' ? !!v : v); return; }
+    const bx = ev.target.closest('[data-blx]'); if (bx) { const b = MIOS.find(q => q.id === bx.dataset.blx); if (b && confirm(`¿Borrar el bloque «${b.nombre}»? Los dibujos que ya lo usan no cambian.`)) borrarBloque(b.id).then(barra); return; }
+    const bl = ev.target.closest('[data-bl]'); if (bl) { elegirBloque(bl.dataset.bl); return; }
     const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'agrupar') agrupar(true); if (a === 'separar') agrupar(false); if (a === 'bloque') crearBloque(); if (a === 'hoja') hojaAlDibujo();
     if (a === 'deshacer') hist(S.hist, S.fut); if (a === 'rehacer') hist(S.fut, S.hist);
     if (a === 'copiar') copiar(); if (a === 'pegar') pegar(); if (a === 'borrar') borrar(); if (a === 'ajustar') ajustar();
     if (a === 'guardar' || a === 'como') { if (S.temp) terminarLinea(); x.svg = svgDeFiguras(x.elems, x.vb, x.defs); S.sucio = false; barra(); cb.guardar(x, a === 'como'); }
     if (a === 'volver') { if (S.sucio && !confirm('Hay cambios sin guardar. ¿Volver igual a la biblioteca?')) return; cb.volver(); }
   });
-  el.querySelector('[data-g]').addEventListener('change', ev => { S.grosor = +ev.target.value; aplicarSel('g', S.grosor); barra(); });
-  el.querySelector('[data-f]').addEventListener('change', ev => { S.relleno = ev.target.value; aplicarSel('f', S.relleno); barra(); });
+  el.addEventListener('change', ev => { if (ev.target.matches('[data-ancho]')) anchoSel(ev.target.value); });
+  el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('[data-ancho]')) { ev.preventDefault(); ev.target.blur(); } });
+  el.addEventListener('pointerdown', ev => el.querySelectorAll('.ed-det-barra details[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));   // un clic fuera cierra el menú
 
   requestAnimationFrame(() => { ajustar(); dibujar(); });
 }

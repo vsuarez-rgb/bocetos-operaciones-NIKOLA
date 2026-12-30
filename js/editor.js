@@ -10,6 +10,7 @@ import { dibujar, cargarImg, imgDe, colorString, dibujarNorte, textoCota, lineaD
 import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js';
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
+import { icTrazo, icRelleno, icForma, svgI } from './iconos-cinta.js';
 import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente } from './normas.js';
 import { paginaConfig, dialogoEquipo } from './config.js';
 import { nuevoTecho, guardar } from './store.js';
@@ -247,8 +248,6 @@ function opcionesHerr() {
 /* ---------- Color, Línea y Relleno ----------
    Como Propiedades en AutoCAD: cambian lo elegido (también varios a la vez) o, si no hay nada elegido o se está dibujando, lo próximo que se dibuje */
 const COL_EQ = ['#FFFFFF', '#FFE14D', '#FF3DFF', '#00E5FF', '#52C892', '#FF2B2B', '#3D6BFF', '#FF8A00'];
-const icTrazo = (dash, gr) => `<svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h28" stroke="currentColor" stroke-width="${[1.2, 2.2, 3.8][(gr || 1) - 1]}" ${dash ? 'stroke-dasharray="6 4"' : ''}/></svg>`;
-const icRelleno = k => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" ${k === 'solido' ? 'fill="currentColor" fill-opacity=".55"' : ''}/>${{ diag: '<path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/>', cruz: '<path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/>', horiz: '<path d="M1.5 5h13M1.5 8h13M1.5 11h13"/>' }[k] || ''}</svg>`;
 const NOM_RELLENO = { '': 'Sin relleno', solido: 'Pintado', diag: 'Achurado diagonal', cruz: 'Achurado cruzado', horiz: 'Achurado horizontal' };
 /* Qué se puede cambiar de un objeto: { lee, pon } por propiedad (col, dash, gr, rel) */
 function propsDe(o) {
@@ -308,11 +307,6 @@ function accionesPaso() {
   return '';
 }
 /* Figura: colores libres, formas para la barra lateral */
-const ICONO_FORMA = {
-  linea: '<path d="M3 13L15 3"/>', flecha: '<path d="M3 13L14 4M9 4h5v5"/>', rect: '<rect x="2.5" y="3.5" width="13" height="9"/>',
-  circ: '<circle cx="9" cy="8" r="5.5"/>', poly: '<path d="M3 12L5 3l7 1.5 3.5 6-6 3.5z"/>'
-};
-const icForma = k => `<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">${ICONO_FORMA[k]}</svg>`;
 /* El panel y las herramientas cambian sin volver a dibujar toda la pantalla: la barra se refresca con el panel */
 document.addEventListener('pointerdown', ev => $$('#subbar .op-props details.sb-dd[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));   // un clic fuera cierra el menú
 function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); refrescarTools(); }
@@ -322,7 +316,6 @@ const capasHtml = () => `<div class="capas">${CAPAS.map(c => `<div class="capa">
    Solo iconos, en cuatro zonas: navegación, herramientas del paso, edición y vista. Cada botón es un grupo con una o más
    variantes; una variante es una herramienta (E.tool) más los ajustes que fija ({ rutaK: 'cc' }) o una acción (act).
    Clic usa la última variante elegida; clic sostenido (350 ms) o clic derecho abre el flyout con todas. */
-const svgI = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const icSw = c => svgI(`<rect x="4" y="5" width="16" height="14" rx="2" stroke="${c}" fill="${c}" fill-opacity=".25" stroke-width="2"/>`);
 const icLinea = (c, dash) => svgI(`<path d="M3 19L21 5" stroke="${c}" stroke-width="2.6"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
 const icEq = (c, t) => svgI(`<rect x="2.5" y="5" width="19" height="14" rx="2" stroke="${c}" stroke-width="1.8"/><text x="12" y="14.6" fill="currentColor" stroke="none" font-size="${t.length > 2 ? 6.6 : 8}" font-weight="700" text-anchor="middle" font-family="Arial">${t}</text>`);

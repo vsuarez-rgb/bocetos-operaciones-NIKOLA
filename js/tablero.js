@@ -95,34 +95,11 @@ const GAP = 12;                                           // separación entre g
 function anchoRiel(r) { let w = 0, g; r.items.filter(x => !x.derecha).forEach((x, i) => { if (i && x.grupo !== g) w += GAP; w += x.mod * DIN; g = x.grupo; }); return w + (r.items.some(x => x.derecha) ? GAP + DIN : 0); }
 
 /* ---------- Piezas del dibujo (mm, origen arriba a la izquierda de la caja) ---------- */
-function piezas(t) {
-  const P = [], { w: W, h: H } = t.caja;
+function lapiz(P, t) {
   const R = (x, y, w, h, o = {}) => P.push({ t: 'rect', x, y, w, h, ...o }), L = (x1, y1, x2, y2, o = {}) => P.push({ t: 'line', x1, y1, x2, y2, ...o });
   const C = (cx, cy, r, o = {}) => P.push({ t: 'circ', cx, cy, r, ...o }), X = (x, y, s, size, o = {}) => P.push({ t: 'text', x, y, s, size, ...o });
   const TX = t.textos || {}, tx = (k, def) => { const v = TX[t.k + '.' + k]; return v != null ? v : def; };
-  // caja: contorno, doble línea y placa de montaje
-  R(0, 0, W, H); R(10, 10, W - 20, H - 20); R(18, 18, W - 36, H - 36, { fino: true });
-  X(W - 12, -4, t.medida, 11, { a: 'end', falta: t.falta, k: t.k + '.medida', v: TX[t.k + '.medida'] ?? (t.medida === RAYA ? '' : t.medida) });
-  const n = t.rieles.length, x0 = 30, xr = W - 30, paso = (H - 36) / (n + .2), alto = Math.min(ALTO_EQ, paso * .62);
-  t.rieles.forEach((r, i) => {
-    const yc = 18 + paso * (i + .6);
-    // riel DIN de 35 mm con perforaciones alargadas
-    R(x0, yc - 17.5, xr - x0, 35); L(x0, yc - 12.5, xr, yc - 12.5, { fino: true }); L(x0, yc + 12.5, xr, yc + 12.5, { fino: true });
-    for (let x = x0 + 12; x + 14 < xr; x += 25) R(x, yc - 2.6, 14, 5.2, { rx: 2.6, fino: true });
-    let x = x0 + 14, g, gx = null;
-    const grupos = [];
-    r.items.forEach((it, j) => {
-      if (it.derecha) return;
-      if (j && it.grupo !== g) x += GAP;
-      if (it.grupo && it.grupo !== g) grupos.push({ n: it.grupo, x0: x, x1: x + it.mod * DIN }); else if (it.grupo && grupos.length) grupos[grupos.length - 1].x1 = x + it.mod * DIN;
-      g = it.grupo; equipo(it, x, yc, alto); x += it.mod * DIN;
-    });
-    r.items.filter(it => it.derecha).forEach(it => equipo(it, xr - 16 - DIN, yc, alto));
-    // rótulo sobre cada grupo («PLANTA FOTOVOLTAICA», «CONSUMOS»…)
-    // el rótulo ocupa el ancho de su grupo (más la mitad de la separación a cada lado); la letra se achica para caber
-    grupos.forEach(gr => { const n = tx('g.' + gr.n, gr.n), nl = renglones(n), cx = (gr.x0 + gr.x1) / 2, tw = gr.x1 - gr.x0 + GAP * .8, fs = Math.min(4.6, 8.6 / (nl.length * ALTO_RENGLON) , (tw - 2) / (Math.max(1, ...nl.map(l => l.length)) * .64)); R(cx - tw / 2, yc - alto / 2 - 15, tw, 9); X(cx, yc - alto / 2 - 10.5 + fs * (.38 - (nl.length - 1) * ALTO_RENGLON / 2), n, fs, { a: 'middle', b: true, k: t.k + '.g.' + gr.n, v: n }); });
-  });
-  return P;
+  return { R, L, C, X, tx, TX, equipo };
 
   function borne(cx, cy) { C(cx, cy, 4.6); L(cx - 3.2, cy, cx + 3.2, cy, { fino: true }); L(cx, cy - 3.2, cx, cy + 3.2, { fino: true }); }
   function equipo(it, x, yc, h) {
@@ -153,6 +130,35 @@ function piezas(t) {
     }
   }
 }
+function piezas(t) {
+  const P = [], { w: W, h: H } = t.caja, { R, L, X, tx, TX, equipo } = lapiz(P, t);
+  // caja: contorno, doble línea y placa de montaje
+  R(0, 0, W, H); R(10, 10, W - 20, H - 20); R(18, 18, W - 36, H - 36, { fino: true });
+  X(W - 12, -4, t.medida, 11, { a: 'end', falta: t.falta, k: t.k + '.medida', v: TX[t.k + '.medida'] ?? (t.medida === RAYA ? '' : t.medida) });
+  const n = t.rieles.length, x0 = 30, xr = W - 30, paso = (H - 36) / (n + .2), alto = Math.min(ALTO_EQ, paso * .62);
+  t.rieles.forEach((r, i) => {
+    const yc = 18 + paso * (i + .6);
+    // riel DIN de 35 mm con perforaciones alargadas
+    R(x0, yc - 17.5, xr - x0, 35); L(x0, yc - 12.5, xr, yc - 12.5, { fino: true }); L(x0, yc + 12.5, xr, yc + 12.5, { fino: true });
+    for (let x = x0 + 12; x + 14 < xr; x += 25) R(x, yc - 2.6, 14, 5.2, { rx: 2.6, fino: true });
+    let x = x0 + 14, g, gx = null;
+    const grupos = [];
+    r.items.forEach((it, j) => {
+      if (it.derecha) return;
+      if (j && it.grupo !== g) x += GAP;
+      if (it.grupo && it.grupo !== g) grupos.push({ n: it.grupo, x0: x, x1: x + it.mod * DIN }); else if (it.grupo && grupos.length) grupos[grupos.length - 1].x1 = x + it.mod * DIN;
+      g = it.grupo; equipo(it, x, yc, alto); x += it.mod * DIN;
+    });
+    r.items.filter(it => it.derecha).forEach(it => equipo(it, xr - 16 - DIN, yc, alto));
+    // rótulo sobre cada grupo («PLANTA FOTOVOLTAICA», «CONSUMOS»…)
+    // el rótulo ocupa el ancho de su grupo (más la mitad de la separación a cada lado); la letra se achica para caber
+    grupos.forEach(gr => { const n = tx('g.' + gr.n, gr.n), nl = renglones(n), cx = (gr.x0 + gr.x1) / 2, tw = gr.x1 - gr.x0 + GAP * .8, fs = Math.min(4.6, 8.6 / (nl.length * ALTO_RENGLON) , (tw - 2) / (Math.max(1, ...nl.map(l => l.length)) * .64)); R(cx - tw / 2, yc - alto / 2 - 15, tw, 9); X(cx, yc - alto / 2 - 10.5 + fs * (.38 - (nl.length - 1) * ALTO_RENGLON / 2), n, fs, { a: 'middle', b: true, k: t.k + '.g.' + gr.n, v: n }); });
+  });
+  return P;
+}
+/* Un equipo de riel suelto ({ k, mod, modelo? }) y una caja vacía con sus rieles, para los bloques del editor de detalles */
+export function piezasEquipo(it) { const P = []; lapiz(P, { k: 'b' }).equipo(it, 0, ALTO_EQ / 2, ALTO_EQ); return P; }
+export const piezasCaja = (h, w, p, rieles) => piezas({ k: 'b', caja: { h, w }, medida: `${h}X${w}X${p}mm`, rieles: Array.from({ length: rieles }, () => ({ items: [] })) });
 
 /* ---------- SVG ---------- */
 const LW = .6, LWF = .35, FONT = 'Arial, Helvetica, sans-serif';
