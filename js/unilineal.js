@@ -14,9 +14,10 @@
 import { esc, fmt, ic, toast, parseNum, areaTexto, renglones, textoDe } from './util.js';
 import { INVERSORES } from './catalogo.js';
 import { calcular, calcStrings, calcCA, inversorDe } from './geom.js';
-import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, faltantesUni, fichaDelPanel, CAMPOS_UNI } from './lamina.js';
+import { unilinealSVG, opcUni, BASES_UNI, baseUni, baseSugerida, unilinealEnDos, esGrande, faltantesUni, fichaDelPanel, celdasPanel, datoFijo, conductoresPanel, CAMPOS_UNI } from './lamina.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { datosProyecto, revisarInversor, usarInversor } from './fuente-datos.js';
+import { inconsistencias } from './consistencia.js';
 import { topologia, basePar, migrarTramos, TRAMOS, bombaCalor } from './tramos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI, HOJAS_UNI, hojaUni, vbHoja, LADOS_LIM, tiradoresLim, arrastrarLim, migrarLimites } from './uni-dibujo.js';
 
@@ -405,8 +406,8 @@ export function panelUnilineal(p) {
   const U = opcUni(p), L = p.lamina || {}, inv = inversorDe(p), R = calcular(p), SI = calcStrings(p, R), ca = calcCA(p);
   const sec = (t, c, abierto = true) => `<details class="pp" ${abierto ? 'open' : ''}><summary>${t}</summary><div class="pp-b">${c}</div></details>`;
   /* Con ficha, el placeholder es lo que trae la ficha (data-ficha) y el input solo guarda si se escribe algo distinto */
-  const FP = fichaDelPanel(p, R, SI);
-  const inp = (k, l, v, ph = '', u = '') => { const fv = FP[k]; return `<label class="f"><span>${l}</span>${u ? `<span class="fi">` : ''}<input class="in" data-uni="${k}" value="${esc(v ?? '')}" placeholder="${esc(fv ?? ph)}"${fv != null ? ` data-ficha="${esc(fv)}" title="De la ficha: ${esc(fv)}"` : ''}>${u ? `<em>${u}</em></span>` : ''}</label>`; };
+  const FP = fichaDelPanel(p, R, SI), CE = celdasPanel(p);
+  const inp = (k, l, v, ph = '', u = '') => { const fv = FP[k]; if (CE[k]) return datoFijo({ k, l, u, ficha: fv, celda: CE[k], mano: v }); return `<label class="f"><span>${l}</span>${u ? `<span class="fi">` : ''}<input class="in" data-uni="${k}" value="${esc(v ?? '')}" placeholder="${esc(fv ?? ph)}"${fv != null ? ` data-ficha="${esc(fv)}" title="De la ficha: ${esc(fv)}"` : ''}>${u ? `<em>${u}</em></span>` : ''}</label>`; };
   const chk = (k, l, on) => `<label class="chk"><input type="checkbox" data-uni="${k}" ${on ? 'checked' : ''}> ${l}</label>`;
   const disyDef = `${inv.fase === 'Trifásico' ? '4' : '2'}x${ca.prot} A Curva C`, difDef = inv.dif || `${inv.fase === 'Trifásico' ? '4' : '2'}x63 A 300 mA Tipo A`;
   const mods = Object.entries(U.textos || {});
@@ -414,11 +415,13 @@ export function panelUnilineal(p) {
   if (p.uni?.libre) return panelLibre(p, sec);
   const DP = datosProyecto(p, R, SI);
   /* De dónde sale cada dato (regla única, js/fuente-datos.js) y avisos cuando ficha y dibujo no cuadran */
-  let h = `<div class="uni-cab"><details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp del dibujo · equipos, protecciones, empalme y tierra de la ficha · lo que escribas aquí manda.</p></details>`;
+  let h = `<div class="uni-cab"><details class="uni-fuente"><summary>De dónde salen los datos</summary><p>Medidas, strings y kWp salen del dibujo. El inversor se cambia en Campos Autocad o en Equipos. Protecciones, conductores, ductos, empalme, tableros y tierra se cambian en Campos Autocad. Un texto escrito en el diagrama gana sobre todos.</p></details>`;
   /* Arreglo de paso 1: un solo aviso plegable con el detalle (antes salía uno por dato) */
   const nD = DP.diferencias.length;
   if (nD) h += `<details class="aviso warn uni-dif"><summary>${ic('alert', 15)}<span>La ficha y el dibujo no coinciden en ${nD} ${nD === 1 ? 'dato' : 'datos'} · se usa el dibujo</span></summary><div class="uni-dif-l">${DP.diferencias.map(d => `<div class="uni-dif-i"><span>${esc(d.n)}: ficha ${esc(d.ficha)} ${esc(d.u)}, dibujo ${esc(d.dibujo)} ${esc(d.u)}</span>${d.celda ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(d.celda)}">${d.fila ? 'fila ' + d.fila : 'Ir a la ficha'}</button>` : ''}</div>`).join('')}</div>${p.ficha ? `<button class="btn sm" data-act="uni-ficha-dibujo">Actualizar la ficha con el dibujo</button><p class="mut">Cambia solo estos ${nD} valores en la ficha del proyecto (no el Excel original).</p>` : ''}</details>`;
-  h += revisarInversor(p).map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div><button class="btn sm" data-act="uni-inv-ficha" data-id="${a.id}">Usar ${esc(a.modelo)}</button>`).join('');
+  h += revisarInversor(p).map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div><button class="btn sm" data-act="uni-inv-ficha" data-id="${a.id}">Usar ${esc(a.modelo)}</button>${a.mantener ? `<button class="btn sm" data-act="uni-inv-ok" data-id="${a.mantener}">Mantener ${esc(a.actual)}</button>` : ''}`).join('');
+  const inc = inconsistencias(p, R, SI);
+  if (inc.length) h += `<details class="aviso warn uni-dif uni-inc" open><summary>${ic('alert', 15)}<span>Datos por revisar (${inc.length})</span></summary><div class="uni-dif-l">${inc.map(x => `<div class="uni-dif-i"><span>${esc(x.t)}</span>${x.celda ? `<button class="lnk mut" data-act="ir-ficha" data-celda="${esc(x.celda)}">Ir a la ficha</button>` : x.paso ? `<button class="lnk mut" data-act="paso" data-k="${x.paso}">Ir a ${{ strings: 'Strings', equipos: 'Equipos' }[x.paso]}</button>` : ''}</div>`).join('')}</div></details>`;
   /* Avisos de caída de tensión de los tramos (js/tramos.js) */
   h += ca.avisos.map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div>`).join('');
   /* Campos por completar: los que salen «----» en el unilineal; clic lleva al dato del panel (o a la ficha) */
@@ -430,16 +433,16 @@ export function panelUnilineal(p) {
   h += secHoja(sec);
   h += sec('Unilineal base', `<label class="f"><span>Base</span><select class="in" data-uni="u.base"><option value="" ${!p.uni?.base ? 'selected' : ''}>Sugerido por el inversor: ${esc(sug.n)}</option>${grupos.map(g => `<optgroup label="${esc(g)}">${BASES_UNI.filter(b => b.g === g).map(b => `<option value="${b.id}" ${p.uni?.base === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="btn sm" data-act="uni-bases">Ver todos los unilineales base</button>
-    ${(o => o ? `<div class="aviso warn">${ic('alert', 15)}<span>Esta base no calza con el inversor del proyecto (${esc(inv.modelo)}).</span></div><button class="btn sm" data-act="uni-inv" data-id="${o.id}">Cambiar el inversor a ${esc(o.modelo)}</button>` : '')(invDeBase(B, p))}`);
+    ${(o => o ? `<div class="aviso warn">${ic('alert', 15)}<span>Esta base no calza con el inversor del proyecto (${esc(inv.modelo)}).</span></div><button class="btn sm" data-act="paso" data-k="equipos">Cambiar el inversor en Equipos</button>` : '')(invDeBase(B, p))}`);
   const dos = unilinealEnDos(p), pa = dos ? (S.parte || 'ac') : null;
   h += sec('Láminas del unilineal', `<label class="f"><span>En cuántas láminas</span><select class="in" data-uni="u.laminas"><option value="" ${!U.laminas ? 'selected' : ''}>Automático: ${esGrande(p) ? 'dos (AC y DC), proyecto grande' : 'una, proyecto chico'}</option><option value="una" ${U.laminas === 'una' ? 'selected' : ''}>Una lámina</option><option value="dos" ${U.laminas === 'dos' ? 'selected' : ''}>Dos láminas: AC y DC</option></select></label>
     ${dos ? `<div class="row"><button class="btn sm${pa === 'ac' ? ' pri' : ''}" data-act="uni-parte" data-k="ac">Ver lámina AC</button><button class="btn sm${pa === 'dc' ? ' pri' : ''}" data-act="uni-parte" data-k="dc">Ver lámina DC</button></div>` : ''}
     <p class="mut">Grande = trifásico, algún MPPT con más de un string o más de 4 MPPT. Con dos láminas, el juego de láminas A1 trae «Unilineal AC» y «Unilineal DC».</p>`, dos);
-  h += sec('Unilineal', `<p class="mut">Se arma solo con los datos del proyecto. Cambia los datos aquí o haz clic en cualquier texto del diagrama para escribirlo a mano. Es el mismo unilineal de las láminas A1 y del bloque «Unilineal» del informe.</p>
+  h += sec('Unilineal', `<p class="mut">Se arma solo con los datos del proyecto. Haz clic en cualquier texto del diagrama para escribirlo a mano. Es el mismo unilineal de las láminas A1 y del bloque «Unilineal» del informe.</p>
     <div class="kpis"><div><b>${SI.lista.length}</b><span>strings</span></div><div><b>${inv.mppt}</b><span>MPPT</span></div><div><b>${fmt(inv.kw * (p.cantInv || 1), 1)}</b><span>kW nom.</span></div></div>`);
-  h += sec('Inversor', `<label class="f"><span>Modelo</span><select class="in" data-uni="p.inversor">${['Monofásico', 'Trifásico'].map(fa => `<optgroup label="${fa}s">${INVERSORES.filter(x => x.fase === fa).map(x => `<option value="${x.id}" ${inv.id === x.id ? 'selected' : ''}>${esc(x.modelo)} · ${x.kw} kW</option>`).join('')}</optgroup>`).join('')}</select></label>
-    ${inp('p.cantInv', 'Cantidad de inversores', p.cantInv || 1)}`);
-  h += sec('Protecciones y tablero', `${inp('L.disyuntor', 'Disyuntor del tablero', L.disyuntor, disyDef)}<div class="row">${inp('L.marcaDisy', 'Marca de los interruptores', L.marcaDisy, 'Schneider…')}${inp('L.kA', 'Poder de corte', L.kA, '6', 'kA')}</div>
+  h += sec('Inversor', `<dl class="dl"><dt>Modelo</dt><dd>${esc(inv.modelo)}</dd><dt>Cantidad</dt><dd>${p.cantInv || 1}</dd><dt>Potencia</dt><dd>${fmt(inv.kw * (p.cantInv || 1), 1)} kW</dd></dl>
+    <div class="row wrap"><button class="btn sm" data-act="paso" data-k="equipos">Cambiar en Equipos</button></div>`);
+  h += sec('Protecciones y tablero', `${CE.gral ? datoFijo({ k: 'gral', l: 'Interruptor general', ficha: FP.gral, celda: CE.gral }) : ''}${inp('L.disyuntor', 'Interruptor FV', L.disyuntor, disyDef)}<div class="row">${inp('L.marcaDisy', 'Marca del interruptor FV', L.marcaDisy, 'Schneider…')}${inp('L.kA', 'Poder de corte', L.kA, '6', 'kA')}</div>
     ${inp('L.diferencial', 'Diferencial', L.diferencial, difDef)}${inp('L.marcaDif', 'Marca del diferencial', L.marcaDif, 'CHINT…')}${inp('L.dimTablero', 'Medidas del tablero general', L.dimTablero, '400 x 300 x 200 mm')}${inp('L.dimTFV', 'Medidas del tablero fotovoltaico', L.dimTFV, '400 x 300 x 200 mm')}
     <div class="row">${inp('L.matTG', 'Material TG', L.matTG, 'Metálico')}${inp('L.ipTG', 'Grado IP TG', L.ipTG, 'IP65')}</div>
     <div class="row">${inp('L.matTFV', 'Material TFV', L.matTFV, 'Metálico')}${inp('L.ipTFV', 'Grado IP TFV', L.ipTFV, 'IP65')}</div>
@@ -451,13 +454,12 @@ export function panelUnilineal(p) {
   h += sec('Tierra de servicio y protección', `${inp('L.tierraTipo', 'Tipo', L.tierraTipo, 'Barra Cooper')}${inp('L.tierraCond', 'Conductor', L.tierraCond, 'Evaflex 2x6mm² (N+T)')}<div class="row">${inp('L.tierraL', 'Largo', L.tierraL, '', 'm')}${inp('L.tierraR', 'Resistencia', L.tierraR, '18,3', 'Ω')}</div>
     ${inp('L.tierraMet', 'Método de medición', L.tierraMet, 'Método de pinza ETCR 2000A+')}
     <div class="sub">Tierra de los strings (T.P.)</div><div class="row">${inp('L.tierraStrCond', 'Conductor', L.tierraStrCond, 'Evaflex 1x6 mm²')}${inp('L.tierraRstr', 'Resistencia', L.tierraRstr, '', 'Ω')}</div>`, false);
-  h += sec('Tramos', `${ca.tramos.map(t => inp('L.largo_' + t.id, 'Largo ' + t.nombre, L['largo_' + t.id], `${fmt(t.auto, 0)} según el dibujo`, 'm')).join('')}
+  h += sec('Conductores y ductos', `${conductoresPanel(p, R, SI).map(t => `<div class="f dato-fijo"><span>${esc(t.n)}</span><div class="df-v"><b>${esc(t.cond)}</b>${p.ficha && t.celda ? `<button type="button" class="lnk" data-act="ir-ficha" data-celda="${esc(t.celda)}" title="Se cambia en Campos Autocad">Cambiar</button>` : ''}</div>${t.ductos.length ? `<div class="df-m">${t.ductos.map(esc).join(' · ')}</div>` : ''}</div>`).join('')}`, false);
+  h += sec('Largos de los tramos', `${ca.tramos.map(t => inp('L.largo_' + t.id, 'Largo ' + t.nombre, L['largo_' + t.id], `${fmt(t.auto, 0)} según el dibujo`, 'm')).join('')}
     <dl class="dl"><dt>Caída inversor → empalme</dt><dd>${fmt(ca.totalP, 2)} %</dd>${ca.T.ev ? `<dt>Caída hasta el cargador</dt><dd>${fmt(ca.ramaP, 2)} %</dd>` : ''}</dl>
     <p class="mut">Vacío = el largo de las canalizaciones dibujadas con ese tramo; sin ruta, el de la ficha.</p>`, false);
   h += sec('Strings', SI.lista.length ? `<div class="uni-str">${SI.lista.map(x => `<div class="uni-str-f"><b>${esc(x.nombre)}</b><span>${x.n} mód.</span>
-      <label class="f mini"><span>MPPT</span><select class="in" data-uni="s.${x.st.id}.mppt">${Array.from({ length: inv.mppt }, (_, i) => `<option ${x.st.mppt === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-      <label class="f mini"><span>Largo</span><span class="fi"><input class="in" data-uni="s.${x.st.id}.largo" value="${x.st.largo ?? ''}" placeholder="${fmt(x.largoAuto, 0)}" inputmode="decimal"><em>m</em></span></label>
-      <label class="f mini"><span>Sección</span><span class="fi"><input class="in" data-uni="s.${x.st.id}.seccion" value="${x.seccion}" inputmode="decimal"><em>mm²</em></span></label></div>`).join('')}</div>` : '<p class="mut">Sin strings: se arman en el paso Strings.</p>', false);
+      <span class="mut">MPPT ${x.st.mppt} · ${fmt(x.largo, 0)} m · ${fmt(x.seccion, x.seccion % 1 ? 2 : 0)} mm²</span></div>`).join('')}</div><button class="btn sm" data-act="paso" data-k="strings">Cambiar en Strings</button>` : '<p class="mut">Sin strings: se arman en el paso Strings.</p>', false);
   h += sec('Qué se muestra', `${chk('u.consumo', 'Circuito de consumo', U.consumo !== false)}${chk('u.tierra', 'Tierra de servicio', U.tierra !== false)}${chk('u.dcSwitch', 'DC switch del inversor', U.dcSwitch !== false)}
     <div class="sub">Agregar</div>
     ${chk('x.bat', 'Batería', U.extras.bat)}${U.extras.bat || B.bat ? `<div class="row">${inp('x.batModulo', 'Módulo DC/DC', U.extras.batModulo, 'Huawei LUNA2000-10KW-C1')}${inp('x.batModelo', 'Baterías', U.extras.batModelo, 'Huawei LUNA2000-7-S1')}</div><div class="row">${inp('x.batQuim', 'Tecnología', U.extras.batQuim, 'Litio-ferrofosfato LiFePO4')}${inp('x.batCap', 'Energía total', U.extras.batCap, '6,9', 'kWh')}</div><div class="row">${inp('x.batPmax', 'Potencia máx.', U.extras.batPmax, '3,5', 'kW')}${inp('x.batPeak', 'Potencia peak', U.extras.batPeak, '5,1', 'kW / s')}</div><div class="row">${inp('x.batV', 'Tensión de operación', U.extras.batV, '350 – 560', 'V')}</div>` : ''}
@@ -510,12 +512,12 @@ export function accionUnilineal(a, b) {
   if (a === 'uni-bases') galeria();
   if (a === 'uni-parte') { S.parte = b.dataset.k; S.zoom = null; dibujarSVG(); S.cb.panel && S.cb.panel(); }
   if (a === 'uni-inv-ficha') { usarInversor(S.p, b.dataset.id); listo(); toast('Inversor cambiado en el proyecto y en la ficha; revisa los strings'); }
-  if (a === 'uni-inv') { S.p.inversor = b.dataset.id; listo(); toast('Inversor cambiado; revisa los strings en el paso Strings'); }
+  if (a === 'uni-inv-ok') { S.p.invOk = b.dataset.id; listo(); }
   if (a === 'uni-z') { const k = +b.dataset.k, fit = S.zoom ? null : S.z; S.zoom = k === 0 ? null : Math.max(.3, Math.min(12, (S.zoom || fit || 1) * (k > 0 ? 1.25 : .8))); ajustar(); }
   if (a === 'uni-foco') {   // ir al dato que falta: el input del panel; si no hay, la ficha
     const x = b.dataset.k && document.querySelector(`#props [data-uni="${b.dataset.k}"]`);
     if (x) { const d = x.closest('details'); if (d) d.open = true; x.scrollIntoView({ block: 'center', behavior: 'smooth' }); x.focus({ preventScroll: true }); x.classList.add('uni-foco'); setTimeout(() => x.classList.remove('uni-foco'), 1600); }
-    else if (b.dataset.celda) return false;   // lo resuelve el editor: abre la ficha en ese campo
+    else if (b.dataset.celda || /^s\./.test(b.dataset.k || '')) return false;   // lo resuelve el editor: abre la ficha en ese campo
   }
   if (a === 'uni-reset') { delete uni().textos?.[b.dataset.k]; listo(); }
   if (a === 'uni-lim-auto') { antes(); delete uni().limites.d; listo(); barra(); }
@@ -535,19 +537,13 @@ document.addEventListener('change', ev => {
   if (typeof v === 'string' && t.dataset.ficha != null && v.trim() === t.dataset.ficha.trim()) { if (pre === 'L') delete L[campo]; else if (pre === 'x') delete U.extras?.[campo]; else if (pre === 'p') delete p[campo]; t.value = ''; listo(true); return; }
   if (pre === 'h') { cambiarHoja(campo, v); return; }
   if (k === 'u.limRect') { antes(); U.limites = { ...(U.limites || {}), rect: v }; if (!v) delete U.limites.rect; listo(); barra(); return; }
-  if (pre === 'p') { if (campo === 'cantInv') p.cantInv = Math.max(1, Math.round(parseNum(v) || 1)); else p[campo] = v; }
+  if (pre === 'p') p[campo] = v;
   else if (pre === 'L') { if (campo.startsWith('largo_')) { const n = parseNum(v); if (n != null && isFinite(n)) L[campo] = n; else delete L[campo]; } else if (String(v).trim()) L[campo] = v; else delete L[campo]; }
   else if (pre === 'u' && campo === 'base') { if (v) U.base = v; else delete U.base; }
   else if (pre === 'u' && campo === 'laminas') { if (v) U.laminas = v; else delete U.laminas; S.zoom = null; }
   else if (pre === 'u') { if (v) delete U[campo]; else U[campo] = false; }
   else if (pre === 'x') { U.extras ||= {}; if (typeof v === 'boolean') { if (v) U.extras[campo] = true; else { delete U.extras[campo]; if (campo === 'ev') delete U.extras.tev; } } else if (String(v).trim()) U.extras[campo] = String(v).trim(); else delete U.extras[campo]; }
-  else if (pre === 's') {
-    const [id, c] = [resto[0], resto[1]], st = p.strings.find(x => x.id === id); if (!st) return;
-    if (c === 'mppt') { st.mppt = +v; st.num = p.strings.filter(x => x !== st && x.mppt === +v).length + 1; }
-    else if (c === 'largo') { const n = parseNum(v); if (n != null && isFinite(n)) st.largo = n; else delete st.largo; }
-    else if (c === 'seccion') st.seccion = parseNum(v) || 6;
-  }
-  listo(typeof v === 'boolean' || k === 'u.base' || k === 'u.laminas' ||['p.inversor', 'p.cantInv'].includes(k) || pre === 's' || pre === 'L');
+  listo(typeof v === 'boolean' || k === 'u.base' || k === 'u.laminas' || pre === 'L');
 });
 
 /* Barra: grosor, otro color y relleno. Si hay partes elegidas, también se les aplica */

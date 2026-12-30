@@ -13,13 +13,13 @@ import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente } from './normas.js';
 import { paginaConfig, dialogoEquipo } from './config.js';
 import { nuevoTecho, guardar } from './store.js';
-import { vistaLamina, panelLamina, accionLamina, faltantesUni } from './lamina.js';
+import { vistaLamina, panelLamina, accionLamina, faltantesUni, usarFicha, fichaDelPanel } from './lamina.js';
 import { vistaFicha, panelFicha, accionFicha, irCampoFicha } from './ficha/ficha.js';
 import { TIPOS_HOJA, TIPOS_PRINCIPAL, CLAVES_HOJA, tipoPrincipal, nombrePrincipal, nuevaHoja, vistaHoja } from './hojas.js';
 import { CUBIERTAS, ANCLAJE } from './notas-obra.js';
 import { anguloDe, dirDe, puntoPolar, girarPunto, cambiarLado, seCruza } from './lados.js';
 import { vistaInforme, panelInforme, accionInforme, repintarInforme, gruposInforme, barraInforme, botonLetras } from './informe/informe.js';
-import { datosProyecto, precargarFicha, fichaCargada } from './fuente-datos.js';
+import { datosProyecto, precargarFicha, fichaCargada, revisarInversor, usarInversor, usarCantInv, seccionFicha, campoFicha } from './fuente-datos.js';
 import { pisoDe } from './muro/motor.js';
 import { puntosMuro, frentesMuro, pasarAMuro, resumenPaso, tieneMuro } from './muro/puente.js';
 import { crearVistaMuro, esHojaMuro, fotoNuevaMuro, HERR_MURO, limpiarFotos, recordarFotos, reponerFotos } from './muro/vista.js';
@@ -1706,15 +1706,15 @@ function panel() {
   }
   if (E.step === 'paneles') h += propiedades();
   if (E.step === 'strings') {
-    const S = E.SI, inv = S.inv;
-    h += caja('Inversor', `<select class="in" data-campo="inversor" aria-label="Inversor">${['Monofásico', 'Trifásico'].map(fa => `<optgroup label="${fa}s">${INVERSORES.filter(x => x.fase === fa).map(x => `<option value="${x.id}" ${inv.id === x.id ? 'selected' : ''}>${x.modelo} · ${x.kw} kW</option>`).join('')}</optgroup>`).join('')}</select>
-      <dl class="dl"><dt>MPPT</dt><dd>${inv.mppt} · ${inv.vmin}–${inv.vmax} V</dd><dt>Potencia DC/AC</dt><dd>${fmt(S.pw / 1000, 2)} kWp / ${inv.kw} kW (${fmt(S.ratio * 100, 0)} %)</dd><dt>Sin string</dt><dd class="${S.sinString ? 'neg' : ''}">${S.sinString} paneles</dd></dl>`);
+    const S = E.SI, inv = S.inv, secF = seccionFicha(p), celSec = campoFicha('Conductor UG - Inversor Calibre').celda;
+    h += caja('Inversor', `<dl class="dl"><dt>Modelo</dt><dd>${esc(inv.modelo)}${(p.cantInv || 1) > 1 ? ' × ' + p.cantInv : ''}</dd><dt>MPPT</dt><dd>${inv.mppt} · ${inv.vmin}–${inv.vmax} V</dd><dt>Potencia DC/AC</dt><dd>${fmt(S.pw / 1000, 2)} kWp / ${inv.kw} kW (${fmt(S.ratio * 100, 0)} %)</dd><dt>Sin string</dt><dd class="${S.sinString ? 'neg' : ''}">${S.sinString} paneles</dd></dl><button class="btn sm" data-act="paso" data-k="equipos">Cambiar en Equipos</button>`);
     h += caja('Strings', `<div class="lista">${S.lista.map(x => `<div class="str ${E.strAct === x.st.id ? 'on' : ''}">
         <button class="str-h" data-act="str-act" data-id="${x.st.id}"><i class="sw" style="background:${colorString(p, x.st)}"></i><b>String ${x.idx + 1}</b><span>${x.nombre} · ${x.n} mód.</span>${x.ok ? ic('check', 15) : ic('alert', 15)}</button>
         ${E.strAct === x.st.id ? `<div class="str-b">
           <div class="row"><label class="f mini"><span>MPPT</span><select class="in" data-campo="str.mppt">${Array.from({ length: inv.mppt }, (_, i) => `<option ${x.st.mppt === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
           <label class="f mini"><span>Largo CC</span><span class="fi"><input class="in" data-campo="str.largo" value="${x.largo}" inputmode="decimal"><em>m</em></span></label>
-          <label class="f mini"><span>Sección</span><span class="fi"><input class="in" data-campo="str.seccion" value="${x.seccion}" inputmode="decimal"><em>mm²</em></span></label></div>
+          ${secF ? '' : `<label class="f mini"><span>Sección</span><span class="fi"><input class="in" data-campo="str.seccion" value="${x.seccion}" inputmode="decimal"><em>mm²</em></span></label>`}</div>
+          ${secF ? `<div class="f dato-fijo"><span>Sección del conductor</span><div class="df-v"><b>${fmt(x.seccion, x.seccion % 1 ? 2 : 0)} mm²</b><button type="button" class="lnk" data-act="ir-ficha" data-celda="${celSec}" title="Se cambia en Campos Autocad">Cambiar</button></div>${x.st.seccion && x.st.seccion !== secF ? `<div class="df-m">Escrita a mano. La ficha dice ${fmt(secF, secF % 1 ? 2 : 0)} mm². <button type="button" class="lnk" data-act="str-sec-ficha" data-id="${x.st.id}">Usar la ficha</button></div>` : ''}</div>` : ''}
           <dl class="dl"><dt>Voc / Voc a ${-5}°C</dt><dd>${fmt(x.voc, 1)} / ${fmt(x.vocFrio, 1)} V</dd><dt>Vmp</dt><dd>${fmt(x.vmp, 1)} V</dd><dt>Potencia</dt><dd>${fmt(x.pw, 0)} W</dd><dt>Caída de tensión</dt><dd>${fmt(x.dv, 2)} V · ${fmt(x.dvp, 2)} %</dd></dl>
           ${x.av.map(a => `<div class="aviso warn">${ic('alert', 14)}<span>${a}</span></div>`).join('')}
           <div class="row"><button class="btn sm" data-act="str-vaciar">Quitar paneles</button><button class="btn sm del" data-act="str-del">${ic('trash', 14)} Borrar</button></div></div>` : ''}</div>`).join('') || '<p class="mut">Sin strings. Crea uno con «Nuevo» en la barra de arriba y haz clic en sus paneles, o usa «Armar automático».</p>'}</div>
@@ -1746,12 +1746,12 @@ function panel() {
       ${p.cotas.length ? `<div class="lista">${p.cotas.map(c => `<button class="li" data-act="sel-obj" data-t="cota" data-id="${c.id}" aria-pressed="${E.sel && E.sel.id === c.id}"><b>Cota</b><span>${esc(textoCota(p, c))}</span></button>`).join('')}</div>` : ''}
       ${p.textos.length ? `<div class="lista">${p.textos.map(t => `<button class="li" data-act="sel-obj" data-t="texto" data-id="${t.id}" aria-pressed="${E.sel && E.sel.id === t.id}"><b>Texto</b><span>${esc(t.s)}</span></button>`).join('')}</div>` : ''}`);
   }
-  if (enMuro()) h += propiedades() + MV.panel(num);
+  if (enMuro()) h += propiedades() + cajaInversor() + MV.panel(num);
   else if (E.step === 'equipos') {
     h += propiedades();
+    h += cajaInversor();
     h += cajaNormas(p.suelo != null) + cajaPasar();
     h += caja('Equipos', `${p.equipos.length ? '' : '<p class="mut">Usa «Insertar» en la barra de arriba para poner equipos o un conjunto ya armado.</p>'}
-      <label class="f"><span>Cantidad de inversores</span><input class="in" data-campo="cantInv" value="${p.cantInv || 1}" inputmode="numeric"></label>
       <label class="chk"><input type="checkbox" data-campo="hoja.verMedidas" ${p.verMedidas ? 'checked' : ''}> Mostrar las medidas de los equipos con medida real (mm)</label>
       ${s ? '' : `${rango('hoja.tamSimb', Math.round((p.tamSimb || 1) * 100), 20, 400, 'Tamaño de los equipos y textos', ' %')}<p class="mut">Esta hoja no tiene escala: los equipos salen con un tamaño aproximado.</p>`}`);
     const canales = p.rutas.filter(r => !['riel', 'otra', 'perfil'].includes(r.k));
@@ -1768,6 +1768,14 @@ function panel() {
   ventanaBloque();
 }
 const cajaP = (titulo, cuerpo, cls = '') => cuerpo ? `<section class="pp pp-fijo ${cls}"><div class="pp-h">${titulo}</div><div class="pp-b">${cuerpo}</div></section>` : '';
+/* Inversor del proyecto: se cambia aquí o en Campos Autocad, y los dos quedan iguales. Strings, Unilineal y láminas solo lo muestran */
+function cajaInversor() {
+  const p = E.proyecto, inv = inversorDe(p);
+  return cajaP('Inversor del proyecto', `<label class="f"><span>Modelo</span><select class="in" data-campo="inversor">${['Monofásico', 'Trifásico'].map(fa => `<optgroup label="${fa}s">${INVERSORES.filter(x => x.fase === fa).map(x => `<option value="${x.id}" ${inv.id === x.id ? 'selected' : ''}>${esc(x.modelo)} · ${x.kw} kW</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="f"><span>Cantidad de inversores</span><input class="in" data-campo="cantInv" value="${p.cantInv || 1}" inputmode="numeric"></label>
+    ${revisarInversor(p).map(a => `<div class="aviso warn">${ic('alert', 15)}<span>${esc(a.t)}</span></div>`).join('')}
+    ${p.ficha ? '<p class="mut">Es el mismo de Campos Autocad: al cambiarlo aquí, cambia allá.</p>' : ''}`);
+}
 /* Normas de la hoja activa. piso = hay nivel de piso; extra = otro botón para marcarlo (muro) */
 function cajaNormas(piso, extra = '') {
   const p = E.p, muro = hojaMuro(), avisos = E.normas ? revisarNormas(p, E.normas, contextoProyecto(E.proyecto)) : [], pend = avisos.filter(a => !a.revisada);
@@ -1943,7 +1951,8 @@ document.addEventListener('click', ev => {
     case 'ir-norma': centrarNorma(k); break;
     case 'capas-lat': { E.verCapas = !E.verCapas; E.capasLat = E.verCapas; const cp = $('#capasPop'); if (cp) { cp.hidden = !E.verCapas; if (E.verCapas) junto(cp, b); } $$('[data-act="capas-lat"], [data-act="capas-ver"]').forEach(x => x.setAttribute('aria-pressed', E.verCapas)); break; }
     case 'foto-ver': { E.verFoto = !E.verFoto; const fp = $('#fotoPop'); if (fp) { fp.hidden = !E.verFoto; if (E.verFoto) junto(fp, b); } b.setAttribute('aria-pressed', E.verFoto); break; }
-    case 'uni-foco':                                                                // dato que falta y no tiene input en el panel
+    case 'usar-ficha': usarFicha(E.proyecto, k, fichaDelPanel(E.proyecto, E.R, E.SI)[k]); if (E.step === 'unilineal') render(); else despues(); break;
+    case 'str-sec-ficha': { const st = E.proyecto.strings.find(x => x.id === b.dataset.id); if (st) { delete st.seccion; despues(); } break; }
     case 'color-agregar': {   // color nuevo con su significado (queda en este navegador, para todos los proyectos)
       const c = ($('#colNuevo')?.value || '').toUpperCase(), que = ($('#colNuevoQue')?.value || '').trim();
       if (!que) { toast('Escribe qué significa el color'); break; }
@@ -1951,6 +1960,9 @@ document.addEventListener('click', ev => {
       guardarColoresUsuario([...COLORES_USUARIO, { c, que }]).then(() => { toast('Color agregado'); render(); }); break;
     }
     case 'color-quitar': guardarColoresUsuario(COLORES_USUARIO.filter(x => x.c !== b.dataset.v)).then(() => render()); break;
+    case 'uni-foco':          // dato que falta y no tiene input en el panel del Unilineal
+      if (/^s\./.test(k || '')) { irPaso('strings'); break; }
+    // sigue: abre la ficha en ese campo
     case 'ir-ficha': irCampoFicha(b.dataset.celda); irPaso('ficha'); break;   // desde los avisos del Unilineal: abre la ficha en ese campo
     case 'siguiente': { const V = pasosVisibles(), i = V.findIndex(x => x[0] === E.step); if (V[i + 1]) irPaso(V[i + 1][0]); break; }
     case 'hoja': cambiarHoja(b.dataset.id || null); break;
@@ -2142,8 +2154,8 @@ function aplicar(campo, v, desdeChange, vivo) {
   else if (pre === 'str') { const st = obj.str(); if (!st) return; if (k === 'mppt') { st.mppt = +v; st.num = p.strings.filter(x => x !== st && x.mppt === +v).length + 1; } else if (k === 'largo') st.largo = n; else if (k === 'seccion') st.seccion = n || 6;
     else if (k === 'numTxt') { const t = String(v).trim(); if (t) st.numTxt = t; else delete st.numTxt; } else if (k === 'tamNum') { const t = +v / 100; if (Math.abs(t - 1) < .001) delete st.tamNum; else st.tamNum = Math.max(.3, t); } }
   else if (k === 'estado') p.estado = v;
-  else if (k === 'inversor') p.inversor = v;
-  else if (k === 'cantInv') p.cantInv = Math.max(1, Math.round(n || 1));
+  else if (k === 'inversor') usarInversor(E.proyecto, v);
+  else if (k === 'cantInv') usarCantInv(E.proyecto, n);
   else if (k === 'sinElementos') p.sinElementos = !!v;
   despues(!vivo);
   if (desdeChange && ['roof.modo', 'estado'].includes(campo)) render();

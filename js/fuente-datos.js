@@ -7,9 +7,12 @@
        MPPT usados.
      · La FICHA (Campos Autocad) manda en equipos y datos eléctricos de terreno:
        empalme, protecciones, diferencial, barra, tableros, puesta a tierra,
-       conductores y ductos por tramo.
-     · Lo que el usuario escribe a mano en el paso Unilineal (p.uni.textos,
-       p.lamina.*) gana sobre los dos.
+       conductores y ductos por tramo. Se editan solo ahí: el Unilineal y los
+       «Datos lámina» los muestran, con un acceso a su campo.
+     · El INVERSOR (modelo y cantidad) se cambia en Campos Autocad o en el paso
+       Equipos; los dos lugares quedan iguales (usarInversor, usarCantInv).
+     · Un texto escrito en el diagrama (p.uni.textos), y lo que proyectos de
+       antes tenían escrito en p.lamina.*, gana sobre los dos y se avisa.
    Si ficha y dibujo tienen el mismo dato con valor distinto no se elige en
    silencio: datosProyecto() devuelve la lista «diferencias» para avisar.
 
@@ -90,7 +93,8 @@ export function revisarInversor(p) {
   const F = valoresFicha(p); if (!F) return [];
   const act = INVERSORES.find(x => x.id === p.inversor), deF = inversorPorNombre(F.crudo.get('INVERSOR A Modelo')?.valor), deZ = inversorZonos(p.ficha.zonos), out = [];
   if (deF && act && deF.id !== act.id) out.push({ t: `Campos Autocad dice ${deF.modelo}, pero el proyecto usa ${act.modelo}.`, id: deF.id, modelo: deF.modelo });
-  if (deZ && act && deZ.id !== act.id && deZ.id !== deF?.id && (p.cantInv || 1) === 1) out.push({ t: `ZonOS dice ${deZ.modelo} (${deZ.kw} kW), pero el proyecto usa ${act.modelo}.`, id: deZ.id, modelo: deZ.modelo });
+  // el inversor puede haberse cambiado después de la venta: con «Mantener» (p.invOk) no se vuelve a avisar de ese mismo cambio
+  if (deZ && act && deZ.id !== act.id && deZ.id !== deF?.id && (p.cantInv || 1) === 1 && p.invOk !== act.id) out.push({ t: `ZonOS vendió ${deZ.modelo} (${deZ.kw} kW), pero el proyecto usa ${act.modelo}.`, id: deZ.id, modelo: deZ.modelo, mantener: act.id, actual: act.modelo });
   return out;
 }
 /* Cambia el inversor del proyecto y el de la ficha a la vez, para que protecciones y conductores se calculen con el mismo */
@@ -99,6 +103,32 @@ export function usarInversor(p, id) {
   p.inversor = id;
   const c = DF?.dic.campos.find(x => x.id === 'INVERSOR A Modelo')?.celdaInfo, m = DF?.catalogos.inversores.inversores.find(x => normInv(x.modelo) === normInv(I.modelo));
   if (p.ficha && c && m) { (p.ficha.entradas ||= {})[c] = m.modelo; if (p.ficha.sobrescritos) delete p.ficha.sobrescritos[c]; }
+}
+
+/* Escribe un valor en su celda de la ficha (si es una fórmula, queda como «reemplazado»: vuelve con ↺) */
+function ponerEnFicha(p, id, v) {
+  const c = DF?.dic.campos.find(x => x.tipo === 'campo' && x.id === id)?.celdaInfo; if (!p.ficha || !c) return;
+  if (c in (DF.plantilla.hojas['Información proyecto'].formulas || {})) (p.ficha.sobrescritos ||= {})[c] = { valor: v, campo: id, editado: new Date().toISOString() };
+  else (p.ficha.entradas ||= {})[c] = v;
+}
+export function usarCantInv(p, n) { p.cantInv = Math.max(1, Math.round(n || 1)); ponerEnFicha(p, 'INVERSOR Cantidad', p.cantInv); }
+
+/* Sección (mm²) de los strings: la de «Conductor UG - Inversor» de la ficha (null si no está o va en AWG) */
+export function seccionFicha(p) {
+  const F = valoresFicha(p), v = id => F?.crudo.get(id)?.valor; if (!F || /AWG/i.test(String(v('Conductor UG - Inversor Sistema de medida') ?? ''))) return null;
+  const n = num(v('Conductor UG - Inversor Calibre')); return n > 0 ? n : null;
+}
+
+/* Datos que al importar se copian de la ficha al proyecto (cajetín, distribuidora, tierra). Al cambiar la ficha se copian de
+   nuevo, para que no quede el valor viejo en el plano: seguirFicha(p, antes, ahora) con los valores de antes y después. */
+export const COPIAS = { 'p.comuna': 'COMUNA', 'p.region': 'REGIÓN', 'p.distrib': 'EMPRESA DISTRIBUIDORA', 'L.propietario': 'PROPIETARIA/O Nombre', 'L.rutProp': 'PROPIETARIA/O RUT', 'L.proyectista': 'PROYECTISTA', 'L.instalador': 'INSTALADOR(A) Nombre', 'L.rutInst': 'INSTALADOR(A) RUT', 'L.tierraR': 'Puesta a tierra Medición de resistencia' };
+export const direccionFicha = v => [v('DIRECCIÓN Calle'), v('DIRECCIÓN Número')].filter(x => !vacio(x)).map(textoDato).join(' ');
+export function seguirFicha(p, antes, ahora) {
+  let n = 0; const L = (p.lamina ||= {}), t = x => vacio(x) ? '' : textoDato(x);
+  const poner = (k, a, b) => { if (a === b || !b) return; const o = k[0] === 'L' ? L : p, c = k.slice(2); if (o[c] !== b) { o[c] = b; n++; } };
+  for (const [k, id] of Object.entries(COPIAS)) poner(k, t(antes(id)), t(ahora(id)));
+  poner('p.direccion', direccionFicha(antes), direccionFicha(ahora));
+  return n;
 }
 
 /* Tramos del dibujo ↔ filas de la ficha (Distancia): ver distanciaFicha en js/tramos.js. En TGyFV el tramo «Inversor - TFV»

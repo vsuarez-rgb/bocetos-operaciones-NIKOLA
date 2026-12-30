@@ -271,7 +271,6 @@ export function crearVistaMuro(c) {
     const E0 = M.emplazamientos(), va = E0.filter(e => e.va).length, L = va && !verTodos ? E0.filter(e => e.va) : E0;
     return ficha() + (ok ? '' : caja('Escala del muro', `${mut('Primero define la escala: cuatro esquinas de medida conocida o una línea. Se hace en el paso Escala.')}<button type="button" class="btn sm pri" data-act="paso" data-k="escala">Ir al paso Escala</button>`))
       + caja('Emplazamiento', `<div class="muro-cond">${[tiene('bat') ? 'Con batería' : 'Sin batería', tri() ? 'Trifásico' : 'Monofásico', (P.cantInv || 1) + (tiene('dos') ? ' inversores' : ' inversor')].map(x => `<span>${x}</span>`).join('')}</div>
-        <label class="f"><span>Cantidad de inversores</span><input class="in" data-campo="cantInv" value="${P.cantInv || 1}" inputmode="numeric"></label>
         ${m.L ? mut('Dos muros en L: el emplazamiento se dobla en la esquina, con el tablero en el muro de la derecha.') : `<label class="chk"><input type="checkbox" data-campo="muro:esq" ${m.esq ? 'checked' : ''}> Equipos en esquina, en dos muros (una hoja por muro)</label>
         ${lin ? '' : mut('Si los dos muros salen en la misma foto, elige «L» en el paso Escala.')}`}
         ${!ok ? mut('Primero define la escala, en el paso Escala.') : mut(va ? 'Elige cómo van los equipos. Reemplaza lo que haya en el muro, menos las zonas a evitar.' : 'Ningún emplazamiento tipo reúne todas las condiciones. Elige el más parecido y ajústalo.')}

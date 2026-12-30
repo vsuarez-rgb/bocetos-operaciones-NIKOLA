@@ -15,7 +15,7 @@ import { opcionesLista } from './listas.js';
 import { cargarDatosFicha, olvidarDatosFicha } from './datos.js';
 import { guardarAjuste } from '../ajustes.js';
 import { abrirLibroBytes } from '../xlsx/libro.js';
-import { inversorPorNombre } from '../fuente-datos.js';
+import { inversorPorNombre, seguirFicha } from '../fuente-datos.js';
 
 const HOJA = 'Información proyecto';
 const S = { q: '', filtro: 'todos', abiertas: null, ult: null, el: null, p: null, cb: {} };
@@ -180,7 +180,11 @@ function seguirInversor(celda) {
     else if (!I && f.v) toast(`${f.v} no está en el catálogo de dibujo: el proyecto sigue con el inversor anterior`); }
   if (f.c.id === 'INVERSOR Cantidad' && +f.v > 0) p.cantInv = +f.v;
 }
-async function recalcular(celda) { await calcular(); if (celda) seguirInversor(celda); pintar(); S.cb.cambio && S.cb.cambio(); S.cb.panel && S.cb.panel(); }
+async function recalcular(celda) {
+  const de = fs => { const m = new Map(fs.map(f => [f.c.id, f.v])); return id => m.get(id); }, antes = de(S.ult.filas);
+  await calcular(); if (celda) seguirInversor(celda);
+  seguirFicha(S.p, antes, de(S.ult.filas));   // comuna, distribuidora, instalador, tierra… también cambian en el cajetín y el unilineal
+  pintar(); S.cb.cambio && S.cb.cambio(); S.cb.panel && S.cb.panel(); }
 
 /* ---------- Panel lateral ---------- */
 export function panelFicha(p) {

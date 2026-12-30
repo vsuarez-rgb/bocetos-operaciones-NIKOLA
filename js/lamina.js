@@ -11,7 +11,7 @@ import { escala, panelDe, inversorDe, calcCA, zonaPoly, CAIDA_MAX, medidaEquipo 
 import { dibujar, cargarImg, colorString, vistaNitida, rectDe, esCerrada, textoCota } from './render.js';
 import { hoy } from './store.js';
 import { dibujoLibre, VB_UNI, vbLibre, vbHoja, pathLim, LADOS_LIM } from './uni-dibujo.js';
-import { datosProyecto, vacio, textoDato, campoFicha, RAYA } from './fuente-datos.js';
+import { datosProyecto, vacio, textoDato, campoFicha, RAYA, COPIAS, direccionFicha } from './fuente-datos.js';
 import { piezasTableros } from './tablero.js';
 import { hayEnMuro, extensionMuro, imagenesHoja } from './muro/puente.js';
 import { BASES_UNI, baseSugerida, baseUni, topologia, TRAMOS, distanciaFicha } from './tramos.js';
@@ -40,7 +40,7 @@ function tabla(x, y, titulo, cols, filas, { cab = 7, fila = 5, fs = 1.7, tit = 3
 function datos(p, R, SI) {
   const inv = inversorDe(p), P = panelDe(p, p.roofs.find(r => r.closed)), L = p.lamina || {}, ca = calcCA(p), DP = datosProyecto(p, R, SI);
   const kwn = inv.kw * (p.cantInv || 1);
-  const D = { inv, P, L, ca, kwp: DP.kwp, kwn, nMod: DP.nMod, nStr: DP.nStr, DP, faltan: [], avisos: [] };
+  const D = { inv, P, L, ca, kwp: DP.kwp, kwn, nMod: DP.nMod, nStr: DP.nStr, X: p.uni?.extras || {}, DP, faltan: [], avisos: [] };
   D.dato = k => datoUni(p, D, k); D.tramo = t => tramoUni(D, t);
   return D;
 }
@@ -101,11 +101,11 @@ export const CAMPOS_UNI = {
   barraTipo: { n: 'Tipo de barra repartidora', ficha: 'BARRA Tipo' },
   barraPuntos: { n: 'Puntos de la barra repartidora', ficha: 'BARRA Puntos' },
   barraCap: { n: 'Capacidad de la barra repartidora', ficha: 'BARRA Capacidad' },
-  marcaGral: { n: 'Marca del interruptor general', panel: 'L.marcaDisy', ficha: 'PROT GRAL Marca' },
-  kAGral: { n: 'Poder de corte del interruptor general', panel: 'L.kA', ficha: 'PROT GRAL Corriente de cortocircuito' },
-  marcaSave: { n: 'Marca de la protección del cargador', panel: 'L.marcaDisy', ficha: 'PROT AUT SAVE Marca' },
-  kASave: { n: 'Poder de corte de la protección del cargador', panel: 'L.kA', ficha: 'PROT AUT SAVE Corriente cortocircuito' },
-  marcaDifSave: { n: 'Marca del diferencial del cargador', panel: 'L.marcaDif', ficha: 'PROT DIF SAVE Marca' },
+  marcaGral: { n: 'Marca del interruptor general', panel: 'L.marcaDisy', ficha: 'PROT GRAL Marca', fichaManda: true },
+  kAGral: { n: 'Poder de corte del interruptor general', panel: 'L.kA', ficha: 'PROT GRAL Corriente de cortocircuito', fichaManda: true },
+  marcaSave: { n: 'Marca de la protección del cargador', panel: 'L.marcaDisy', ficha: 'PROT AUT SAVE Marca', fichaManda: true },
+  kASave: { n: 'Poder de corte de la protección del cargador', panel: 'L.kA', ficha: 'PROT AUT SAVE Corriente cortocircuito', fichaManda: true },
+  marcaDifSave: { n: 'Marca del diferencial del cargador', panel: 'L.marcaDif', ficha: 'PROT DIF SAVE Marca', fichaManda: true },
   tierraTipo: { n: 'Tipo de puesta a tierra', panel: 'L.tierraTipo', ficha: 'Puesta a tierra Tipo', def: 'Barra Cooper' },
   tierraCond: { n: 'Conductor de la puesta a tierra', panel: 'L.tierraCond', calc: D => { const t = D.DP.f('Conductor Puesta a tierra Tipo'), c = D.DP.f('Conductor Puesta a tierra Calibre'); if (!t || !c) return null; const cc = textoDato(c); return /[x(]/i.test(cc) ? `${textoDato(t)} ${cc}${/mm/.test(cc) ? '' : 'mm²'}` : `${textoDato(t)} 2x${cc}mm² (N+T)`; }, def: 'Evaflex 2x6mm² (N+T)' }
 };
@@ -117,9 +117,9 @@ const leerPanel = (p, k) => { const c = k.slice(2); return k[0] === 'L' ? p.lami
 /* Valor que da la ficha para un dato del unilineal (campo directo o armado con calc) */
 export function fichaDe(D, k) { const c = CAMPOS_UNI[k]; const v = c.calc ? c.calc(D) : c.ficha ? D.DP.f(c.ficha) : null; return vacio(v) ? null : textoDato(v); }
 function datoUni(p, D, k) {
-  const c = CAMPOS_UNI[k], man = c.panel ? leerPanel(p, c.panel) : null;
-  if (!vacio(man)) return { v: textoDato(man) };
-  const fv = fichaDe(D, k);
+  const c = CAMPOS_UNI[k], man = c.panel ? leerPanel(p, c.panel) : null, fv = fichaDe(D, k);
+  // fichaManda: L.marcaDisy, L.kA y L.marcaDif son del tablero FV; al interruptor general y al del cargador no les pisan su propio dato
+  if (!vacio(man) && !(c.fichaManda && fv != null)) return { v: textoDato(man) };
   if (fv != null) return { v: fv, ficha: true };
   if (c.def) return { v: c.def };
   return { v: RAYA, falta: { k, n: c.n, panel: c.panel, ...campoFicha(c.ficha) } };
@@ -170,6 +170,13 @@ function tramoUni(D, t0) {
   const b = distanciaFicha(t.id)?.replace(/ Distancia$/, ''), f = id => b ? D.DP.f(b + ' ' + id) : null, n = v => vacio(v) ? RAYA : fmt(+v, 2);
   if (!vacio(f('Distancia'))) return { ...t, L: textoDato(f('Distancia')), V: n(f('Vp-V')), P: n(f('Vp-%')) };
   return { ...t, L: RAYA, V: RAYA, P: RAYA, falta: { k: 'tramo:' + t.id, n: 'Largo del tramo ' + t.nombre, panel: 'L.largo_' + t.id, ...campoFicha(b && b + ' Distancia') } };
+}
+/* Capacidad (A) de la protección de un tramo: la que se dibuja en el unilineal (interruptor general hacia el empalme, el FV en el
+   resto, el del cargador en su rama); sin ella, la calculada */
+function protTramo(D, t) {
+  if (t.dc) return t.prot;
+  const po = D.inv.fase === 'Trifásico' ? '4' : '2', x = t.fuente === 'ev' ? D.X.evProt || protFicha(D, 'PROT AUT SAVE', po) : /^(tg|sg)-/.test(t.id) ? protFicha(D, 'PROT GRAL', po) : D.L.disyuntor || protFicha(D, 'PROT AUT FV', po);
+  const m = /(\d+(?:[.,]\d+)?)\s*A\b/i.exec(x || ''); return m ? m[1] : t.prot;
 }
 /* Anota un dato que falta (una vez por dato) */
 const anotar = (D, fa) => { if (fa && !D.faltan.some(x => x.k === fa.k)) D.faltan.push(fa); };
@@ -400,7 +407,7 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
   const leyenda = (x, y, k, n, def) => Rc(x, y, 26, 7, { st: '#111', sw: LW }) + `<circle cx="${x + 3.4}" cy="${y + 3.5}" r="1.5" fill="none" stroke="#111" stroke-width="${LW}"/>` +
     T(x + 3.4, y + 4.15, n, 1.95, { a: 'middle', it: false, ff: FSERIF }) + TU(k, x + 6.2, y + 4.4, def, 2.4, { it: false, ff: FSERIF });
   const cargador = (Xc, yc, k, marca = dt('evMarca'), kw = dt('evKw'), detalle = true) => { const ev = dt('evI'), tp = dt('evTipo');
-    const ls = [['.1', `Cargador Eléctrico ${fase === 'Trifásico' ? '3ø' : '1ø'}`], ['.2', marca], ...(detalle ? [['.5', tp], ['.6', { v: `Corriente máx. ${conU(ev.v, 'A')}`, falta: ev.falta }]] : []), ['.3', { v: `Potencia de Carga ${(kw.v ?? kw).replace(/s*kW$/i, '')} kW`, falta: kw.falta }]];
+    const ls = [['.1', `Cargador Eléctrico ${fase === 'Trifásico' ? '3ø' : '1ø'}`], ['.2', marca], ...(detalle ? [['.5', tp], ['.6', { v: `Corriente máx. ${conU(ev.v, 'A')}`, falta: ev.falta }]] : []), ['.3', { v: `Potencia de Carga ${(kw.v ?? kw).replace(/\s*kW$/i, '')} kW`, falta: kw.falta }]];
     return `<g fill="none" stroke="#111" stroke-width="${LW}"><rect x="${Xc - 4}" y="${yc + 2}" width="8" height="10" rx="2"/><rect x="${Xc - 4}" y="${yc}" width="8" height="10" rx="2" fill="#fff"/><circle cx="${Xc}" cy="${yc + 3}" r="1.3"/></g>` +
       ls.map(([kk, d], i) => TU(k + kk, Xc + 6, yc + 2.5 + i * 2.15 * KT, d.v ?? d, FU, { falta: d.falta })).join('') + TU(k + '.4', Xc, yc + 15, fase, 1.4, { a: 'middle' }); };
 
@@ -418,8 +425,8 @@ function unilineal(p, D, SI, x0, y0, w, h, parte) {
     const kE = dt('kAEmp');
     const eP = dt('empProt'), eC = dt('empCurva'), eTri = /tri/i.test(eFase);
     s += [['emp.int1', dt('marcaEmp')], ['emp.int2', (() => { // si la ficha trae los polos («2x40») se respetan; monofásico con 2 polos queda con aviso para verificar
-      const m = !eP.falta && /^s*(d)s*[xX×]s*(d+(?:[.,]d+)?)/.exec(eP.v); if (m && !eTri && m[1] === '2' && !D.avisos.includes(AV_EMP2)) D.avisos.push(AV_EMP2);
-      return m ? `${m[1]}x${m[2]}A` : `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : String(eP.v).replace(/s*A$/i, '')}A`; })()], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'B' : eC.v}`]]
+      const m = !eP.falta && /^\s*(\d)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/.exec(eP.v); if (m && !eTri && m[1] === '2' && !D.avisos.includes(AV_EMP2)) D.avisos.push(AV_EMP2);
+      return m ? `${m[1]}x${m[2]}A` : `${eTri ? '3' : '1'}x${eP.falta ? D.ca.prot : String(eP.v).replace(/\s*A$/i, '')}A`; })()], ['emp.int4', { v: `${kE.v.replace(/\s*kA$/i, '')} kA`, falta: kE.falta }], ['emp.int3', `Curva ${eC.falta ? 'B' : eC.v}`]]
       .map(([k, d], i) => TU(k, ex + 21, yE + 4.6 + i * 1.75 * KT, d.v ?? d, 1.3, { a: 'middle', falta: d.falta })).join('');
     // tarifa y N° de cliente, a la izquierda de la acometida (como en los planos)
     const tar = dt('tarifa');
@@ -754,7 +761,7 @@ function cuadros(D, SI, solo = false) {
     ['UG - Inversor A', '-', peor ? fmt(peor.vmp, 2) : '-', '-', 'PV1-F', peor ? `2x${peor.seccion} (P) 2x${peor.seccion} (N)` : '-', imCC, peor ? fmt(peor.largo, 0) : RAYA, dCC.tipo.replace(/\n/g, ' / '), dCC.diam.replace(/\n/g, ' / '), peor ? fmt(peor.dv, 2) : RAYA, peor ? fmt(peor.dvp, 2) : RAYA],
     // un renglón por cada tramo de la configuración (js/tramos.js); la caída sobre el máximo sale en rojo en pantalla
     ...TT.map(t => { const ex = v => t.excede ? { v, excede: true } : v, u = t.tension ? fmt(t.tension, 0) : RAYA;
-      return [t.nombre, t.prot ?? '-', t.dc ? u : '-', t.dc ? '-' : u, t.cond.tipo, t.dc && !t.S ? RAYA : sec(t.cond).replace('\n', ' '), im(t.cond.imax), t.L, ...(d => [d.tipo.replace(/\n/g, ' / '), d.diam.replace(/\n/g, ' / ')])(ductosCuadro(D, fichaTramo(t.id))), ex(t.V), ex(t.P)]; }),
+      return [t.nombre, protTramo(D, t) ?? '-', t.dc ? u : '-', t.dc ? '-' : u, t.cond.tipo, t.dc && !t.S ? RAYA : sec(t.cond).replace('\n', ' '), im(t.cond.imax), t.L, ...(d => [d.tipo.replace(/\n/g, ' / '), d.diam.replace(/\n/g, ' / ')])(ductosCuadro(D, fichaTramo(t.id))), ex(t.V), ex(t.P)]; }),
     // TOTAL: la cadena del inversor al empalme más el peor string (la rama del cargador se revisa aparte)
     (TI => { const ex = v => TI.some(t => t.excede) ? { v, excede: true } : v, P = peor && TI.every(t => t.P !== RAYA) ? fmt(TI.reduce((a, t) => a + num(t.P), 0) + peor.dvp, 2) : RAYA;
       return ['TOTAL', '-', peor ? fmt(peor.vmp, 2) : '-', I.vac, '-', '-', '-', suma(TI, 'L', 0), '-', '-', ex(suma(TI, 'V', 2)), ex(P)]; })(TT.filter(t => t.fuente === 'inv')),
@@ -832,8 +839,11 @@ export function usarProyectoLamina(p, R, SI) { cur = { ...cur, p, R, SI }; }
    Exportar ▾) y secciones con data-isec, abiertas según cb.abierta(clave, porDefecto) */
 export function panelLamina(p, R, SI, cb = {}) {
   cur = { ...cur, p, R, SI, cambio: cb.cambio || cur.cambio, rerender: cb.rerender || cur.rerender, repintar: cb.repintar || null }; const L = p.lamina, D = datos(p, R, SI);
-  const f = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-lam="${k}" value="${esc(L[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
-  const fp = (k, l, ph = '') => `<label class="f"><span>${l}</span><input class="in" data-pro="${k}" value="${esc(p[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+  /* Lo que está en Campos Autocad se muestra y se cambia allá. Los datos del cliente e instalador que la ficha no trae se escriben aquí */
+  const FP = p.ficha ? fichaDelPanel(p, R, SI) : {}, CE = celdasPanel(p);
+  const fijo = (k, l, siempre) => CE[k] && (siempre || FP[k] != null) ? datoFijo({ k, l, ficha: FP[k], celda: CE[k], mano: leerPanel(p, k) }) : null;
+  const f = (k, l, ph = '', siempre = false) => fijo('L.' + k, l, siempre) ?? `<label class="f"><span>${l}</span><input class="in" data-lam="${k}" value="${esc(L[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+  const fp = (k, l, ph = '') => fijo('p.' + k, l) ?? `<label class="f"><span>${l}</span><input class="in" data-pro="${k}" value="${esc(p[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
   const av = avisosLamina(p, R, SI);
   const sec = (k, t, def) => `<details class="pp"${cb.informe ? ` data-isec="${k}"` : ''}${(cb.abierta ? cb.abierta(k, def) : def) ? ' open' : ''}><summary>${t}</summary><div class="pp-b">`;
   const resumen = `<div class="kpis"><div><b>${D.nMod}</b><span>módulos</span></div><div><b>${fmt(D.kwp, 2)}</b><span>kWp</span></div><div><b>${fmt(D.kwn, 0)}</b><span>kW nom.</span></div></div>
@@ -858,8 +868,9 @@ export function panelLamina(p, R, SI, cb = {}) {
     <button class="btn sm" data-act="lam-rev-add">${ic('plus', 14)} Nueva revisión</button>
   </div></details>
   ${sec('prot', 'Protecciones y tierra', false)}
-    ${f('disyuntor', 'Disyuntor', disyDef(D))}${f('marcaDisy', 'Marca del disyuntor', 'Schneider')}${f('diferencial', 'Diferencial', difDef(D))}${f('marcaDif', 'Marca del diferencial', 'CHINT')}${f('tierraR', 'Resistencia de tierra (Ω)', '18,3')}
-    ${D.ca.tramos.map(t => f('largo_' + t.id, `Largo ${t.nombre} (m)`, `${fmt(t.auto, 0)} según el dibujo`)).join('')}
+    ${f('disyuntor', 'Interruptor FV', disyDef(D), true)}${f('marcaDisy', 'Marca del interruptor FV', 'Schneider', true)}${f('diferencial', 'Diferencial', difDef(D), true)}${f('marcaDif', 'Marca del diferencial', 'CHINT', true)}${f('tierraR', 'Resistencia de tierra (Ω)', '18,3', true)}
+    <dl class="dl">${D.ca.tramos.map(t => `<dt>Largo ${t.nombre}</dt><dd>${D.tramo(t).L}${D.tramo(t).L === RAYA ? '' : ' m'}</dd>`).join('')}</dl>
+    <button type="button" class="btn sm" data-act="paso" data-k="unilineal">Cambiar los largos en Unilineal</button>
   </div></details>
   ${sec('notas', 'Notas', false)}
     <textarea class="in" rows="9" data-lam="notas">${esc((L.notas || []).join('\n'))}</textarea>
@@ -980,6 +991,36 @@ export function fichaDelPanel(p, R, SI) {
   const D = datos(p, R, SI), out = {}, po = D.inv.fase === 'Trifásico' ? '4' : '2';
   for (const [k, c] of Object.entries(CAMPOS_UNI)) if (c.panel && !(c.panel in out)) { const v = fichaDe(D, k); if (v != null) out[c.panel] = v; }
   const pf = protFicha(D, 'PROT AUT FV', po), df = difFicha(D, 'PROT DIF FV', po), ps = protFicha(D, 'PROT AUT SAVE', po), ds = difFicha(D, 'PROT DIF SAVE', po);
+  const b = ['Tipo', 'Puntos', 'Capacidad'].map(x => D.DP.f('BARRA ' + x)); if (b.every(x => x != null)) out['L.barra'] = `${textoDato(b[0])}, ${textoDato(b[1])} puntos, ${textoDato(b[2])} A`;
+  for (const [k, id] of Object.entries(COPIAS)) { const v = D.DP.f(id); if (v != null) out[k] = textoDato(v); }
+  const dir = direccionFicha(D.DP.f); if (dir) out['p.direccion'] = dir;
+  const pg = protFicha(D, 'PROT GRAL', po); if (pg) out.gral = [fichaDe(D, 'marcaGral'), pg, fichaDe(D, 'kAGral') && conU(fichaDe(D, 'kAGral'), 'kA')].filter(Boolean).join(' · ');
   if (pf) out['L.disyuntor'] = pf; if (df) out['L.diferencial'] = df; if (ps) out['x.evProt'] = ps; if (ds) out['x.evDif'] = ds;
   return out;
+}
+/* Dónde se cambia en Campos Autocad cada dato del panel ({ 'L.tarifa': 'B116', … }); vacío si el proyecto no tiene ficha */
+const CELDA_PANEL = { gral: 'PROT GRAL Modelo', 'L.disyuntor': 'PROT AUT FV Modelo', 'L.diferencial': 'PROT DIF FV Modelo', 'L.barra': 'BARRA Tipo', 'x.evProt': 'PROT AUT SAVE Modelo', 'x.evDif': 'PROT DIF SAVE Modelo', 'x.evMarca': 'SAVE Modelo', 'x.batModulo': 'BATERÍA Módulo de potencia', 'x.batModelo': 'BATERÍA Modelo', 'L.tierraCond': 'Conductor Puesta a tierra Calibre', 'p.direccion': 'DIRECCIÓN Calle', ...COPIAS };
+export function celdasPanel(p) {
+  const out = {}; if (!p.ficha) return out;
+  for (const c of Object.values(CAMPOS_UNI)) if (c.panel && c.ficha && !(c.panel in out)) out[c.panel] = campoFicha(c.ficha).celda;
+  for (const [k, id] of Object.entries(CELDA_PANEL)) out[k] = campoFicha(id).celda;
+  return out;
+}
+/* Conductor y ductos de cada tramo tal como salen en el plano, con su campo de la ficha: [{ n, cond, ductos, celda }] */
+export function conductoresPanel(p, R, SI) {
+  const D = datos(p, R, SI), dc = ductosDe(D, 'UG - Inversor').filter(x => !x.startsWith('-----')), sec = [...new Set(SI.lista.map(x => x.seccion))].map(textoDato).join(' / ');
+  return [...(sec ? [{ n: 'Paneles – Inversor', cond: `PV1-F ${sec} mm²`, ductos: dc, celda: campoFicha('Conductor UG - Inversor Calibre').celda }] : []),
+    ...D.ca.tramos.filter(t => fichaTramo(t.id)).map(t0 => { const t = D.tramo(t0); return { n: t.nombre, cond: `${t.cond.tipo} ${t.cond.fase} (F) / ${t.cond.neutro} (N) mm²`, ductos: t.ductos.filter(x => !x.startsWith('-----')), celda: campoFicha(`Conductor ${fichaTramo(t.id)} Calibre fase`).celda }; })];
+}
+/* Dato que se cambia solo en Campos Autocad: se ve su valor y un acceso a su campo. Si un proyecto de antes lo tenía escrito
+   en el panel con otro valor, ese sigue saliendo en el plano hasta que se elige «Usar la ficha». */
+export function datoFijo({ k, l, u = '', ficha, celda, mano }) {
+  const hay = !vacio(mano), otro = hay && ficha != null && textoDato(mano) !== textoDato(ficha), v = hay ? mano : ficha, un = u && v != null && !/[a-zA-Z]/.test(String(v)) ? ' ' + u : '';
+  return `<div class="f dato-fijo"><span>${l}</span><div class="df-v"><b${v == null ? ' class="mut"' : ''}>${v == null ? 'Falta en la ficha' : esc(textoDato(v)) + un}</b><button type="button" class="lnk" data-act="ir-ficha" data-celda="${esc(celda)}" title="Se cambia en Campos Autocad">${v == null ? 'Completar' : 'Cambiar'}</button></div>${
+    otro ? `<div class="df-m">Escrito a mano. La ficha dice ${esc(textoDato(ficha))}${u && !/[a-zA-Z]/.test(String(ficha)) ? ' ' + u : ''}. <button type="button" class="lnk" data-act="usar-ficha" data-k="${esc(k)}">Usar la ficha</button></div>` : ''}</div>`;
+}
+/* Quita lo escrito a mano en un dato del panel, para que mande la ficha (los datos copiados vuelven a copiarse de ella) */
+export function usarFicha(p, k, valor) {
+  const c = k.slice(2), o = k[0] === 'L' ? p.lamina : k[0] === 'x' ? p.uni?.extras : p; if (!o) return;
+  if (k in COPIAS || k === 'p.direccion') o[c] = valor; else delete o[c];
 }

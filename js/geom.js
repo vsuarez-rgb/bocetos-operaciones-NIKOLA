@@ -7,6 +7,7 @@
 import { PANELES, INVERSORES, ZONAS, GAP_FILA, GAP_COL, SOL_MIN, T_MIN, CANAL, EQUIPOS, OTROS_EMAT, modeloPorId } from './catalogo.js';
 import { dist, rotP, centroid, polyArea, pointInPoly, convexOverlap, distSeg, lerp, polyLen } from './util.js';
 import { muroAFoto, inv3, ap } from './muro/motor.js';
+import { seccionFicha } from './fuente-datos.js';
 
 export const escala = p => p.ref && p.ref.mm ? p.ref.mm / dist(p.ref.a, p.ref.b) : null;          // mm por px
 /* Largo real (mm) entre dos puntos de la foto, o null si la hoja no tiene medida. En un muro calibrado por sus 4 esquinas
@@ -321,7 +322,7 @@ export const nombreString = st => `A.${st.mppt}.${st.num || 1}`;
 
 /* Strings: datos eléctricos y validación contra el inversor. */
 export function calcStrings(p, R = calcular(p)) {
-  const inv = inversorDe(p), usados = new Set();
+  const inv = inversorDe(p), usados = new Set(), secF = p.strings.some(st => !st.seccion) ? seccionFicha(p) : null;
   const lista = p.strings.map((st, idx) => {
     const pans = st.panels.filter(k => R.porKey.has(k) && !usados.has(k)); pans.forEach(k => usados.add(k));
     const roof = pans.length ? p.roofs.find(r => r.id === R.porKey.get(pans[0]).rid) : null;
@@ -330,7 +331,7 @@ export function calcStrings(p, R = calcular(p)) {
     const voc = n * P.voc, vmp = n * P.vmp, vocFrio = voc * (1 + (P.coefVoc / 100) * (T_MIN - 25)), pw = n * P.wp;
     const largoAuto = largoTramo(p, r => (r.k === 'cc' || r.k === 'subcc') && (r.tramo === st.id));
     const largo = st.largo != null ? st.largo : Math.round(largoAuto);
-    const seccion = st.seccion || 6;
+    const seccion = st.seccion || secF || 6;   // la de la ficha; st.seccion = escrita a mano
     const dv = RHO_CC * largo * P.imp / seccion, dvp = vmp ? dv / vmp * 100 : 0;
     const av = [];
     if (n && vmp < inv.vmin) av.push(`Vmp ${vmp.toFixed(0)} V bajo el rango MPPT (${inv.vmin} V)`);

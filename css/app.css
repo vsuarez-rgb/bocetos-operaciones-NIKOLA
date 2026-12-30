@@ -926,3 +926,10 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
 .persp-2 canvas { flex: 1; min-height: 0; width: 100%; background: #1E242B; border-radius: 8px; cursor: crosshair; touch-action: none; }
 .persp-ay { font-size: 12px; }
 @media (max-width: 800px) { .persp-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+
+/* Dato que se cambia solo en Campos Autocad (o en su paso): valor y acceso, sin casilla para escribir */
+.dato-fijo .df-v { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.dato-fijo .df-v b { font-weight: 600; color: var(--txt, #EEF2F5); overflow-wrap: anywhere; }
+.dato-fijo .df-m { font-size: 11px; color: var(--mut, #9aa6b1); margin-top: 2px; line-height: 1.35; }
+.dato-fijo .lnk { background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; color: inherit; cursor: pointer; text-decoration: underline dotted; white-space: nowrap; }
+.dato-fijo .lnk:hover, .dato-fijo .lnk:focus-visible { text-decoration: underline; }
