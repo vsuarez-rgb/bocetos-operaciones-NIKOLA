@@ -290,7 +290,9 @@ body.modo-editor #app { height: 100vh; display: grid; grid-template-columns: min
   .tools { flex-direction: row; overflow-x: auto; position: absolute; z-index: 3; bottom: 0; }
   .props { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; z-index: 4; }
   .cmd, .status { display: none; }
+  .opciones.op-cinta { flex-wrap: wrap; height: auto; min-height: 30px; padding: 2px 6px; }
 }
+@media (max-width: 1300px) { .op-cinta .subbar-t, .op-cinta .subbar-h, .op-n { display: none; } .op-cinta { gap: 3px; padding: 0 6px; } .op-cinta .seg button { padding: 2px 6px; } }
 
 /* ---------- Importar Campos Autocad ---------- */
 .dlg-imp { width: min(560px, 94vw); }
@@ -581,6 +583,20 @@ input.in.uh-pick { width: 44px; height: 34px; }
 .op-herr { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 20px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--ed-line); color: #FAB704; }
 .op-herr svg { width: 17px; height: 17px; display: block; }
 .op-herr b { font-weight: 600; }
+/* Barra superior de dibujo: íconos, Color / Línea / Relleno y acciones del paso */
+.op-hs, .op-props { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.opciones .tool { width: 30px; height: 26px; } .opciones .tool svg { width: 18px; height: 18px; }
+.op-p { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; color: var(--ed-ink); cursor: pointer; }
+.op-p:hover, .sb-dd[open] > .op-p { background: var(--ed-bar); border-color: var(--ed-line); }
+.op-p:focus-visible { outline: 2px solid #FAB704; outline-offset: -1px; }
+.op-p[aria-disabled] { opacity: .35; cursor: default; background: none; border-color: transparent; }
+.op-p i.sb-color { width: 15px; height: 15px; border-radius: 3px; border: 1px solid rgba(255,255,255,.45); }
+.op-v { border: 3.5px solid transparent; border-top-color: var(--ed-mut); margin-top: 3px; }
+.op-props .fly-i { grid-template-columns: 30px 1fr; } .op-props .fly-ic { display: grid; place-items: center; } .op-props .fly-ic svg { width: auto; height: auto; }
+.op-props .sb-ley { width: 270px; } .op-ley summary { padding: 5px 4px; font-size: 11.5px; color: var(--ed-mut); cursor: pointer; }
+.op-n { font-weight: 600; color: #FAB704; margin-right: 4px; }
+.op-cinta .sb-ley { white-space: normal; } .op-cinta .sb-dd-p.sb-dd-chico { min-width: 0; }
+.st-pista { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 10px; font-family: var(--f-body); }
 .op-ctl { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .op-sp { flex: 1; }
 .op-pista { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ed-mut); }
@@ -933,3 +949,5 @@ svg text[data-excede] { fill: #E00000; font-weight: 700; }
 .dato-fijo .df-m { font-size: 11px; color: var(--mut, #9aa6b1); margin-top: 2px; line-height: 1.35; }
 .dato-fijo .lnk { background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px; color: inherit; cursor: pointer; text-decoration: underline dotted; white-space: nowrap; }
 .dato-fijo .lnk:hover, .dato-fijo .lnk:focus-visible { text-decoration: underline; }
+/* La ayuda de la herramienta va en la barra de estado; el globo sobre el dibujo queda solo donde esa barra no existe */
+@media (min-width: 761px) { .hint { display: none; } }

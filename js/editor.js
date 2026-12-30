@@ -64,7 +64,7 @@ export function abrirEditor(p, volver) {
   const hojaId = p._hoja && (p.hojas || []).some(h => h.id === p._hoja) ? p._hoja : null;
   E = { proyecto: p, hojaId, p: vistaHoja(p, hojaId), step: (p._paso === 'lamina' ? 'informe' : p._paso) || (p.ref ? (p.roofs.some(r => r.closed) ? 'paneles' : 'techos') : 'escala'), tool: null, sel: null, V: null, temp: null, D: null,
     orto: false, refent: true, rejilla: false, capas: new Set(CAPAS.map(c => c.id)), medTipo: 'emt', medDia: DIA_DUCTO, bloqueadas: new Set(), hist: [], fut: [], cmdLog: [],
-    zonaK: 'obs', zonaForma: 'rect', lineaColor: '#FFFFFF', lineaDash: false, figK: 'linea', figCol: '#FFFFFF', figDash: false, figGr: 1, figRel: '', figForma: 'grid', figFC: { f: 2, c: 5 }, eqK: 'inv', rutaK: 'cc', blk: { f: 2, c: 4 }, strAct: p.strings[0]?.id || null, selPanels: new Set(), mouse: null, snap: null,
+    zonaK: 'obs', zonaForma: 'rect', figK: 'linea', figCol: '#FFFFFF', figDash: false, figGr: 1, figRel: '', figForma: 'grid', figFC: { f: 2, c: 5 }, eqK: 'inv', rutaK: 'cc', blk: { f: 2, c: 4 }, strAct: p.strings[0]?.id || null, selPanels: new Set(), mouse: null, snap: null,
     fotoAlpha: .85, guardado: true, R: null, SI: null, abiertas: new Map() };
   E.tool = HERR_DEF[E.step];
   limpiarFotos(p);
@@ -182,7 +182,7 @@ function render() {
     <button data-act="tog" data-k="orto" aria-pressed="${E.orto}" title="Modo orto (F8)">ORTO</button>
     <button data-act="tog" data-k="refent" aria-pressed="${E.refent}" title="Referencia a objetos (F3)">REFENT</button>
     <span class="st-capas"><button data-act="capas-ver" aria-pressed="${!!E.verCapas}" title="Capas: mostrar u ocultar">CAPAS</button><div class="capas-pop" id="capasPop" ${E.verCapas ? '' : 'hidden'}>${capasHtml()}</div></span>
-    <span class="st-sp"></span>
+    <span class="st-pista" id="pista"></span>
     <span>${escala(p) ? `1 px = ${fmt(escala(p), 1)} mm` : 'Sin escala'}</span>
 
   </div>`}`;
@@ -204,9 +204,7 @@ function render() {
   if (!E.V) ajustarVista(); dibujarTodo(); pista();
 }
 /* ---------- Barras: como en AutoCAD ----------
-   Barra superior (la "cinta" del paso): lo que se dibuja o inserta en ese paso, con sus opciones al lado.
-   Barra lateral: solo herramientas que sirven en cualquier paso (seleccionar, encuadre, ajustar, medir, borrar).
-   Panel derecho: resumen del paso y propiedades de lo elegido (paleta Propiedades). */
+   Arriba lo que dibuja o cambia, a la izquierda elegir y navegar, a la derecha los datos de lo elegido. Ninguna función se repite. */
 /* «Otra línea» y figuras: solo colores libres (los definidos son de la canalización, la estructura y los paneles) */
 /* … más los colores que agregó el usuario con su significado (COLORES_USUARIO) */
 const coloresLibres = () => [...COLORES_LIBRES, ...COLORES_USUARIO.map(x => x.c)];
@@ -215,22 +213,20 @@ const NOMBRE_LIBRE = { '#FFFFFF': 'Blanco (negro al imprimir)', '#111111': 'Negr
   '#FF2B2B': 'Rojo', '#3D6BFF': 'Azul', '#FF9E3D': 'Naranjo', '#7CFF4D': 'Verde claro', '#8C8782': 'Gris' };
 const nombreColor = c => NOMBRE_LIBRE[c] || COLORES_USUARIO.find(x => x.c === c)?.que || c;
 /* Leyenda de colores: qué es cada color, los agregados por el usuario (con su significado) y cuáles están libres */
-const leyendaColores = () => `<details class="sb-dd"><summary class="sb-b" title="Qué significa cada color del dibujo">Colores ▾</summary><div class="sb-dd-p sb-ley">
-    <div class="sb-dd-t">Con significado fijo</div>${COLORES_DEFINIDOS.map(x => `<div class="sb-ley-i"><i style="background:${x.c}"></i><b>${x.n}</b><span>${esc(x.que)}</span></div>`).join('')}
+const leyendaColores = () => `<div class="sb-dd-t">Con significado fijo</div>${COLORES_DEFINIDOS.map(x => `<div class="sb-ley-i"><i style="background:${x.c}"></i><b>${x.n}</b><span>${esc(x.que)}</span></div>`).join('')}
     ${COLORES_USUARIO.length ? `<div class="sb-dd-t">Agregados</div>${COLORES_USUARIO.map(x => `<div class="sb-ley-i"><i style="background:${x.c}"></i><span>${esc(x.que)}</span><button class="sb-ley-x" data-act="color-quitar" data-v="${x.c}" title="Quitar este color">×</button></div>`).join('')}` : ''}
-    <div class="sb-ley-n"><input type="color" id="colNuevo" value="#7CFFB2" title="Color"><input class="in" id="colNuevoQue" placeholder="Qué significa (p. ej. Bandeja portaconductores)"><button class="btn sm" data-act="color-agregar">Agregar</button></div>
-    <div class="sb-dd-t">Libres (otra línea, figuras)</div><div class="sb-ley-i">${COLORES_LIBRES.map(c => `<i style="background:${c}" title="${esc(nombreColor(c))}"></i>`).join('')}</div></div></details>`;
+    <div class="sb-ley-n"><input type="color" id="colNuevo" value="#7CFFB2" title="Color"><input class="in" id="colNuevoQue" placeholder="Qué significa (p. ej. Bandeja portaconductores)"><button class="btn sm" data-act="color-agregar">Agregar</button></div>`;
 const sbT = t => `<span class="subbar-t">${t}</span>`, sbSep = '<span class="sb-sep"></span>';
-/* ---------- Barra de opciones (bajo el riel, como la de Photoshop) ----------
-   A la izquierda la herramienta activa; a la derecha sus ajustes y las acciones del paso.
-   Si la herramienta no tiene ajustes, el texto de ayuda en gris. Las herramientas están en la barra lateral. */
-const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', relleno: 'Relleno', piso: 'Nivel de piso', cota: 'Cota', medcan: 'Medir canalización', texto: 'Texto', guia: 'Texto con línea', mcal: 'Ajustar 4 esquinas', mtodo: 'Mover todo', mpon: 'Poner equipo', 'mcan:cab-rk': 'Cable CC', 'mcan:cab-cag': 'Cable CA', 'mcan:cab-g': 'Cable de tierra', 'mcan:dc': 'Canalización DC', 'mcan:ac': 'Canalización AC', 'mcan:int': 'Interconexión', 'mcan:bat': 'Canalización de batería', 'mcan:com': 'Comunicación', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar', pendiente: 'Pendiente del techo' };
+/* ---------- Barra superior (bajo el riel), una sola fila ----------
+   Todo lo que dibuja o cambia: herramientas del paso, figuras, modificar y medir; después Color, Línea y Relleno; los ajustes de la
+   herramienta activa y, a la derecha, las acciones del paso. La barra lateral solo elige y navega; la ayuda va en la barra de estado. */
+const NOMBRE_HERR = { sel: 'Seleccionar', pan: 'Encuadre', ref: 'Referencia', roof: 'Techo', zona: 'Zona', figpan: 'Paneles a mano', ruta: 'Línea', norte: 'Norte', str: 'Asignar paneles', equipo: 'Equipo', conjunto: 'Conjunto', piso: 'Nivel de piso', cota: 'Cota', medcan: 'Medir canalización', texto: 'Texto', guia: 'Texto con línea', mcal: 'Ajustar 4 esquinas', mtodo: 'Mover todo', mpon: 'Poner equipo', 'mcan:cab-rk': 'Cable CC', 'mcan:cab-cag': 'Cable CA', 'mcan:cab-g': 'Cable de tierra', 'mcan:dc': 'Canalización DC', 'mcan:ac': 'Canalización AC', 'mcan:int': 'Interconexión', 'mcan:bat': 'Canalización de batería', 'mcan:com': 'Comunicación', detalle: 'Detalle', medir: 'Medir', figura: 'Figura', cortar: 'Cortar', pendiente: 'Pendiente del techo' };
 function herrActiva() { return todosGrupos().flatMap(g => g.vs).find(esActiva) || { n: NOMBRE_HERR[E.tool.split(':')[0] === 'mpon' ? 'mpon' : E.tool] || E.tool, ico: ic('cursor', 20) }; }
 function barraPaso() {
   if (E.step === 'informe') return barraInforme();
   if (esPagina()) return '<div id="subbar" hidden></div>';
-  const x = herrActiva(), op = opcionesHerr(), ac = accionesPaso();
-  return `<div class="opciones" id="subbar" role="toolbar" aria-label="Opciones de ${esc(x.n)}"><span class="op-herr">${x.ico}<b>${esc(x.n)}</b></span>${op ? `<span class="op-ctl">${op}</span><span class="op-sp"></span>` : `<span class="op-pista">${esc(textoPista())}</span>`}${ac ? `<span class="op-ctl">${ac}</span>` : ''}</div>`;
+  const x = herrActiva(), op = opcionesHerr(), ac = accionesPaso(), paso = gruposPaso(), z = gs => gs.map(btnGrupo).join('');
+  return `<div class="opciones op-cinta" id="subbar" role="toolbar" aria-label="Dibujar y modificar"><span class="op-hs">${z(paso)}${paso.length ? sbSep : ''}${z(grEdit())}</span>${sbSep}${propsBarra()}${op ? `${sbSep}<span class="op-ctl"><b class="op-n">${esc(x.n)}</b>${op}</span>` : ''}<span class="op-sp"></span>${ac ? `<span class="op-ctl op-ac">${ac}</span>` : ''}</div>`;
 }
 /* Ajustes de la herramienta activa */
 function opcionesHerr() {
@@ -241,20 +237,52 @@ function opcionesHerr() {
   if (t === 'sel' && E.step === 'paneles' && r && r.modo === 'manual') return `${sbT('Bloque nuevo')}<span class="sb-stp">${stepper('blk.f', E.blk.f)} × ${stepper('blk.c', E.blk.c)}</span><span class="subbar-h">filas × col. · clic en el techo</span>`;
   if (t === 'medcan') { const sel = (c, val, ops) => `<select class="sb-b" data-campo="${c}">${ops.map(([k, n]) => `<option value="${k}" ${String(val) === String(k) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
     return `${sel('_medTipo', E.medTipo, Object.entries(TIPOS_DUCTO))}${sel('_medDia', E.medDia, DIAMETROS.map(d => [d, `${d} mm`]))}<span class="subbar-h">Clic en cada punto · Enter termina · no se imprime</span>`; }
-  if (t === 'ruta' && E.rutaK === 'otra') return `<details class="sb-dd"><summary class="sb-b" title="Color de la línea"><i class="sb-color" style="background:${E.lineaColor}"></i>Color ▾</summary><div class="sb-dd-p sb-dd-chico">
-      <span class="colores sb-cols">${coloresLibres().map(c => `<button data-act="linea-color" data-v="${c}" aria-pressed="${E.lineaColor === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span></div></details>
-    <button class="sb-b" data-act="linea-dash" aria-pressed="${!!E.lineaDash}">- - - Segmentada</button>`;
   if (t === 'equipo') {
     const Q = EQUIPOS[E.eqK] || {}; if (Q.soloReal || Q.soloRef) return `<span class="subbar-h">${Q.soloReal ? 'Con medida real (de frente)' : 'Símbolo de referencia'}</span>`;
     const m = E.eqModo || 'ref'; return `<span class="sb-seg"><span class="seg">${[['real', 'Medida real'], ['ref', 'Símbolo de referencia']].map(([k, n]) => `<button data-act="eq-modo" data-k="${k}" aria-pressed="${m === k}">${n}</button>`).join('')}</span></span>`;
   }
   if (t === 'conjunto') { const cj = (E.conjuntos || []).find(x => x.id === E.conjunto); return cj ? `<button class="sb-b" data-act="conj-del" data-k="${cj.id}" title="Borrar este conjunto">${ic('trash', 13)} Borrar conjunto</button>` : ''; }
-  if (t === 'figura') return `<details class="sb-dd"><summary class="sb-b" title="Color de la figura"><i class="sb-color" style="background:${E.figCol}"></i>Color ▾</summary><div class="sb-dd-p sb-dd-chico">
-      <span class="colores sb-cols">${coloresFig().map(c => `<button data-act="set" data-campo="_figCol" data-v="${c}" aria-pressed="${E.figCol === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span></div></details>
-    <button class="sb-b" data-act="set" data-campo="_figDash" data-v="${E.figDash ? '' : '1'}" aria-pressed="${E.figDash}">- - - Segmentada</button>
-    <span class="sb-seg">${seg('_figGr', E.figGr, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</span>
-    ${['rect', 'circ', 'poly'].includes(E.figK) ? `${sbSep}${sbT('Relleno')}<span class="sb-seg">${seg('_figRel', E.figRel, [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</span>` : ''}`;
   return '';
+}
+/* ---------- Color, Línea y Relleno ----------
+   Como Propiedades en AutoCAD: cambian lo elegido (también varios a la vez) o, si no hay nada elegido o se está dibujando, lo próximo que se dibuje */
+const COL_EQ = ['#FFFFFF', '#FFE14D', '#FF3DFF', '#00E5FF', '#52C892', '#FF2B2B', '#3D6BFF', '#FF8A00'];
+const icTrazo = (dash, gr) => `<svg width="30" height="12" viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h28" stroke="currentColor" stroke-width="${[1.2, 2.2, 3.8][(gr || 1) - 1]}" ${dash ? 'stroke-dasharray="6 4"' : ''}/></svg>`;
+const icRelleno = k => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" ${k === 'solido' ? 'fill="currentColor" fill-opacity=".55"' : ''}/>${{ diag: '<path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/>', cruz: '<path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/>', horiz: '<path d="M1.5 5h13M1.5 8h13M1.5 11h13"/>' }[k] || ''}</svg>`;
+const NOM_RELLENO = { '': 'Sin relleno', solido: 'Pintado', diag: 'Achurado diagonal', cruz: 'Achurado cruzado', horiz: 'Achurado horizontal' };
+/* Qué se puede cambiar de un objeto: { lee, pon } por propiedad (col, dash, gr, rel) */
+function propsDe(o) {
+  const p = E.p, q = (lista, x) => (lista || []).find(y => y.id === x.id), campo = (ob, k, def) => ({ lee: () => ob[k] ?? def, pon: v => { if (v === def || v === '' || v === false) delete ob[k]; else ob[k] = v; } });
+  if (o.t === 'forma') { const f = q(p.figuras, o); return f ? { col: campo(f, 'col'), dash: campo(f, 'dash', false), gr: campo(f, 'gr', 1), ...(esCerrada(f) ? { rel: campo(f, 'rel', '') } : {}) } : {}; }
+  if (o.t === 'ruta') { const r = q(p.rutas, o); return r && CANAL[r.k]?.libre ? { col: campo(r, 'color', '#FFFFFF'), dash: campo(r, 'dash', false) } : {}; }
+  if (o.t === 'equipo') { const e = q(p.equipos, o); return e ? { ...(e.k === 'libre' ? { col: campo(e, 'color', '#FFFFFF') } : {}), rel: campo(e, 'relleno', '') } : {}; }
+  if (o.t === 'muro') { const i = p.muro?.items.find(y => y.id === o.id); return i?.k === 'lib' ? { col: campo(i, 'col', '#FFFFFF') } : {}; }
+  return {};
+}
+const POR_DIBUJAR = { col: 'figCol', dash: 'figDash', gr: 'figGr', rel: 'figRel' };
+const dibujando = () => ['figura', 'ruta'].includes(E.tool);
+const elegidos = () => dibujando() ? [] : itemsDe(selActual());
+function estadoProps() {
+  const its = elegidos(), k0 = Object.keys(POR_DIBUJAR);
+  if (!its.length) { const libre = E.tool === 'ruta' ? (CANAL[E.rutaK]?.libre ? ['col', 'dash'] : []) : E.tool === 'figura' && !['rect', 'circ', 'poly'].includes(E.figK) ? ['col', 'dash', 'gr'] : k0;
+    return Object.fromEntries(k0.map(k => [k, { ok: libre.includes(k), v: E[POR_DIBUJAR[k]] }])); }
+  const P = its.map(propsDe); return Object.fromEntries(k0.map(k => { const c = P.find(x => x[k]); return [k, { ok: !!c, v: c ? c[k].lee() : null }]; }));
+}
+function propsBarra() {
+  const S = estadoProps(), its = elegidos(), eq = its.length && its.every(o => o.t === 'equipo' || o.t === 'muro'), v = S.col.v || '#FFFFFF';
+  const no = its.length ? 'Lo elegido no tiene esta propiedad' : 'Lo que estás dibujando no usa esta propiedad', donde = its.length ? 'de lo elegido' : 'de lo próximo que dibujes';
+  const dd = (k, n, ico, cuerpo, ok) => ok ? `<details class="sb-dd" data-prop="${k}"><summary class="op-p" title="${n} ${donde}" aria-label="${n}">${ico}<i class="op-v"></i></summary><div class="sb-dd-p ${k === 'col' ? 'sb-ley' : 'sb-dd-chico'}">${cuerpo()}</div></details>` : `<span class="op-p" aria-disabled="true" title="${n}: ${no.toLowerCase()}">${ico}<i class="op-v"></i></span>`;
+  const it = (k, val, on, ico, n) => `<button class="fly-i" data-act="prop" data-k="${k}" data-v="${val}" aria-checked="${on}"><span class="fly-ic">${ico}</span><span class="fly-n">${n}</span></button>`;
+  return `<span class="op-props">${dd('col', 'Color', `<i class="sb-color" style="background:${S.col.ok ? v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${(eq ? COL_EQ : coloresLibres()).map(c => `<button data-act="prop" data-k="col" data-v="${c}" aria-pressed="${v === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span><details class="op-ley"><summary>Qué significa cada color</summary>${leyendaColores()}</details>`, S.col.ok)}${
+    dd('lin', 'Línea', icTrazo(S.dash.v, S.gr.v), () => `<div class="sb-dd-t">Tipo</div>${it('dash', '', !S.dash.v, icTrazo(false, 1), 'Continua')}${it('dash', '1', !!S.dash.v, icTrazo(true, 1), 'Segmentada')}${S.gr.ok ? `<div class="sb-dd-t">Grosor</div>${[[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']].map(([g, n]) => it('gr', g, (S.gr.v || 1) === g, icTrazo(false, g), n)).join('')}` : ''}`, S.dash.ok)}${
+    dd('rel', 'Relleno', icRelleno(S.rel.v), () => Object.entries(NOM_RELLENO).map(([k, n]) => it('rel', k, (S.rel.v || '') === k, icRelleno(k), n)).join(''), S.rel.ok)}</span>`;
+}
+function cambiarProp(k, v) {
+  const val = k === 'dash' ? !!v : k === 'gr' ? +v : v, its = elegidos();
+  if (its.length) { const P = its.map(o => propsDe(o)[k]).filter(Boolean); if (!P.length) return; antes(); P.forEach(x => x.pon(val)); despues(); return; }
+  E[POR_DIBUJAR[k]] = val;
+  if (E.temp && E.temp.tipo === 'poly' && dibujando()) { E.temp.col = E.figCol; E.temp.dash = E.figDash ? [10, 6] : []; }
+  refrescarBarra(); dibujarTodo(); $('#cv')?.focus({ preventScroll: true });
 }
 /* Cómo se ve algo en esta hoja: dibujo de siempre o aspecto real */
 const VER_CANAL = [['', 'Líneas'], ['tubo', 'Tubos'], ['color', 'Tubos de color']];
@@ -269,24 +297,24 @@ function accionesPaso() {
         <label class="sb-b">${ic('upload', 14)} ${p.img ? 'Cambiar foto' : 'Subir foto'}<input type="file" accept="image/*" data-act="foto" hidden></label>`; }
     case 'techos': return '';   /* mostrar contornos: en «Cotas, etiquetas y textos» */
     case 'elementos': return !p.zonas.length ? `<label class="sb-b sb-chk"><input type="checkbox" data-campo="sinElementos" ${p.sinElementos ? 'checked' : ''}> El techo no tiene obstáculos</label>` : '';
-    case 'paneles': return `${hojaCorta() && E.hojaId && p.img ? `<button class="sb-b" data-act="persp" title="Marcar los mismos 4 puntos en la foto del techo y en esta">${ic('grid', 14)} ${p.persp ? 'Ajustar perspectiva' : 'Paneles en perspectiva'}</button>${sbSep}` : ''}${segVer('Paneles', 'hoja.panelReal', p.panelReal ? '1' : '', [['', 'Dibujo'], ['1', 'Real']])}${sbSep}${leyendaColores()}`;
+    case 'paneles': return `${hojaCorta() && E.hojaId && p.img ? `<button class="sb-b" data-act="persp" title="Marcar los mismos 4 puntos en la foto del techo y en esta">${ic('grid', 14)} ${p.persp ? 'Ajustar perspectiva' : 'Paneles en perspectiva'}</button>${sbSep}` : ''}${segVer('Paneles', 'hoja.panelReal', p.panelReal ? '1' : '', [['', 'Dibujo'], ['1', 'Real']])}`;
     case 'strings': return `<button class="sb-b" data-act="str-new">${ic('plus', 14)} Nuevo</button><button class="sb-b" data-act="str-auto" title="Arma los strings solo">Armar automático</button>
       ${p.strings.length ? `${sbSep}<span class="op-strs">${p.strings.map((st, i) => `<button class="sb-b" data-act="str-act" data-id="${st.id}" aria-pressed="${E.strAct === st.id}" title="String ${i + 1} · ${nombreString(st)}"><i class="sb-sw" style="background:${colorString(p, st)};border-color:${colorString(p, st)}"></i>${i + 1}</button>`).join('')}</span>` : ''}`;
     case 'equipos': if (enMuro()) { const L = p.muro?.lay; return L ? segVer('Equipos', 'muro:equipos', L.dib ? 'dib' : 'real', [['dib', 'Dibujo'], ['real', 'Real']]) + sbSep + segVer('Canalización', 'muro:canal', L.lin ? 'lin' : L.col ? 'color' : 'tubo', VER_CANAL.map(([k, n]) => [k || 'lin', n])) : ''; }
-      return `${segVer('Canalización', 'hoja.canalVer', p.canalVer || '', VER_CANAL)}${sbSep}${leyendaColores()}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
+      return `${segVer('Canalización', 'hoja.canalVer', p.canalVer || '', VER_CANAL)}${sbSep}<button class="sb-b" data-act="conj-guardar" ${p.equipos.length ? '' : 'disabled'} title="Guardar los equipos de esta hoja como conjunto (queda en este navegador)">${ic('save', 13)} Guardar conjunto</button>`;
     case 'etiquetas': return `${sbT('Etiquetas')}<button class="sb-b" data-act="etq-todas" data-k="ver">Mostrar todas</button><button class="sb-b" data-act="etq-todas" data-k="quitar">Quitar todas</button><button class="sb-b" data-act="etq-todas" data-k="lugar" title="Las etiquetas movidas vuelven a su lugar">A su lugar</button>
       ${sbSep}${sbT('Medidas')}<button class="sb-b" data-act="medidas-todas" data-k="1" title="Mostrar las medidas de todos los equipos con medida real">Mostrar</button><button class="sb-b" data-act="medidas-todas" data-k="0" title="Ocultar las medidas de todos los equipos">Ocultar</button>`;
   }
   return '';
 }
 /* Figura: colores libres, formas para la barra lateral */
-const coloresFig = coloresLibres;
 const ICONO_FORMA = {
   linea: '<path d="M3 13L15 3"/>', flecha: '<path d="M3 13L14 4M9 4h5v5"/>', rect: '<rect x="2.5" y="3.5" width="13" height="9"/>',
   circ: '<circle cx="9" cy="8" r="5.5"/>', poly: '<path d="M3 12L5 3l7 1.5 3.5 6-6 3.5z"/>'
 };
 const icForma = k => `<svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">${ICONO_FORMA[k]}</svg>`;
 /* El panel y las herramientas cambian sin volver a dibujar toda la pantalla: la barra se refresca con el panel */
+document.addEventListener('pointerdown', ev => $$('#subbar .op-props details.sb-dd[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));   // un clic fuera cierra el menú
 function refrescarBarra() { const sb = $('#subbar'); if (sb) sb.outerHTML = barraPaso(); refrescarTools(); }
 /* Capas (como el administrador de capas): lista flotante sobre la barra de estado */
 const capasHtml = () => `<div class="capas">${CAPAS.map(c => `<div class="capa"><button data-act="capa" data-k="${c.id}" aria-pressed="${E.capas.has(c.id)}" title="${E.capas.has(c.id) ? 'Ocultar' : 'Mostrar'}">${ic(E.capas.has(c.id) ? 'eye' : 'eyeoff', 15)}</button><i style="background:${c.c}"></i><span>${c.n}</span></div>`).join('')}</div>`;
@@ -304,11 +332,6 @@ const ICO_CONJ = svgI('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x=
 const ICO_FOTO = svgI('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>');
 const ICO_GUIA = '<svg width="20" height="20" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="2.5" cy="11.5" r="1.6" fill="currentColor"/><path d="M2.5 11.5L8 4h9"/></svg>';
 const ICO_DET = '<svg width="20" height="20" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="3" cy="10" r="2"/><circle cx="12.5" cy="6.5" r="5"/><path d="M4.6 8.9L8 7.6"/></svg>';
-const RELLENOS = [['solido', 'Pintar el área', 'Pinta el área con su color (tarro de pintura)', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l7-7 8 8-7 7z" fill="currentColor" fill-opacity=".35"/><path d="M11 4L8.5 1.5"/><path d="M20 15c0 1.5 1 2.5 1 3.5a1.5 1.5 0 0 1-3 0c0-1 1-2 2-3.5z" fill="currentColor"/></svg>'],
-  ['diag', 'Achurado diagonal', 'Sombreado diagonal, como el Hatch de AutoCAD', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8"/></svg>'],
-  ['cruz', 'Achurado cruzado', 'Achurado en las dos diagonales', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 9.5l8-8M1.5 14.5l13-13M6.5 14.5l8-8M1.5 6.5l8 8M1.5 1.5l13 13M6.5 1.5l8 8"/></svg>'],
-  ['horiz', 'Achurado horizontal', 'Líneas horizontales', '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13"/><path d="M1.5 5h13M1.5 8h13M1.5 11h13"/></svg>'],
-  ['quitar', 'Quitar relleno', 'Quita el relleno o el achurado', svgI('<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 8l8 8M16 8l-8 8"/>')]];
 const ICO_MEDCAN = svgI('<path d="M4 19V9h9V5h7" stroke-dasharray="3 2.4"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/>');
 const ALIAS_RUTA = { cc: 'CC', ca: 'CA', sub: 'SUB' };
 /* Variante: herramienta + ajustes que fija; act = acción en vez de herramienta */
@@ -316,7 +339,7 @@ const vr = (tool, n, ico, cmd, ayuda, set) => ({ id: tool + (set ? ':' + Object.
 const va = (act, n, ico, cmd, ayuda) => ({ id: act, act, n, ico, cmd, ayuda });
 const grNav = () => [
   { id: 'sel', tecla: 'S', vs: [vr('sel', 'Seleccionar', ic('cursor', 20), 'Esc', 'Clic para elegir · arrastra en vacío para elegir con una ventana (Shift suma)')] },
-  { id: 'pan', tecla: 'H', vs: [vr('pan', 'Encuadre', ic('hand', 20), 'Espacio', 'Arrastra para mover la vista (también la rueda del mouse o la barra espaciadora)'), va('zext', 'Ver todo', ic('ext', 20), 'Z', 'Ajusta la vista a todo el dibujo')] }];
+  { id: 'pan', tecla: 'H', vs: [vr('pan', 'Encuadre', ic('hand', 20), 'Espacio', 'Arrastra para mover la vista (también la rueda del mouse o la barra espaciadora)')] }];
 const grEdit = () => [
   { id: 'medir', tecla: 'M', vs: [vr('medir', 'Medir', ic('ruler', 20), 'DI', 'Medir distancia: clic en dos puntos (no deja nada dibujado)'), vr('medcan', 'Medir canalización', ICO_MEDCAN, 'MC', 'Línea gris para saber cuántos metros pedir: clic en cada punto, Enter termina. No se imprime')] },
   { id: 'figura', tecla: 'F', vs: Object.keys(NOMBRE_FORMA).map(k => vr('figura', NOMBRE_FORMA[k], icForma(k), '', 'Figura libre de dibujo, en cualquier paso', { figK: k })) },
@@ -342,10 +365,9 @@ function gruposPaso() {
         { id: 'mconj', vs: arma(H.conjuntos, 'Pone el conjunto guardado al centro de la vista') }].filter(g => g.vs.length); }
       const pend = normasHoja();
       return [
-        { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.lineaColor : C.c, k === 'otra' ? E.lineaDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
+        { id: 'ruta', tecla: 'R', normaT: 'ruta', alerta: pend.filter(a => a.t === 'ruta').length, vs: Object.entries(CANAL).filter(([, C]) => !C.riel).map(([k, C]) => vr('ruta', C.n, icLinea(k === 'otra' ? E.figCol : C.c, k === 'otra' ? E.figDash : C.dash.length), ALIAS_RUTA[k] || 'RUTA', 'Clic en cada punto del recorrido · Enter o doble clic termina', { rutaK: k })) },
         { id: 'equipo', tecla: 'E', normaT: 'equipo', alerta: pend.filter(a => a.t === 'equipo').length, vs: Object.entries(EQUIPOS).map(([k, Q]) => vr('equipo', Q.n, icEq(Q.c, k.slice(0, 3).toUpperCase()), 'EQ', ['cp', 'cdj'].includes(k) ? 'Medida real: clic donde va; se estira desde sus esquinas' : `Clic donde va ${Q.n.toLowerCase()} · real o referencia en la barra de opciones`, ['cp', 'cdj'].includes(k) ? { eqK: k, eqModo: 'real' } : { eqK: k })) },
         { id: 'conj', vs: conjuntosPara(tipoHojaAct(), E.conjuntos).map(cj => vr('conjunto', `Conjunto · ${cj.nombre}`, ICO_CONJ, '', cj.detalle || 'Clic donde va la esquina superior izquierda del conjunto', { conjunto: cj.id })) },
-        { id: 'relleno', tecla: 'L', vs: RELLENOS.map(([k, n, h, i]) => vr('relleno', n, i, '', `${h} · clic en un equipo (o en los elegidos con la ventana)`, { rellenoK: k })) },
         { id: 'piso', vs: [vr('piso', 'Nivel de piso', ICO_PISO, '', 'Clic a la altura del piso terminado (±0,00): desde ahí se miden las alturas de las normas')] }].filter(g => g.vs.length); }
     case 'etiquetas': return [
       { id: 'cota', vs: [vr('cota', 'Cota', ic('dim', 20), 'CO', 'Cota: clic en dos puntos')] },
@@ -366,8 +388,7 @@ function btnGrupo(g) {
 }
 function herramientas() {
   if (E.step === 'informe') return `${gruposInforme().map((g, i) => (i === 1 ? '<hr>' : '') + btnGrupo(g)).join('')}<hr>${botonLetras()}`;
-  const z = gs => gs.map(btnGrupo).join(''), paso = gruposPaso();
-  return `${z(grNav())}<hr>${paso.length ? `${z(paso)}<hr>` : ''}${z(grEdit())}
+  return `${grNav().map(btnGrupo).join('')}
     <div class="tools-vista"><hr>
       <div class="tool-w"><button class="tool" data-act="capas-lat" aria-pressed="${!!E.verCapas}" aria-label="Capas" data-tip-n="Capas" data-tip-a="" data-tip-h="Mostrar u ocultar las capas del dibujo">${ic('layers', 20)}</button></div>
       <div class="tool-w"><button class="tool" data-act="foto-ver" aria-pressed="${!!E.verFoto}" aria-label="Opacidad de la foto" data-tip-n="Foto" data-tip-a="" data-tip-h="Transparencia de la foto mientras dibujas (no cambia la del informe)">${ICO_FOTO}</button></div></div>`;
@@ -401,7 +422,7 @@ function abrirFlyout(b) {
   d.className = 'flyout'; d.id = 'flyout'; d.setAttribute('role', 'menu'); d.setAttribute('aria-label', varianteDe(g).n);
   d.innerHTML = g.vs.map((x, i) => `${x.sec && x.sec !== g.vs[i - 1]?.sec ? `<div class="fly-t">${esc(x.sec)}</div>` : ''}<button class="fly-i" role="menuitemradio" data-act="grp-var" data-g="${g.id}" data-k="${esc(x.id)}" aria-checked="${x === cur}"><span class="fly-ic">${x.ico}</span><span class="fly-n">${esc(x.n)}</span><kbd>${esc(x.cmd || '')}</kbd></button>`).join('');
   $('#app').appendChild(d);
-  d.style.left = r.right + 6 + 'px'; d.style.top = Math.max(8, Math.min(r.top, innerHeight - d.offsetHeight - 8)) + 'px';
+  ubicar(d, b, r);
   d.addEventListener('keydown', ev => {
     const its = [...d.querySelectorAll('.fly-i')], i = its.indexOf(document.activeElement);
     const ir = n => { ev.preventDefault(); ev.stopPropagation(); its[(n + its.length) % its.length].focus(); };
@@ -418,7 +439,12 @@ function mostrarTip(b) {
   const r = b.getBoundingClientRect(), d = document.createElement('div'), a = b.dataset.tipA, h = b.dataset.tipH;
   d.className = 'tip'; d.id = 'tip'; d.setAttribute('role', 'tooltip');
   d.innerHTML = `<b>${esc(b.dataset.tipN)}</b>${a ? ` <kbd>${esc(a)}</kbd>` : ''}${h ? `<span>${esc(h)}</span>` : ''}`;
-  $('#app').appendChild(d); d.style.left = r.right + 8 + 'px'; d.style.top = Math.max(6, Math.min(r.top, innerHeight - d.offsetHeight - 6)) + 'px';
+  $('#app').appendChild(d); ubicar(d, b, r);
+}
+/* Junto al botón: debajo si está en la barra de arriba, a la derecha si está en la lateral */
+function ubicar(d, b, r) {
+  const abajo = b.closest('#subbar'); if (abajo) d.style.maxHeight = innerHeight - r.bottom - 14 + 'px';
+  d.style.left = (abajo ? Math.max(6, Math.min(r.left, innerWidth - d.offsetWidth - 6)) : r.right + 7) + 'px'; d.style.top = (abajo ? r.bottom + 5 : Math.max(6, Math.min(r.top, innerHeight - d.offsetHeight - 6))) + 'px';
 }
 document.addEventListener('pointerover', ev => {
   const b = (E && ev.target.closest && ev.target.closest('[data-tip-n]')) || null; if (b === tipDe) return;
@@ -943,14 +969,9 @@ function down(ev) {
     dibujarTodo(); return;
   }
   if (E.tool === 'ruta') {
-    if (!E.temp) { E.temp = { tipo: 'poly', pts: [q], col: CANAL[E.rutaK].libre ? E.lineaColor : CANAL[E.rutaK].c, dash: CANAL[E.rutaK].libre ? (E.lineaDash ? [10, 6] : []) : CANAL[E.rutaK].dash }; prompt(`${CANAL[E.rutaK].corto}  Precise el siguiente punto (Enter o doble clic termina):`); }
+    if (!E.temp) { E.temp = { tipo: 'poly', pts: [q], col: CANAL[E.rutaK].libre ? E.figCol : CANAL[E.rutaK].c, dash: CANAL[E.rutaK].libre ? (E.figDash ? [10, 6] : []) : CANAL[E.rutaK].dash }; prompt(`${CANAL[E.rutaK].corto}  Precise el siguiente punto (Enter o doble clic termina):`); }
     else E.temp.pts.push(q);   // riel y perfil a mano: clic en cada punto, Enter o doble clic termina
     dibujarTodo(); return;
-  }
-  if (E.tool === 'relleno') {
-    const eq = equipoEn(raw); if (!eq) { toast('Haz clic sobre un equipo (o una caja, tablero, ubicación propuesta…)'); return; }
-    const objetivo = E.sel && E.sel.t === 'multi' && enMulti({ t: 'equipo', id: eq.id }) ? E.sel.items.filter(x => x.t === 'equipo').map(x => p.equipos.find(y => y.id === x.id)).filter(Boolean) : [eq];
-    antes(); objetivo.forEach(x => { if (E.rellenoK === 'quitar') delete x.relleno; else x.relleno = E.rellenoK; }); despues(); return;
   }
   if (E.tool === 'piso') { antes(); if (enMuro()) p.muro.piso = [...q]; else p.suelo = q[1]; E.tool = 'sel'; log('NIVEL DE PISO marcado'); despues(); render(); return; }
   if (E.tool === 'conjunto') { const cj = [...CONJUNTOS_INCLUIDOS, ...(E.conjuntos || [])].find(x => x.id === E.conjunto); if (!cj) return; antes();
@@ -1347,7 +1368,7 @@ function pegarClip() {
   if (misma && dist(q, CLIP.c) * E.V.k < 14) { CLIP.n++; const d = 22 * CLIP.n / E.V.k; q = [CLIP.c[0] + d, CLIP.c[1] + d]; }   // para que no quede justo encima del original
   const sirve = x => muro ? !['equipo', 'ruta'].includes(x.t) || (x.t === 'ruta' && !!p.muro?.items.length) : !(['roof', 'zona'].includes(x.t) && hojaCorta());
   const objs = CLIP.objs.filter(sirve), conMuro = CLIP.muro && enMuro() && p.muro?.cal ? CLIP.muro : null, fuera = CLIP.objs.length - objs.length + (CLIP.muro && !conMuro ? CLIP.muro.items.length + CLIP.muro.cond.length : 0);
-  const aviso = !fuera ? '' : CLIP.muro && !conMuro ? 'Los equipos y tubos del muro se pegan en una hoja «Zona de equipos» con escala, en el paso Equipos y canalización' : muro ? 'Los equipos de otras hojas no se pegan en el muro: ponlos desde la barra izquierda' : 'Los techos y zonas solo van en la hoja del dron';
+  const aviso = !fuera ? '' : CLIP.muro && !conMuro ? 'Los equipos y tubos del muro se pegan en una hoja «Zona de equipos» con escala, en el paso Equipos y canalización' : muro ? 'Los equipos de otras hojas no se pegan en el muro: ponlos desde la barra de arriba' : 'Los techos y zonas solo van en la hoja del dron';
   if (!objs.length && !conMuro) { toast(aviso); return true; }
   antes(); const s = escala(p), f = CLIP.s && s ? CLIP.s / s : 1, sel = [];
   objs.forEach(({ t, o }) => {
@@ -1420,7 +1441,7 @@ function terminar() {
   if (E.tool === 'figpan' && t) { if (t.pts.length >= 3) cerrarFigura(); else { E.temp = null; dibujarTodo(); } return; }
   if (E.tool === 'roof' && t) { if (t.pts.length >= 3) cerrarTecho(); else { E.temp = null; dibujarTodo(); } return; }
   if (E.tool === 'ruta' && t) {
-    if (t.pts.length >= 2) { antes(); const st = E.p.strings[0]; const r = { id: uid('r'), k: E.rutaK, pts: t.pts, ...(CANAL[E.rutaK].libre ? { color: E.lineaColor, ...(E.lineaDash ? { dash: true } : {}), etq: { oculta: true } } : {}), ...(E.rutaK === 'perfil' ? { etq: { oculta: true } } : {}), tramo: ['tie', 'riel', 'otra', 'perfil'].includes(E.rutaK) ? '' : tramoDeRuta(E.p, t.pts, CANAL[E.rutaK]?.dc) || (CANAL[E.rutaK]?.dc ? (E.strAct || (st && st.id) || '') : '') }; E.p.rutas.push(r); E.sel = { t: 'ruta', id: r.id }; log(`CANALIZACIÓN ${CANAL[r.k].corto}  ${fmt(largoM(E.p, r.pts), 1)} m`); E.temp = null; despues(); }
+    if (t.pts.length >= 2) { antes(); const st = E.p.strings[0]; const r = { id: uid('r'), k: E.rutaK, pts: t.pts, ...(CANAL[E.rutaK].libre ? { color: E.figCol, ...(E.figDash ? { dash: true } : {}), etq: { oculta: true } } : {}), ...(E.rutaK === 'perfil' ? { etq: { oculta: true } } : {}), tramo: ['tie', 'riel', 'otra', 'perfil'].includes(E.rutaK) ? '' : tramoDeRuta(E.p, t.pts, CANAL[E.rutaK]?.dc) || (CANAL[E.rutaK]?.dc ? (E.strAct || (st && st.id) || '') : '') }; E.p.rutas.push(r); E.sel = { t: 'ruta', id: r.id }; log(`CANALIZACIÓN ${CANAL[r.k].corto}  ${fmt(largoM(E.p, r.pts), 1)} m`); E.temp = null; despues(); }
     else { E.temp = null; dibujarTodo(); }
     prompt('Comando:'); return;
   }
@@ -1538,7 +1559,7 @@ function ejecutar(v) {
   if (['MEDCANAL', 'MC'].includes(k)) return herr('medcan');
   if (['TEXTO', 'T', 'TX'].includes(k)) return herr('texto');
   if (k === 'NORTE') return herr('norte');
-  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde la barra de la izquierda (clic sostenido muestra la lista).'); }
+  if (hojaMuro() && ['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB', 'EQUIPO', 'EQ', 'INV'].includes(k)) { if (E.step !== 'equipos') irPaso('equipos'); return log('En el muro, los equipos y la canalización se agregan desde la barra de arriba (clic sostenido muestra la lista).'); }
   if (['RUTA', 'L', 'LINEA', 'CC', 'CA', 'SUB'].includes(k)) { if (['CC', 'CA', 'SUB'].includes(k)) E.rutaK = k.toLowerCase(); return herr('ruta', 'equipos'); }
   if (['EQUIPO', 'EQ', 'INV'].includes(k)) return herr('equipo', 'equipos');
   if (['BORRAR', 'B', 'E', 'SUPR'].includes(k)) return borrarSel();
@@ -1600,8 +1621,8 @@ function textoPista() {
   }[t] || '';
 }
 function pista() {
-  const h = $('#hint'), txt = textoPista(), op = $('.op-pista'); if (op) op.textContent = txt; if (!h) return;
-  h.textContent = txt; h.hidden = !txt || enMuro() || escMuro();   // en el muro ese lugar es de los avisos de holgura; la ayuda queda en la barra
+  const h = $('#hint'), txt = textoPista(), op = $('#pista'); if (op) { op.textContent = txt; op.title = txt; } if (!h) return;
+  h.textContent = txt; h.hidden = !txt || enMuro() || escMuro();   // en el muro ese lugar es de los avisos de holgura; la ayuda queda en la barra de estado
 }
 
 /* ---------- Hojas de diseño: pestañas, cambiar, crear, editar ---------- */
@@ -1850,13 +1871,13 @@ function panel() {
     h += propiedades();
     h += cajaInversor();
     h += cajaNormas(p.suelo != null) + cajaPasar();
-    h += caja('Equipos', `${p.equipos.length ? '' : '<p class="mut">Usa «Insertar» en la barra de arriba para poner equipos o un conjunto ya armado.</p>'}
+    h += caja('Equipos', `${p.equipos.length ? '' : '<p class="mut">Usa «Equipo» en la barra de arriba para ponerlos o un conjunto ya armado.</p>'}
       <label class="chk"><input type="checkbox" data-campo="hoja.verMedidas" ${p.verMedidas ? 'checked' : ''}> Mostrar las medidas de los equipos con medida real (mm)</label>
       ${s ? '' : `${rango('hoja.tamSimb', Math.round((p.tamSimb || 1) * 100), 20, 400, 'Tamaño de los equipos y textos', ' %')}<p class="mut">Esta hoja no tiene escala: los equipos salen con un tamaño aproximado.</p>`}`);
     const canales = p.rutas.filter(r => !['riel', 'otra', 'perfil'].includes(r.k));
     h += caja('Canalización', canales.length ? `<div class="lista">${canales.map(r => { const C = CANAL[r.k] || CANAL.ca, tr = CANAL[r.k]?.dc ? (p.strings.findIndex(st => st.id === r.tramo) + 1 ? `String ${p.strings.findIndex(st => st.id === r.tramo) + 1}` : '') : nombreTramo(r.tramo);
         return `<button class="li" data-act="sel-ruta" data-id="${r.id}" aria-pressed="${E.sel && E.sel.id === r.id}"><i class="ln" style="border-top:3px ${C.dash.length ? 'dashed' : 'solid'} ${C.c}"></i><b>${C.corto}${tr ? ' · ' + esc(tr) : ''}</b><em>${s ? fmt(largoM(p, r.pts), 1) + ' m' : '—'}</em></button>`; }).join('')}</div>
-      <p class="mut">El largo de cada tramo pasa a los cuadros de la lámina.</p>` : '<p class="mut">Elige un tipo en «Trazar» (barra de arriba) y haz clic en cada punto del recorrido. Enter o doble clic termina.</p>');
+      <p class="mut">El largo de cada tramo pasa a los cuadros de la lámina.</p>` : '<p class="mut">Elige un tipo en la barra de arriba y haz clic en cada punto del recorrido. Enter o doble clic termina.</p>');
   }
   if (E.step === 'equipos' && E.normas) { const chk = checklist(E.proyecto, E.normas), chkOk = chk.filter(c => c.ok).length;
     if (chk.length) h += caja(`Checklist de normas · ${chkOk} de ${chk.length}`, `<details class="chk-d" ${E.chkAbierto ? 'open' : ''}><summary>${chkOk === chk.length ? 'Todo revisado' : `Faltan ${chk.length - chkOk} por revisar`}</summary><div class="normas chk-l">${chk.map(c => `<label class="norma${c.ok ? ' ok' : ''}"><input type="checkbox" data-act="chk-ok" data-k="${esc(c.key)}" ${c.ok ? 'checked' : ''}><span>${esc(c.norma.nombre)}<em>${esc(textoFuente(c.norma))}</em></span></label>`).join('')}</div>
@@ -1926,8 +1947,7 @@ function propsSel(s, { num, rango, seg }) {
   if (s.t === 'equipo') { const e = p.equipos.find(x => x.id === s.id); if (!e) return '';
     return `<label class="f"><span>Tipo</span><select class="in" data-campo="eq.k">${Object.entries(EQUIPOS).map(([k, Q]) => `<option value="${k}" ${e.k === k ? 'selected' : ''}>${Q.n}</option>`).join('')}</select></label>
       ${e.k === 'inv' ? `<dl class="dl"><dt>Modelo</dt><dd>${esc(inversorDe(p).modelo)}</dd></dl><p class="mut">El modelo se elige en el paso Strings.</p>` : MODELOS_EQUIPO(e.k).length ? `<label class="f"><span>Modelo</span><select class="in" data-campo="eq.modelo"><option value="">Genérico</option>${MODELOS_EQUIPO(e.k).map(x => `<option value="${esc(idModelo(x))}" ${e.modelo === idModelo(x) ? 'selected' : ''}>${esc(x.item)}${x.id && x.id.startsWith('mq') ? ' (Mis equipos)' : ''}</option>`).join('')}${e.modelo && !modeloPorId(e.modelo) && e.modeloDatos ? `<option value="${esc(e.modelo)}" selected>${esc(e.modeloDatos.item || e.modelo)} (guardado en el proyecto)</option>` : ''}</select></label>` : ''}
-      ${e.k === 'libre' ? `<label class="f"><span>Texto adentro</span><textarea class="in" rows="2" data-campo="eq.txt" placeholder="Escribe lo que es (Enter = otra línea)">${esc(e.txt || '')}</textarea></label>
-        <div class="f"><span>Color</span><div class="colores">${['#FFFFFF', '#FFE14D', '#FF3DFF', '#00E5FF', '#52C892', '#FF2B2B', '#3D6BFF', '#FF8A00'].map(c => `<button data-act="set" data-campo="eq.color" data-v="${c}" aria-pressed="${(e.color || '#FFFFFF') === c}" style="--c:${c}" title="${c}"></button>`).join('')}</div></div>` : ''}
+      ${e.k === 'libre' ? `<label class="f"><span>Texto adentro</span><textarea class="in" rows="2" data-campo="eq.txt" placeholder="Escribe lo que es (Enter = otra línea)">${esc(e.txt || '')}</textarea></label>` : ''}
       ${!EQUIPOS[e.k]?.soloReal && !EQUIPOS[e.k]?.soloRef ? seg('eq.modo', esReal(p, e) ? 'real' : 'ref', [['ref', 'Símbolo de referencia'], ['real', 'Medida real (de frente)']]) : ''}
       ${!esReal(p, e) ? `<p class="mut">Equipo de referencia: arrastra sus esquinas para agrandarlo o achicarlo.</p>${e.mw || e.f ? '<button class="btn sm" data-act="eq-tam0">Volver a su tamaño inicial</button>' : ''}` : (() => { const base = medidaEquipo(p, { ...e, mw: 0, mh: 0 }); return `<div class="row"><label class="f mini"><span>Ancho</span><span class="fi"><input class="in" data-campo="eq.mw" value="${e.mw || ''}" placeholder="${fmt(base.w, 0)}" inputmode="numeric"><em>mm</em></span></label>
         <label class="f mini"><span>Alto</span><span class="fi"><input class="in" data-campo="eq.mh" value="${e.mh || ''}" placeholder="${fmt(base.h, 0)}" inputmode="numeric"><em>mm</em></span></label></div>
@@ -1939,7 +1959,7 @@ function propsSel(s, { num, rango, seg }) {
         ${e.cc ? `${seg('eq.ccLado', e.ccLado || 'abajo', [['abajo', 'Salen por abajo'], ['arriba', 'Por arriba']])}<label class="f mini"><span>Largo</span><span class="fi"><input class="in" data-campo="eq.ccL" value="${e.ccL || ''}" placeholder="300" inputmode="numeric"><em>mm</em></span></label>` : ''}` : ''}
       ${e.k === 'bat' ? `<div class="f"><span>Módulos de batería</span><span class="row">${stepper('eq.mods', e.mods || 3)} módulos (de frente se apilan)</span></div>` : ''}
       ${['tg', 'tfv', 'tev'].includes(e.k) ? `<div class="f"><span>Ubicación del tablero</span>${seg('eq.ubic', e.ubic || 'armario', [['armario', 'En armario'], ['intemperie', 'A la intemperie']])}</div>` : ''}
-      <div class="f"><span>Relleno</span>${seg('eq.relleno', e.relleno || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>
+
       ${!['inv', 'marca', 'bpc'].includes(e.k) ? `<button class="btn sm" data-act="eq-guardar" title="Guardarlo en Mis equipos con su medida real, para usarlo en otros proyectos">${ic('save', 14)} Guardar como equipo…</button>` : ''}
       <label class="f"><span>Rótulo</span><input class="in" data-campo="eq.rotulo" value="${esc(e.rotulo || '')}" placeholder="${esc(EQUIPOS[e.k].n)}"></label>${rango('eq.ang', Math.round(e.ang || 0), -180, 180, 'Giro')}${del}`; }
   if (s.t === 'ruta') { const r = p.rutas.find(x => x.id === s.id); if (!r) return '';
@@ -1947,12 +1967,10 @@ function propsSel(s, { num, rango, seg }) {
     const tramos = CANAL[r.k]?.dc ? [...p.strings.map((st, i) => [st.id, `String ${i + 1} (${nombreString(st)})`]), ...(TP.bat ? [['bat-inv', nombreTramo('bat-inv')]] : [])] : ['tie', 'riel', 'otra', 'perfil'].includes(r.k) ? [] : tramosDe(TP).filter(id => id !== 'bat-inv').map(id => [id, nombreTramo(id)]);
     const colR = CANAL[r.k]?.libre ? (r.color || '#FFFFFF') : CANAL[r.k]?.c;
     return `<label class="f"><span>Capa de la línea</span><span class="capa-l"><i style="background:${colR}"></i><select class="in" data-campo="ruta.k">${Object.entries(CANAL).map(([k, C]) => `<option value="${k}" ${r.k === k ? 'selected' : ''}>${C.n}</option>`).join('')}</select></span></label>
-      <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (ver «Colores ▾» en la barra de arriba).</p>
+      <p class="mut">Al cambiar la capa, la línea toma el color y el tipo de esa capa (qué significa cada uno: en Color, barra de arriba).</p>
       ${tramos.length ? `<label class="f"><span>Tramo</span><select class="in" data-campo="ruta.tramo"><option value="">—</option>${tramos.map(([k, n]) => `<option value="${k}" ${r.tramo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sug && sug !== r.tramo ? `<button class="btn sm" data-act="set" data-campo="ruta.tramo" data-v="${sug}">Usar «${esc(nombreTramo(sug))}» (según los equipos que toca)</button>` : ''}${!r.tramo && !CANAL[r.k]?.dc ? '<p class="mut">Sin tramo, su largo no pasa a las tablas. Se asigna solo si sus extremos tocan dos equipos.</p>' : ''}` : ''}
       ${CON_TUBO.has(r.k) ? `<label class="f"><span>Diámetro del tubo</span><select class="in" data-campo="ruta.dia">${DIAMETROS.map(d => `<option value="${d}" ${(r.dia || DIA_DUCTO) === d ? 'selected' : ''}>${d} mm</option>`).join('')}</select></label>
         <p class="mut">${p.canalVer ? (escala(p) ? 'Se dibuja a escala.' : 'La hoja no tiene escala: el grosor es aproximado.') : 'Se nota al elegir «Tubos» o «Tubos de color» en la barra de arriba.'} No cambia el ducto de las tablas.</p>` : ''}
-      ${CANAL[r.k]?.libre ? `<div class="f"><span>Color</span><div class="colores">${coloresLibres().map(c => `<button data-act="set" data-campo="ruta.color" data-v="${c}" aria-pressed="${(r.color || '#FFFFFF') === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</div></div>
-        <label class="chk"><input type="checkbox" data-campo="ruta.dash" ${r.dash ? 'checked' : ''}> Segmentada</label>` : ''}
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
       ${['riel', 'perfil'].includes(r.k) && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: r.k === 'perfil' ? 'Largo real del perfil' : 'Largo real del riel', u: 'm' }) : ''}
       <dl class="dl"><dt>Largo</dt><dd>${escala(p) ? fmt(largoM(p, r.pts), 2) + ' m' : r.mManual ? fmt(r.mManual, 2) + ' m (escrito)' : '— (sin escala)'}</dd><dt>Vértices</dt><dd>${r.pts.length}</dd></dl><p class="mut">Arrastra los cuadros azules para mover vértices. Clic en la medida de un tramo para escribir su largo o su ángulo (Tab cambia).</p>${del}`; }
@@ -1979,10 +1997,6 @@ function propsSel(s, { num, rango, seg }) {
     const tipos = f.pts.length === 2 ? ['linea', 'flecha', 'rect', 'circ'] : ['linea', 'flecha', 'poly'];
     const med = !sc ? '' : f.f === 'circ' ? `<dt>Radio</dt><dd>${m(dist(f.pts[0], f.pts[1]))}</dd>` : f.f === 'rect' ? `<dt>Tamaño</dt><dd>${m(Math.abs(f.pts[1][0] - f.pts[0][0]))} × ${m(Math.abs(f.pts[1][1] - f.pts[0][1]))}</dd>` : `<dt>Largo</dt><dd>${fmt(largoM(p, esCerrada(f) ? [...f.pts, f.pts[0]] : f.pts), 2)} m</dd>`;
     return `<div class="f"><span>Forma</span>${seg('forma.f', f.f, tipos.map(k => [k, NOMBRE_FORMA[k]]))}</div>
-      <div class="f"><span>Color</span><div class="colores">${coloresFig().map(c => `<button data-act="set" data-campo="forma.col" data-v="${c}" aria-pressed="${(f.col || '#FFFFFF') === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</div></div>
-      <div class="f"><span>Grosor</span>${seg('forma.gr', f.gr || 1, [[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']])}</div>
-      <label class="chk"><input type="checkbox" data-campo="forma.dash" ${f.dash ? 'checked' : ''}> Segmentada</label>
-      ${esCerrada(f) ? `<div class="f"><span>Relleno</span>${seg('forma.rel', f.rel || '', [['', 'Sin'], ['solido', 'Pintado'], ['diag', '/ / /'], ['cruz', 'x x x'], ['horiz', '≡']])}</div>` : ''}
       ${med ? `<dl class="dl">${med}</dl>` : ''}<p class="mut">Arrástrala para moverla; los cuadros azules mueven sus puntos.${f.f !== 'circ' ? ' Clic en la medida de un lado para escribir su largo o su ángulo (Tab cambia): un rectángulo sigue siendo rectángulo.' : ''}</p>${del}`; }
   if (s.t === 'texto') return '';   // el texto se edita con doble clic (editarRapido)
   if (s.t === 'det') { const d = (p.detalles || []).find(x => x.id === s.id); if (!d) return '';
@@ -2049,7 +2063,7 @@ document.addEventListener('pointerup', ev => { if (!dialPend) return; moverDial(
 function flechasPan(campo, val, baja) {
   const { seg } = formu(), F = { abajo: '↓', arriba: '↑', izq: '←', der: '→' };
   return `<div class="f"><span>Los paneles bajan hacia</span>${seg(campo, val || baja || 'abajo', [['norte', 'Norte'], ['arriba', '↑'], ['abajo', '↓'], ['izq', '←'], ['der', '→']])}</div>
-    ${val === 'norte' ? `<p class="mut">Según el norte: bajan hacia ${F[baja] || '—'} y la sombra cae al lado contrario.</p>` : !E.p.norte ? '<p class="mut">Con el norte en el dibujo (botón «Norte» de la barra de la izquierda) se orientan solos y se separan por su sombra.</p>' : ''}`;
+    ${val === 'norte' ? `<p class="mut">Según el norte: bajan hacia ${F[baja] || '—'} y la sombra cae al lado contrario.</p>` : !E.p.norte ? '<p class="mut">Con el norte en el dibujo (botón «Norte» de la barra de arriba) se orientan solos y se separan por su sombra.</p>' : ''}`;
 }
 /* ---------- Eventos del panel (delegados) ---------- */
 document.addEventListener('click', ev => {
@@ -2129,12 +2143,11 @@ document.addEventListener('click', ev => {
       dialogoPerspectiva(p, E.hojaId, v => { antes(); if (v) { if (!p.persp) p.panelReal = true; p.persp = v; } else delete p.persp; despues(); refrescarBarra(); }); break;
     case 'persp-quitar': antes(); delete p.persp; despues(); refrescarBarra(); break;
     case 'conj-guardar': { const n = (window.prompt('Nombre del conjunto (queda guardado en este navegador para otros proyectos):', 'Mi zona de equipos') || '').trim(); if (!n) break; const cj = conjuntoDeHoja(p, n); if (!cj) break; E.conjuntos = [...(E.conjuntos || []), cj]; guardarAjuste('conjuntosEquipos', E.conjuntos); toast(`Conjunto «${n}» guardado`); panel(); break; }
-    case 'linea-color': E.lineaColor = b.dataset.v; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
-    case 'linea-dash': E.lineaDash = !E.lineaDash; E.rutaK = 'otra'; E.tool = 'ruta'; E.temp = null; render(); pista(); break;
+
     case 'piso-quitar': antes(); if (enMuro()) delete p.muro.piso; else delete p.suelo; despues(); break;
     case 'pasar-muro': alMuro(); break;
     case 'config': abrirConfig(b.dataset.k || 'normas'); break;
-    case 'relleno': E.rellenoK = k; E.tool = 'relleno'; E.temp = null; render(); pista(); break;
+    case 'prop': cambiarProp(k, b.dataset.v); break;
     case 'medidas-todas': { antes(); const on = b.dataset.k === '1'; p.verMedidas = on; [...p.equipos, ...itemsMuro(p)].forEach(x => { delete x.verMed; delete x.sinMed; }); despues(); break; }
     case 'med-ojo': { const e2 = b.dataset.of === 'muro' ? duenoEtq({ t: 'etq', of: 'muro', id: b.dataset.id }) : p.equipos.find(x => x.id === b.dataset.id); if (!e2) break; antes(); const visible = medidaVisible(p, e2); e2.verMed = !visible; if (!visible) delete e2.sinMed; despues(); break; }
     case 'etq-sel': E.sel = { t: 'etq', of: b.dataset.of, id: b.dataset.id }; panel(); dibujarTodo(); break;
@@ -2200,8 +2213,6 @@ function aplicar(campo, v, desdeChange, vivo) {
   if (campo === '_figForma') { E.figForma = v; E.tool = 'figpan'; E.temp = null; render(); pista(); return; }
   if (campo === '_figK') { E.figK = v; E.tool = 'figura'; E.temp = null; refrescarBarra(); pista(); prompt(`${NOMBRE_FORMA[v].toUpperCase()}  Precise el primer punto:`); dibujarTodo(); return; }
   if (campo === '_medTipo' || campo === '_medDia') { if (campo === '_medTipo') E.medTipo = v; else E.medDia = +v; $('#cv')?.focus({ preventScroll: true }); return; }
-  if (['_figCol', '_figDash', '_figGr', '_figRel'].includes(campo)) { if (campo === '_figCol') E.figCol = v; else if (campo === '_figDash') E.figDash = !!v; else if (campo === '_figGr') E.figGr = +v || 1; else E.figRel = v;
-    if (E.temp && E.temp.tipo === 'poly') { E.temp.col = E.figCol; E.temp.dash = E.figDash ? [10, 6] : []; } refrescarBarra(); dibujarTodo(); return; }
   if (campo === '_sinEscala') { antes(); p.sinEscala = !!v; despues(); render(); return; }
   if (campo === '_fotoAlpha') return;
   if (vivo) { if (!enVivo) { antes(); enVivo = true; } } else { if (!enVivo) antes(); enVivo = false; }

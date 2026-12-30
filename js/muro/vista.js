@@ -21,9 +21,8 @@ export * from './hoja.js';
 /* ---------- Equipos que se pueden poner uno por uno ---------- */
 const GRUPOS_EQ = [['Inversor y batería', ['elegido', 'elegido+', 'lc0', 'map0', 's0', 's1', 'dcdc', 'sgs', 'sgt']], ['Tableros y medidores', ['tg', 'tfv', 'tfv8', 'tev', 'med', 'sm']], ['Cajas y bandeja', ['cdc', 'cac', 'cp', 'bpc']], ['Otros', ['ev', 'bc', 'gen', 'lib', 'zona']]];
 /* Cables a la vista: r rojo, k negro, c fase, a neutro, g tierra (colores de los planos) */
-/* Sigla y color del ícono en la barra lateral (los colores son los de EQUIPOS) */
+/* Sigla y color del ícono en la barra de arriba (los colores son los de EQUIPOS) */
 const SIGLA = { elegido: 'INV', 'elegido+': 'INV+', lc0: 'LC0', map0: 'MAP', s0: 'S0', s1: 'S1', dcdc: 'DC', sgs: 'SG1', sgt: 'SG3', tg: 'TG', tfv: 'FV', tfv8: 'FV+', tev: 'TEV', med: 'M', sm: 'SPS', cdc: 'CDC', cac: 'CAC', cp: 'CP', bpc: 'BPC', ev: 'EV', bc: 'BC', gen: '+', lib: 'T', zona: 'NO' };
-const COLORES_LIB = ['#FFFFFF', '#FFE14D', '#FF3DFF', '#00E5FF', '#52C892', '#FF2B2B', '#3D6BFF', '#FF8A00'];
 const CABLES = [['rk', 'CC (+ y −)'], ['cag', 'CA (fase, neutro y tierra)'], ['g', 'Tierra']];
 const K_APP = { inv: 'inv', bat: 'bat', sg: 'sg', tab: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', gen: 'otro' };
 const MOTOR_DE = { bat: 's0', sg: 'sgs', tg: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', cdj: 'cdc', cp: 'cp' };
@@ -55,7 +54,7 @@ export function crearVistaMuro(c) {
     return { w: r.o.w || T.w, h: T.mh ? T.hd + T.mh * T.mod : r.o.h || T.h, bat: T.k === 'bat' };
   }
   function poner(k, q) { const r = receta(k), i = r && M.agregar(r.c, xy(q), r.o); if (i && k === 'elegido+') M.conCajas(i.id); return !!i; }
-  /* Equipos, canalización y conjuntos para la barra lateral: { tool o act, n, sec: título del grupo en el menú, y t + col o linea: su ícono } */
+  /* Equipos, canalización y conjuntos para la barra de arriba: { tool o act, n, sec: título del grupo en el menú, y t + col o linea: su ícono } */
   function herramientas() {
     const v = invSel()[0], nEq = { elegido: `Inversor del proyecto (${v.modelo.replace(/^Huawei (SUN2000-)?/, '')})`, 'elegido+': 'Inversor con cajas y cables' };
     const col = k => { const t = M.CAT[k.startsWith('elegido') ? 'lc0' : k].k; return t === 'zona' ? '#E5484D' : EQUIPOS[t === 'caja' ? (k === 'cp' ? 'cp' : 'cdj') : t === 'bpc' ? 'bpc' : K_APP[t]]?.c || '#FFFFFF'; };
@@ -177,7 +176,6 @@ export function crearVistaMuro(c) {
     if (!k.startsWith('i.') || !s.i) return;
     const q = k.slice(2);
     if (q === 'txt') { s.i.txt = v; return; }
-    if (q === 'col') { s.i.col = v; return; }
     if (q === 'n') { const t = String(v).trim(); if (t) s.i.n = t; }
     else if (q === 'modelo') ponerModelo(s.i, v);
     else if (q === 'ubic') s.i.ubic = v;
@@ -261,8 +259,7 @@ export function crearVistaMuro(c) {
     const z = i.k === 'zona', lib = i.k === 'lib', mods = modelosDe(i);
     return caja('Equipo elegido', `<label class="f"><span>Nombre</span><input class="in" data-campo="muro:i.n" value="${esc(i.n)}"></label>
       ${mods.length ? sel('i.modelo', i.modelo || '', 'Modelo', [['', i.elegido ? 'El del proyecto' : 'Genérico'], ...mods.map(x => [x.id, x.n])]) : ''}
-      ${lib ? `<label class="f"><span>Texto adentro</span><textarea class="in" rows="2" data-campo="muro:i.txt" placeholder="Escribe lo que es (Enter = otra línea)">${esc(i.txt || '')}</textarea></label>
-        <div class="f"><span>Color</span><div class="colores">${COLORES_LIB.map(q => `<button data-act="set" data-campo="muro:i.col" data-v="${q}" aria-pressed="${(i.col || '#FFFFFF') === q}" style="--c:${q}" title="${q}"></button>`).join('')}</div></div>` : ''}
+      ${lib ? `<label class="f"><span>Texto adentro</span><textarea class="in" rows="2" data-campo="muro:i.txt" placeholder="Escribe lo que es (Enter = otra línea)">${esc(i.txt || '')}</textarea></label>` : ''}
       <div class="row">${num('i.w', i.w, 'Ancho (cm)')}${num('i.h', i.h, 'Alto (cm)')}${z || lib ? '' : num('i.d', i.d, 'Fondo (cm)')}</div>
       ${i.k === 'bat' ? sel('i.mod', i.mod, 'Módulos', [[1, '1'], [2, '2'], [3, '3']]) : ''}
       ${['tab', 'tfv', 'tev'].includes(i.k) ? sel('i.ubic', i.ubic || 'armario', 'Ubicación del tablero', [['armario', 'En armario'], ['intemperie', 'A la intemperie']]) : ''}
@@ -287,14 +284,14 @@ export function crearVistaMuro(c) {
     const P = p(), m = asegurarMuro(P); if (!m) return sinFoto();
     const clv = [P.inversor, P.cantInv || 1].join(); if (m.inv !== clv) { m.inv = clv; M.nombrar(); }
     const ok = m.cal, lin = m.modoEsc === 'linea', v = invSel()[0], cf = M.conflictos(m), B = M.cubicacion(), t = H.t;
-    // los equipos y la canalización se eligen en la barra lateral (herramientas())
+    // los equipos y la canalización se eligen en la barra de arriba (herramientas())
     const E0 = M.emplazamientos(), va = E0.filter(e => e.va).length, L = va && !verTodos ? E0.filter(e => e.va) : E0;
     return ficha() + (ok ? '' : caja('Escala del muro', `${mut('Primero define la escala: cuatro esquinas de medida conocida o una línea. Se hace en el paso Escala.')}<button type="button" class="btn sm pri" data-act="paso" data-k="escala">Ir al paso Escala</button>`))
       + caja('Emplazamiento', `<div class="muro-cond">${[tiene('bat') ? 'Con batería' : 'Sin batería', tri() ? 'Trifásico' : 'Monofásico', (P.cantInv || 1) + (tiene('dos') ? ' inversores' : ' inversor')].map(x => `<span>${x}</span>`).join('')}</div>
         ${m.L ? mut('Dos muros en L: el emplazamiento se dobla en la esquina, con el tablero en el muro de la derecha.') : `<label class="chk"><input type="checkbox" data-campo="muro:esq" ${m.esq ? 'checked' : ''}> Equipos en esquina, en dos muros (una hoja por muro)</label>
         ${lin ? '' : mut('Si los dos muros salen en la misma foto, elige «L» en el paso Escala.')}`}
         ${!ok ? mut('Primero define la escala, en el paso Escala.') : mut(va ? 'Elige cómo van los equipos. Reemplaza lo que haya en el muro, menos las zonas a evitar.' : 'Ningún emplazamiento tipo reúne todas las condiciones. Elige el más parecido y ajústalo.')}
-        ${!M.tipoDe(v) ? aviso(`Los emplazamientos son para LC0 y MAP0. Para el ${esc(inversorDe(P).modelo)} usa «Inversor del proyecto» en el botón Equipo de la barra izquierda.`) : ''}
+        ${!M.tipoDe(v) ? aviso(`Los emplazamientos son para LC0 y MAP0. Para el ${esc(inversorDe(P).modelo)} usa «Inversor del proyecto» en el botón Equipo de la barra de arriba.`) : ''}
         <div class="muro-empl">${L.map(e => `<button type="button" data-act="muro-empl" data-n="${e.i}" class="${e.va ? 'va' : ''}" ${ok ? '' : 'disabled'}>${e.svg}<span>${esc(e.n)}</span></button>`).join('')}</div>
         ${va && va < E0.length ? btn('ver', verTodos ? 'Ver solo los que calzan' : `Ver los ${E0.length} emplazamientos`) : ''}`)
       + (cf.length ? caja('Holguras', cf.map(x => aviso(esc(M.textoConflicto(x)) + '.')).join('')) : '')
