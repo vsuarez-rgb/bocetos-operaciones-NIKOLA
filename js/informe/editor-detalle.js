@@ -20,6 +20,7 @@
 import { esc, toast, areaTexto, textoDe, ic, uid, parseNum } from '../util.js';
 import { svgElem, mover, clonar, escalar, contorno, transf, SIMBOLOS } from '../uni-dibujo.js';
 import { icTrazo, icRelleno, icForma, svgI } from '../iconos-cinta.js';
+import { paletaHTML } from '../paleta.js';
 import { bloquesReales, bloqueSimbolo, bloquePorId, cargarBloques, guardarBloque, borrarBloque, MIOS } from './bloques-detalle.js';
 import { entradaDinamica } from '../entrada-dinamica.js';
 
@@ -128,7 +129,7 @@ export function editarDetalle(el, x, cb) {
     const it = (k, v, on, ico, nom) => `<button class="fly-i" data-p="${k}" data-v="${v}" aria-checked="${on}"><span class="fly-ic">${ico}</span><span class="fly-n">${nom}</span></button>`;
     const gr = g => GROSOR.findIndex(q => q[0] === g) + 1 || 2, icG = (d, g) => icTrazo(d, g).replace(/stroke-width="[^"]*"/, `stroke-width="${[1, 1.8, 2.8, 4.4][g - 1]}"`);
     el0.innerHTML = `<span class="op-hs">${HERR.map(([k, nom, ico]) => `<button class="tool" data-h="${k}" aria-pressed="${k === S.tool}" title="${nom}" aria-label="${nom}">${ico}</button>`).join('')}${dd('bl', 'Bloques', `${ic('block')} <span class="ed-det-n">Bloques</span>`, menuBloques, true, 'ed-bl-m')}</span><span class="sb-sep"></span>
-      <span class="op-props">${dd('c', 'Color', `<i class="sb-color" style="background:${C.ok ? C.v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${COLORES.map(([c, nom]) => `<button data-p="c" data-v="${c}" aria-pressed="${C.v === c}" style="--c:${c}" title="${nom}"></button>`).join('')}</span>`, C.ok)}${
+      <span class="op-props">${dd('c', 'Color', `<i class="sb-color" style="background:${C.ok ? C.v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${COLORES.map(([c, nom]) => `<button data-p="c" data-v="${c}" aria-pressed="${C.v === c}" style="--c:${c}" title="${nom}"></button>`).join('')}</span>${paletaHTML(C.v)}`, C.ok, 'sb-ley')}${
         dd('l', 'Línea', icG(Dh.v, gr(G.v)), () => `<div class="sb-dd-t">Tipo</div>${it('d', '', !Dh.v, icG(false, 1), 'Continua')}${it('d', '1', !!Dh.v, icG(true, 1), 'Segmentada')}<div class="sb-dd-t">Grosor</div>${GROSOR.map(([g, nom], i) => it('g', g, G.v === g, icG(false, i + 1), nom)).join('')}`, G.ok)}${
         dd('f', 'Relleno', icRel(nomF ? nomF[2] : ''), () => RELLENO.map(([k, nom, i]) => it('f', k, F.v === k, icRel(i), nom)).join(''), F.ok)}</span><span class="sb-sep"></span>
       <span class="op-hs">${b1('deshacer', 'Deshacer', ic('undo'), !S.hist.length, 'Deshacer (Ctrl+Z)')}${b1('rehacer', 'Rehacer', ic('redo'), !S.fut.length, 'Rehacer (Ctrl+Y)')}${b1('copiar', 'Copiar', ic('copy'), !n, 'Copiar (Ctrl+C)')}${b1('pegar', 'Pegar', IC_PEGAR, false, 'Pegar donde está el mouse (Ctrl+V)')}${b1('borrar', 'Borrar', ic('trash'), !n, 'Borrar (Supr)')}${
@@ -334,6 +335,7 @@ export function editarDetalle(el, x, cb) {
     if (a === 'guardar' || a === 'como') { if (S.temp) terminarLinea(); x.svg = svgDeFiguras(x.elems, x.vb, x.defs); S.sucio = false; barra(); cb.guardar(x, a === 'como'); }
     if (a === 'volver') { if (S.sucio && !confirm('Hay cambios sin guardar. ¿Volver igual a la biblioteca?')) return; cb.volver(); }
   });
+  el.addEventListener('paleta', ev => poner('c', ev.detail));
   el.addEventListener('change', ev => { if (ev.target.matches('[data-ancho]')) anchoSel(ev.target.value); });
   el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('[data-ancho]')) { ev.preventDefault(); ev.target.blur(); } });
   el.addEventListener('pointerdown', ev => el.querySelectorAll('.ed-det-barra details[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));   // un clic fuera cierra el menú

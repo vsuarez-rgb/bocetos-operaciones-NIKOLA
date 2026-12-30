@@ -11,6 +11,7 @@ import { vistaUnilineal, panelUnilineal, accionUnilineal } from './unilineal.js'
 import { CONJUNTOS_INCLUIDOS, conjuntosPara, insertarConjunto, conjuntoDeHoja } from './conjuntos.js';
 import { leerAjuste, guardarAjuste } from './ajustes.js';
 import { icTrazo, icRelleno, icForma, svgI } from './iconos-cinta.js';
+import { paletaHTML } from './paleta.js';
 import { cargarNormas, revisarNormas, contextoProyecto, checklist, textoFuente } from './normas.js';
 import { paginaConfig, dialogoEquipo } from './config.js';
 import { nuevoTecho, guardar } from './store.js';
@@ -272,10 +273,12 @@ function propsBarra() {
   const no = its.length ? 'Lo elegido no tiene esta propiedad' : 'Lo que estás dibujando no usa esta propiedad', donde = its.length ? 'de lo elegido' : 'de lo próximo que dibujes';
   const dd = (k, n, ico, cuerpo, ok) => ok ? `<details class="sb-dd" data-prop="${k}"><summary class="op-p" title="${n} ${donde}" aria-label="${n}">${ico}<i class="op-v"></i></summary><div class="sb-dd-p ${k === 'col' ? 'sb-ley' : 'sb-dd-chico'}">${cuerpo()}</div></details>` : `<span class="op-p" aria-disabled="true" title="${n}: ${no.toLowerCase()}">${ico}<i class="op-v"></i></span>`;
   const it = (k, val, on, ico, n) => `<button class="fly-i" data-act="prop" data-k="${k}" data-v="${val}" aria-checked="${on}"><span class="fly-ic">${ico}</span><span class="fly-n">${n}</span></button>`;
-  return `<span class="op-props">${dd('col', 'Color', `<i class="sb-color" style="background:${S.col.ok ? v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${(eq ? COL_EQ : coloresLibres()).map(c => `<button data-act="prop" data-k="col" data-v="${c}" aria-pressed="${v === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span><details class="op-ley"><summary>Qué significa cada color</summary>${leyendaColores()}</details>`, S.col.ok)}${
+  return `<span class="op-props">${dd('col', 'Color', `<i class="sb-color" style="background:${S.col.ok ? v : 'transparent'}"></i>`, () => `<span class="colores sb-cols">${(eq ? COL_EQ : coloresLibres()).map(c => `<button data-act="prop" data-k="col" data-v="${c}" aria-pressed="${v === c}" style="--c:${c}" title="${esc(nombreColor(c))}"></button>`).join('')}</span>${paletaHTML(v)}<details class="op-ley"><summary>Qué significa cada color</summary>${leyendaColores()}</details>`, S.col.ok)}${
     dd('lin', 'Línea', icTrazo(S.dash.v, S.gr.v), () => `<div class="sb-dd-t">Tipo</div>${it('dash', '', !S.dash.v, icTrazo(false, 1), 'Continua')}${it('dash', '1', !!S.dash.v, icTrazo(true, 1), 'Segmentada')}${S.gr.ok ? `<div class="sb-dd-t">Grosor</div>${[[1, 'Fino'], [2, 'Medio'], [3, 'Grueso']].map(([g, n]) => it('gr', g, (S.gr.v || 1) === g, icTrazo(false, g), n)).join('')}` : ''}`, S.dash.ok)}${
     dd('rel', 'Relleno', icRelleno(S.rel.v), () => Object.entries(NOM_RELLENO).map(([k, n]) => it('rel', k, (S.rel.v || '') === k, icRelleno(k), n)).join(''), S.rel.ok)}</span>`;
 }
+/* Desde la paleta el menú queda abierto, para seguir afinando el color */
+document.addEventListener('paleta', ev => { if (!ev.target.closest('#subbar')) return; cambiarProp('col', ev.detail); const d = $('#subbar [data-prop="col"]'); if (d) d.open = true; });
 function cambiarProp(k, v) {
   const val = k === 'dash' ? !!v : k === 'gr' ? +v : v, its = elegidos();
   if (its.length) { const P = its.map(o => propsDe(o)[k]).filter(Boolean); if (!P.length) return; antes(); P.forEach(x => x.pon(val)); despues(); return; }
