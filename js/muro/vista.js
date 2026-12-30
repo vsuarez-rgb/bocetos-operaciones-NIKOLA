@@ -253,7 +253,7 @@ export function crearVistaMuro(c) {
   function ficha() {   // equipo o canalización elegida en la foto
     const { i, c: k } = M.elegido(); if (H.t === 'mcal' || (!i && !k)) return '';
     const acc = btn('dup', 'Duplicar') + btn('del', 'Eliminar', { c: 'del' });
-    if (k) return k.ty === 'cab' ? caja('Cables a la vista', `${sel('c.cols', k.cols, 'Cables', [...CABLES, ...(CABLES.some(q => q[0] === k.cols) ? [] : [[k.cols, { c: 'Fase', a: 'Neutro' }[k.cols] || 'Otro']])])}${mut('Arrastra un extremo para llevarlo a otro lado o a otro equipo.')}<div class="row">${acc}</div>`, 'pp-prop')
+    if (k) return k.ty === 'cab' ? caja('Cables a la vista', `${sel('c.cols', k.cols, 'Cables', [...CABLES, ...(CABLES.some(q => q[0] === k.cols) ? [] : [[k.cols, { c: 'Fase', a: 'Neutro' }[k.cols] || 'Otro']])])}${mut('Arrástralos para moverlos completos, o de un extremo para llevarlo a otro lado o a otro equipo.')}<div class="row">${acc}</div>`, 'pp-prop')
       : caja('Canalización elegida', `<div class="row">${sel('c.ty', k.ty, 'Circuito', Object.entries(M.CIR).map(([a, v]) => [a, v[0]]))}${sel('c.dia', k.dia, 'Diámetro', [20, 25, 32, 40, 50, 63].map(d => [d, d + ' mm']))}</div>${mut(`Tiene ${M.nEsquinas(k)} esquina${M.nEsquinas(k) === 1 ? '' : 's'}. Arrastra un tramo, una esquina o un extremo para acomodarla; doble clic en un tramo le agrega esquinas. Un extremo soltado sobre otra canalización del mismo circuito queda unido.`)}
         <div class="row wrap">${btn('doblar', 'Agregar esquinas')}${k.w ? btn('simple', 'Recorrido simple') : ''}${acc}</div>`, 'pp-prop');
     const z = i.k === 'zona', lib = i.k === 'lib', mods = modelosDe(i);

@@ -373,7 +373,7 @@ export function dibujar(g, p, V, o) {
     g.save(); g.translate(q[0], q[1]); if (!tx.guia && tx.ang) g.rotate(-tx.ang * Math.PI / 180);   // giro como en AutoCAD (antihorario)
     lineas.forEach((l, i) => texto(g, l, 0, i * ih, { size, color: col, italic: cursiva, halo: NEGRO ? null : plot ? haloDe(col).replace(/[\d.]+\)$/, '.5)') : haloDe(col) }));
     if (sel) { g.strokeStyle = '#FAB704'; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(-3, -size, wt + 6, size + 5 + (lineas.length - 1) * ih); g.setLineDash([]); }
-    g.restore(); if (sel) grips(g, [q]);
+    g.restore(); if (sel) grips(g, tx.guia ? [q, T(tx.guia)] : [q]);
   });
 
   // Burbujas de detalle: un círculo que muestra ampliada una parte del dibujo, con línea hasta el lugar

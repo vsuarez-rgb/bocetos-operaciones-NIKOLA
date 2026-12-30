@@ -330,5 +330,18 @@ const nuevoTrazo = (tool = 'mcan:ac') => { const h = { t: tool }, p = { muro: { 
   ok(datosPlaca(hoja({ inversor: idInv(/MAP0/) })).fase === 'TRIFÁSICO', '  trifásico con MAP0');
 }
 
+// ---------- Mover un cable o una canalización completa ----------
+{ const m = muro(RECTO); M.agregar('lc0', { x: 400, y: 200 }); M.agregar('cdc', { x: 400, y: 380 }); const [A, B] = m.items, c = { id: m.id++, ty: 'cab', cols: 'rk', a: { i: A.id, s: 'b', t: .5 }, b: { i: B.id, s: 't', t: .5 } }; m.cond.push(c);
+  const pts = id => M.contornos().find(q => q.id === id).pts, medio = () => { const L = pts(c.id); return L[Math.floor(L.length / 2)]; };
+  const va = (dx, dy) => { const q = medio(); M.agarra({ x: q[0], y: q[1] }, 11); for (let k = 1; k <= 10; k++) M.arrastra({ x: q[0] + dx * k / 10, y: q[1] + dy * k / 10 }); M.suelta(); return medio()[0] - q[0]; };
+  ok(casi(va(6, 0), 6, .5) && c.a.i === A.id && c.b.i === B.id, 'el cable se corre arrastrándolo y sigue unido a sus equipos');
+  ok(casi(va(200, 0), 200, 2) && c.a.i === undefined && c.b.i === undefined, 'lejos de los equipos el cable queda suelto donde se dejó', JSON.stringify([c.a, c.b]));
+  const q = medio(); for (let k = 0; k < 20; k++) M.moverVarios([c.id], { x: q[0] - k * 10, y: q[1] }, { x: q[0] - (k + 1) * 10, y: q[1] }); M.acomoda();
+  ok(casi(medio()[0], q[0] - 200, 2) && c.a.i === A.id && c.b.i === B.id, 'de vuelta en su lugar se une otra vez');
+  const T = { id: m.id++, ty: 'ac', dia: 32, mat: 'emt', m: 0, a: { i: A.id, s: 'r', t: .5 }, b: { i: B.id, s: 'r', t: .5 } }; m.cond.push(T); const L0 = pts(T.id);
+  M.moverVarios([T.id], { x: 400, y: 300 }, { x: 550, y: 330 }); M.acomoda(); const L1 = pts(T.id);
+  ok(L0.length === L1.length && L1.every((v, i) => casi(v[0] - L0[i][0], 150, 2) && casi(v[1] - L0[i][1], 30, 2)), 'una canalización se lleva completa y conserva su forma', JSON.stringify([L0, L1]));
+}
+
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');
 process.exit(fallas ? 1 : 0);
