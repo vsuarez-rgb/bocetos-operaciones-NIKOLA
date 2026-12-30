@@ -6,6 +6,8 @@ import { asegurarMuro, cambiarEscala, cambiarMuros } from '../js/muro/hoja.js';
 import { revisarNormas, contextoProyecto, NORMAS_BASE } from '../js/normas.js';
 import { INVERSORES } from '../js/catalogo.js';
 import { largoTramo } from '../js/geom.js';
+import { tocan } from '../js/uniones.js';
+import { datosPlaca } from '../js/muro/placa.js';
 
 let fallas = 0;
 const casi = (a, b, t = 0.051) => Math.abs(a - b) <= t;   // la tabla del plan va con un decimal
@@ -276,6 +278,44 @@ const nuevoTrazo = (tool = 'mcan:ac') => { const h = { t: tool }, p = { muro: { 
       if (D.some(v => v < Math.min(...A) - .13 || v > Math.max(...A) + .13)) malos.push([T, g, l, err, y].join(' ')); }   // en ningún punto se tuerce más que los dos muros
   }
   ok(!malos.length, `tubo que cruza la arista: sin quiebres en ${casos} fotos, con los puntos hasta 12 px corridos`, malos.length + ': ' + malos.slice(0, 8).join(' · '));
+}
+
+// ==================== Tubos unidos entre sí ====================
+{
+  const T = nuevoTrazo(), C = T.p.muro.cond, traza = (...L) => { T.h.t = 'mcan:ac'; L.forEach(q => T.clic(...q)); }, R = j => T.N.rutas()[j].pts, tipos = () => T.N.uniones().map(u => u.tipo).join();
+  traza([50, 100], [250, 100]); T.N.terminar(); traza([150, 101], [152, 180]); T.N.terminar();
+  ok(C[1].a.c === C[0].id && !C[1].a.f && casi(R(1)[0][1], R(0)[0][1], 1e-6) && casi(R(1)[0][0], R(1)[1][0]) && tipos() === 'te', 'parte de la mitad de un tubo: sale perpendicular y queda en T', JSON.stringify([C[1], R(1)]));
+  traza([251, 101], [250, 40]); T.N.terminar(); ok(C[2].a.f === 'b' && casi(R(2)[0][0], R(0).at(-1)[0]) && tipos() === 'te,codo', 'parte de un extremo suelto: queda en codo', JSON.stringify([C[2], tipos()]));
+  traza([49, 100], [10, 100]); T.N.terminar(); ok(tipos() === 'te,codo,copla', '  y si sigue derecho, en copla', tipos()); const B = T.N.cubicacion()[0]; ok(B.t === 1 && B.b === 1, '  la cubicación cuenta 1 T y 1 curva', JSON.stringify(B));
+  traza([200, 200], [201, 101]); ok(C.length === 5 && C[4].b.c === C[0].id && R(4).length === 2 && T.h.t === 'sel', 'también termina en un tubo, a escuadra', JSON.stringify([C[4], R(4)]));
+  T.N.agarra(T.px(100, 100), 5); T.N.suelta(); const y0 = R(1)[0][1]; T.arrastra([100, 100], [100, 115]);
+  ok(casi(R(0)[0][1], 115, 1) && casi(R(1)[0][1], R(0)[0][1]) && casi(R(2)[0][1], R(0)[0][1]) && casi(R(4).at(-1)[1], R(0)[0][1]), 'al mover el tubo lo siguen los que están unidos', JSON.stringify([y0, R(0), R(1)]));
+  T.N.agarra(T.px(100, 115), 5); T.N.suelta(); T.N.circuito(C[0], 'dc'); ok(C.every(c => c.ty === 'dc'), 'al cambiar el circuito cambia toda la red unida');
+  const antes = R(1)[0][1]; T.N.borrar(); ok(C.length === 5 && T.p.muro.cond.length === 4 && T.p.muro.cond.every(c => c.a.c === undefined && c.b.c === undefined) && casi(T.N.rutas()[0].pts[0][1], antes), 'al borrar el tubo, los otros quedan en su lugar');
+}
+{
+  const T = nuevoTrazo(), C = T.p.muro.cond; T.clic(50, 100); T.clic(250, 100); T.N.terminar(); T.h.t = 'mcan:dc'; T.clic(150, 100); T.clic(150, 180); T.N.terminar();
+  ok(C[1].a.c === undefined && !T.N.uniones().length, 'CC y CA no se unen'); T.h.t = 'mcan:ac'; T.clic(100, 100); T.clic(100, 180); T.N.terminar();
+  T.arrastra([250, 100], [100, 150]); ok(C[0].b.c === undefined && T.N.rutas().length === 3, 'un tubo no se une a otro que cuelga de él');
+}
+{
+  const t = (pts, g = 'ca') => ({ pts, R: 2, g }), J = tocan([t([[0, 0], [100, 0]]), t([[50, 1], [50, 60]]), t([[100, 0], [100, 60]]), t([[30, 0], [30, 60]], 'cc')]);
+  ok(JSON.stringify(J) === JSON.stringify([{ b: 1, kb: 'a', h: 0 }, { b: 2, kb: 'a', h: 0, kh: 'b' }]), 'en las demás hojas se unen los tubos del mismo circuito que se tocan', JSON.stringify(J));
+}
+// ==================== Varios a la vez, copiar y pegar ====================
+{
+  const T = nuevoTrazo(), N = T.N, W = T.p.muro, a = N.agregar('tg', T.px(60, 60)), b = N.agregar('med', T.px(160, 60)); T.clic(60, a.y + a.h); T.clic(60, 130); T.clic(160, 130); T.clic(160, b.y + b.h);
+  T.h.t = 'mcan:ac'; T.clic(110, 130); T.clic(110, 170); N.terminar(); const [c, d] = W.cond, y = a.y;
+  N.moverVarios([a.id, b.id], T.px(0, 0), T.px(10, 5)); ok(casi(a.y, y + 5) && casi(d.a.y, c.w[0][1], .6) && N.contornos().length === 4, 'mover dos equipos lleva el tubo que los une y lo que cuelga de él', JSON.stringify([a.y, c.w, d.a]));
+  const v = N.copiar([a.id, b.id, c.id, d.id], T.px(100, 100)), ids = N.pegar(v, T.px(200, 100)), [a2, b2] = W.items.slice(2), [c2, d2] = W.cond.slice(2);
+  ok(ids.length === 4 && new Set([...W.items, ...W.cond].map(x => x.id)).size === 8 && casi(a2.x, a.x + 100) && c2.a.i === a2.id && c2.b.i === b2.id && d2.a.c === c2.id, 'la copia queda unida entre sí y no al original', JSON.stringify([c2, d2]));
+  const antes = N.rutas()[0].pts, solo = N.pegar(N.copiar([c.id], T.px(0, 0)), T.px(0, 20)), R = N.rutas().find(x => x.c.id === solo[0]); ok(R.c.a.i === undefined && R.pts.length === antes.length && R.pts.every((q, j) => casi(q[0], antes[j][0], .6) && casi(q[1], antes[j][1] + 20, .6)), 'un tubo copiado solo conserva su forma, con los extremos sueltos', JSON.stringify([antes, R.pts]));
+  N.quitar([a2.id, b2.id, ...solo]); ok(W.items.length === 2 && W.cond.length === 3 && d2.a.c === undefined, 'borrar varios se lleva los tubos que llegan a esos equipos', JSON.stringify(W.cond));
+}
+// ==================== Placa del tablero FV ====================
+{
+  const d = datosPlaca(hoja({ cantInv: 2 })), v = INVERSORES.find(x => x.id === idInv(/LC0/)); ok(d.pmax === Math.round(v.kw * 2) && d.imax === Math.round(v.iac * 2) && d.fase === 'MONOFÁSICO' && d.vop === null, 'placa: datos del inversor, y en blanco lo que falta', JSON.stringify(d));
+  ok(datosPlaca(hoja({ inversor: idInv(/MAP0/) })).fase === 'TRIFÁSICO', '  trifásico con MAP0');
 }
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\nTodo bien');

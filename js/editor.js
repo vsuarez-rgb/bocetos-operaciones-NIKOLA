@@ -853,6 +853,12 @@ function down(ev) {
   E.clic = (E.tool === 'sel' || E.tool === 'zona') && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey ? { s: sp, q: raw, r: (ev.pointerType === 'touch' ? 22 : 11) / E.V.k, step: E.step, hist: E.hist.at(-1) } : null;
   if ((enMuro() && (E.tool === 'sel' || HERR_MURO.test(E.tool))) || (escMuro() && E.tool === 'mcal')) {   // muro: primero textos, cotas y figuras de la hoja; después los equipos
     const o = E.tool === 'sel' ? objetoEn(raw) : null, r = (ev.pointerType === 'touch' ? 22 : 11) / E.V.k;
+    if (E.tool === 'sel' && enMuro()) {   // varios a la vez: equipos y tubos del muro junto con textos, cotas y figuras
+      const idM = !o || o.t === 'forma' ? MV.grupo.en(raw, r) : null, x = idM != null ? { t: 'muro', id: idM } : o;
+      if (suma(ev)) { if (x && x.t !== 'norte' && x.t !== 'det') ponerSel(alternarSel(selActual(), x)); else if (!x) E.D = { kind: 'ventanaSel', a: raw, b: raw, sumar: true }; panel(); dibujarTodo(); return; }
+      if (x && E.sel?.t === 'multi' && enMulti(x)) { E.D = { kind: 'mover', a: raw, last: raw, first: true }; return; }
+      if (!x && !MV.agarra(raw, r)) { ponerSel(null); E.D = { kind: 'ventanaSel', a: raw, b: raw }; panel(); dibujarTodo(); return; }   // vacío: recuadro (para correr la vista: botón del medio, espacio o la mano)
+    }
     if (o && !(o.t === 'forma' && MV.agarra(raw, r))) MV.limpiar();
     else { E.sel = null; const prev = snap(); E.D = { kind: 'muro', s: sp, q: raw, prev, arr: MV.agarra(raw, r), o: [E.V.ox, E.V.oy], mov: false }; panel(); dibujarTodo(); return; }
   }
@@ -940,15 +946,17 @@ function down(ev) {
   if (E.step === 'paneles') return downPaneles(raw, ev);
   let o = objetoEn(raw); if (o && o.t === 'roof' && E.step === 'equipos') o = null;
   const MOVIBLES = ['equipo', 'zona', 'texto', 'norte', 'ruta', 'cota', 'fig', 'etq', 'forma'];
-  if (o && E.sel && E.sel.t === 'multi' && enMulti(o) && !ev.shiftKey) { E.D = { kind: 'mover', a: raw, last: raw, first: true }; return; }   // mover el grupo
-  if (o && ev.shiftKey && E.sel && MOVIBLES.includes(o.t)) { E.sel = alternarSel(E.sel, o); panel(); dibujarTodo(); return; }
+  if (o && E.sel && E.sel.t === 'multi' && enMulti(o) && !suma(ev)) { E.D = { kind: 'mover', a: raw, last: raw, first: true }; return; }   // mover el grupo
+  if (o && suma(ev) && E.sel && MOVIBLES.includes(o.t)) { E.sel = alternarSel(E.sel, o); panel(); dibujarTodo(); return; }
   E.sel = o;
   if (o && MOVIBLES.includes(o.t)) E.D = { kind: 'mover', a: raw, last: raw, first: true };
-  if (!o && E.tool === 'sel') E.D = { kind: 'ventanaSel', a: raw, b: raw, sumar: ev.shiftKey };
+  if (!o && E.tool === 'sel') E.D = { kind: 'ventanaSel', a: raw, b: raw, sumar: suma(ev) };
   panel(); dibujarTodo();
 }
 function downPaneles(raw, ev) {
   const p = E.p, act = techoAct(), B = bloqueEn(raw);
+  { const o = objetoEn(raw), G = ['equipo', 'texto', 'ruta', 'cota', 'fig', 'etq', 'forma'];   // Ctrl o Mayús + clic, y mover el grupo
+    if (o && G.includes(o.t) && ev) { if (suma(ev)) { E.sel = alternarSel(E.sel, o); panel(); dibujarTodo(); return; } if (E.sel?.t === 'multi' && enMulti(o)) { E.D = { kind: 'mover', a: raw, last: raw, first: true }; return; } } }
   if (E.capas.has('textos') && norteEn(raw)) { E.sel = { t: 'norte' }; E.D = { kind: 'mover', a: raw, last: raw, first: true }; panel(); dibujarTodo(); return; }
   if (act && act.modo === 'manual') {
     if (B && E.sel && E.sel.t === 'bloque' && E.sel.ri === B.ri && E.sel.bi === B.bi) { E.D = { kind: 'moverBloque', a: raw, last: raw, first: true, B }; return; }
@@ -958,7 +966,7 @@ function downPaneles(raw, ev) {
   if (act && act.modo !== 'manual' && pointInPoly(raw, act.poly)) { const pn = panelEn(raw); if (pn && pn.rid === act.id) { antes(); act.off = act.off || []; const i = act.off.indexOf(pn.key); i >= 0 ? act.off.splice(i, 1) : act.off.push(pn.key); despues(); return; } }
   const et0 = etqEn(raw), r = techoEn(raw); E.sel = et0 ? { t: 'etq', of: et0.of, id: et0.id } : r ? { t: 'roof', id: r.id } : objetoEn(raw);
   if (E.sel && ['equipo', 'texto', 'norte', 'cota', 'ruta', 'etq', 'fig', 'forma'].includes(E.sel.t)) E.D = { kind: 'mover', a: raw, last: raw, first: true };
-  if (!E.sel && E.tool === 'sel') E.D = { kind: 'ventanaSel', a: raw, b: raw, sumar: ev && ev.shiftKey };
+  if (!E.sel && E.tool === 'sel') E.D = { kind: 'ventanaSel', a: raw, b: raw, sumar: ev && suma(ev) };
   panel(); dibujarTodo();
 }
 function move(ev) {
@@ -1040,7 +1048,7 @@ function soltar(ev) {
     if (keys.length) asignarPaneles(keys, ev.shiftKey, true); else dibujarTodo();
     return;
   }
-  if (D.kind === 'grip' || D.kind === 'mover' || D.kind === 'moverBloque') { if (D.kind !== 'grip' && D.first) { panel(); dibujarTodo(); return; } despues(); }
+  if (D.kind === 'grip' || D.kind === 'mover' || D.kind === 'moverBloque') { if (D.kind !== 'grip' && D.first) { panel(); dibujarTodo(); return; } if (D.kind === 'mover' && idsMuro().length) MV.grupo.acomoda(); despues(); }
   dibujarTodo();
 }
 function wheel(ev) { ev.preventDefault(); const sp = ptEv(ev); zoom(ev.deltaY < 0 ? 1.15 : 1 / 1.15, sp[0], sp[1]); }
@@ -1249,6 +1257,7 @@ function zonaDeArrastre(a, b) {
 }
 function moverSel(dx, dy, D) {
   const s = E.sel; if (!s) return;
+  const ids = idsMuro(); if (ids.length) MV.grupo.mover(ids, [D.last[0] - dx, D.last[1] - dy], D.last);
   if (s.t === 'multi') s.items.forEach(it => moverObj(it, dx, dy, D)); else moverObj(s, dx, dy, D);
 }
 /* ---------- Selección con ventana (arrastrar en vacío) ----------
@@ -1258,19 +1267,72 @@ function puntosObj(t, x) {
   if (t === 'ruta') return x.pts; if (t === 'cota') return [x.a, x.b]; if (t === 'texto') return [x.p]; if (t === 'fig' || t === 'forma') return x.pts; if (t === 'zona') return zonaPoly(x);
   return [];
 }
+/* ¿El tramo a–b toca el recuadro? */
+function tocaCaja(a, b, x0, y0, x1, y1) {
+  let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]]) { if (!p) { if (q < 0) return false; continue; } const t = q / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t0 > t1) return false; }
+  return true;
+}
+const suma = ev => ev.shiftKey || ev.ctrlKey || ev.metaKey;
+/* Lo elegido, también si es uno solo del muro (ese lo guarda el muro, con su propio panel) */
+const selActual = () => { const m = !E.sel && enMuro() && MV.elegido(); return m ? { t: 'muro', id: m.id } : E.sel; };
+function ponerSel(s) { MV.limpiar(); if (s?.t === 'muro') { E.sel = null; MV.grupo.elegir(s.id); } else E.sel = s; }
+const idsMuro = () => E.sel?.t === 'multi' ? E.sel.items.filter(x => x.t === 'muro').map(x => x.id) : [];
 function seleccionarVentana(D) {
   const x0 = Math.min(D.a[0], D.b[0]), x1 = Math.max(D.a[0], D.b[0]), y0 = Math.min(D.a[1], D.b[1]), y1 = Math.max(D.a[1], D.b[1]), cruce = D.b[0] < D.a[0];
-  if ((x1 - x0) * E.V.k < 4 && (y1 - y0) * E.V.k < 4) { if (!D.sumar) E.sel = null; panel(); dibujarTodo(); return; }   // fue un clic, no una ventana
+  if ((x1 - x0) * E.V.k < 4 && (y1 - y0) * E.V.k < 4) { if (!D.sumar) ponerSel(null); panel(); dibujarTodo(); return; }   // fue un clic, no una ventana
   const p = E.p, dentro = q => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1, items = [];
   const formas = ['forma', E.capas.has('figuras') ? (p.figuras || []) : []];
   const tipos = E.step === 'etiquetas' ? [['cota', p.cotas], ['texto', p.textos], formas]
     : [['equipo', E.capas.has('equipos') ? p.equipos : []], ['ruta', p.rutas.filter(r => E.capas.has(CANAL[r.k]?.riel ? 'rieles' : 'canal'))], ['cota', E.capas.has('cotas') ? p.cotas : []], ['texto', E.capas.has('textos') ? p.textos : []],
        ['fig', E.capas.has('paneles') ? (p.figPaneles || []) : []], ['zona', ['elementos', 'techos'].includes(E.step) && E.capas.has('zonas') ? p.zonas : []], formas];
-  tipos.forEach(([t, lista]) => lista.forEach(x => { const pts = puntosObj(t, x); if (pts.length && (cruce ? pts.some(dentro) : pts.every(dentro))) items.push({ t, id: x.id }); }));
-  let sel = D.sumar && E.sel ? E.sel : null;
+  tipos.forEach(([t, lista]) => lista.forEach(x => { const pts = puntosObj(t, x); if (pts.length && (cruce ? pts.some((v, i) => dentro(v) || (i && tocaCaja(pts[i - 1], v, x0, y0, x1, y1))) : pts.every(dentro))) items.push({ t, id: x.id }); }));
+  if (enMuro() && E.capas.has('equipos')) MV.grupo.contornos().forEach(m => { const L = m.cierra ? [...m.pts, m.pts[0]] : m.pts; if (cruce ? L.some((v, i) => dentro(v) || (i && tocaCaja(L[i - 1], v, x0, y0, x1, y1))) : L.every(dentro)) items.push({ t: 'muro', id: m.id }); });
+  let sel = D.sumar ? selActual() : null;
   items.forEach(it => { sel = sel ? (enMultiDe(sel, it) ? sel : alternarSel(sel, it)) : it; });
-  E.sel = sel; if (items.length) log(`SELECCIONAR  ${items.length} objeto(s)`);
+  ponerSel(sel); if (items.length) log(`SELECCIONAR  ${items.length} objeto(s)`);
   panel(); dibujarTodo();
+}
+/* ---------- Copiar y pegar (Ctrl+C, Ctrl+V) ----------
+   Sirve para cualquier cosa del dibujo y entre hojas o proyectos. Pega centrado donde está el mouse; lo pegado queda elegido. */
+let CLIP = null;
+const LISTAS = { equipo: 'equipos', ruta: 'rutas', cota: 'cotas', texto: 'textos', fig: 'figPaneles', forma: 'figuras', zona: 'zonas', det: 'detalles', roof: 'roofs' };
+const PRE_ID = { equipo: 'e', ruta: 'r', cota: 'c', texto: 'x', fig: 'f', forma: 'g', zona: 'z', det: 'd', roof: 't' };
+/* Puntos de un objeto; fn los cambia en su lugar */
+function cadaPunto(t, x, fn) {
+  const par = (o, k) => { if (Array.isArray(o[k])) o[k] = fn(o[k]); };
+  if (t === 'equipo' || t === 'zona') [x.x, x.y] = fn([x.x, x.y]);
+  else if (t === 'cota') { par(x, 'a'); par(x, 'b'); } else if (t === 'texto') { par(x, 'p'); par(x, 'guia'); } else if (t === 'det') { par(x, 'c'); par(x, 'p'); }
+  else if (t === 'roof') { x.poly = x.poly.map(fn); (x.bloques || []).forEach(b => { [b.x, b.y] = fn([b.x, b.y]); }); }
+  else x.pts = x.pts.map(fn);
+}
+function copiarSel() {
+  const L = itemsDe(selActual()), p = E.p, objs = L.filter(s => LISTAS[s.t]).map(s => ({ t: s.t, o: (p[LISTAS[s.t]] || []).find(x => x.id === s.id) })).filter(x => x.o).map(x => ({ t: x.t, o: clone(x.o) })), ids = L.filter(s => s.t === 'muro').map(s => s.id);
+  if (!objs.length && !ids.length) return false;
+  const pts = MV && ids.length ? MV.grupo.contornos().filter(m => ids.includes(m.id)).flatMap(m => m.pts) : []; objs.forEach(({ t, o }) => cadaPunto(t, clone(o), q => { pts.push(q); return q; }));
+  const X = pts.map(q => q[0]), Y = pts.map(q => q[1]), c = [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2];
+  CLIP = { objs, muro: ids.length ? MV.grupo.copiar(ids, c) : null, c, s: escala(p), hoja: E.hojaId, proy: E.proyecto.id, n: 0 }; E.clipBloque = null;
+  const n = objs.length + ids.length; log(`COPIAR  ${n} objeto(s)`); toast(`${n === 1 ? 'Copiado' : `${n} objetos copiados`} · Ctrl+V pega donde está el mouse`); return true;
+}
+function pegarClip() {
+  if (!CLIP || E.temp || E.D) return false;
+  const p = E.p, misma = CLIP.hoja === E.hojaId && CLIP.proy === E.proyecto.id, muro = hojaMuro(); let q = E.mouse ? aFoto(...E.mouse) : aFoto(...tam().map(v => v / 2));
+  if (misma && dist(q, CLIP.c) * E.V.k < 14) { CLIP.n++; const d = 22 * CLIP.n / E.V.k; q = [CLIP.c[0] + d, CLIP.c[1] + d]; }   // para que no quede justo encima del original
+  const sirve = x => muro ? !['equipo', 'ruta'].includes(x.t) || (x.t === 'ruta' && !!p.muro?.items.length) : !(['roof', 'zona'].includes(x.t) && hojaCorta());
+  const objs = CLIP.objs.filter(sirve), conMuro = CLIP.muro && enMuro() && p.muro?.cal ? CLIP.muro : null, fuera = CLIP.objs.length - objs.length + (CLIP.muro && !conMuro ? CLIP.muro.items.length + CLIP.muro.cond.length : 0);
+  const aviso = !fuera ? '' : CLIP.muro && !conMuro ? 'Los equipos y tubos del muro se pegan en una hoja «Zona de equipos» con escala, en el paso Equipos y canalización' : muro ? 'Los equipos de otras hojas no se pegan en el muro: ponlos desde la barra izquierda' : 'Los techos y zonas solo van en la hoja del dron';
+  if (!objs.length && !conMuro) { toast(aviso); return true; }
+  antes(); const s = escala(p), f = CLIP.s && s ? CLIP.s / s : 1, sel = [];
+  objs.forEach(({ t, o }) => {
+    const id = uid(PRE_ID[t]); let x = clone(o);
+    if (t === 'roof') { x = JSON.parse(JSON.stringify(x).replaceAll(o.id, id)); (x.bloques || []).forEach(b => { b.id = uid('b'); }); }   // sus paneles se nombran con el id del techo
+    x.id = id; cadaPunto(t, x, v => [q[0] + (v[0] - CLIP.c[0]) * f, q[1] + (v[1] - CLIP.c[1]) * f]);
+    if (t === 'zona') { x.w *= f; x.h *= f; }
+    if (t === 'ruta' && x.tramo) x.tramo = '';   // la copia no suma metros al tramo del original
+    const k = LISTAS[t]; p[k] = [...(p[k] || []), x]; sel.push({ t, id });
+  });
+  if (conMuro) MV.grupo.pegar(conMuro, q).forEach(id => sel.push({ t: 'muro', id }));
+  if (E.tool !== 'sel') E.tool = 'sel'; ponerSel(sel.length === 1 ? sel[0] : { t: 'multi', items: sel }); log(`PEGAR  ${sel.length} objeto(s)`); despues(); render(); if (aviso) toast(aviso); return true;
 }
 const itemsDe = s => !s ? [] : s.t === 'multi' ? s.items : [{ t: s.t, id: s.id }];
 const enMultiDe = (s, o) => itemsDe(s).some(x => x.t === o.t && x.id === o.id);
@@ -1387,6 +1449,7 @@ function teclas(ev) {
   /* Copiar y pegar bloques de paneles (paso Paneles): Ctrl+C copia el bloque elegido; Ctrl+V pone una copia independiente
      en el mismo techo, centrada donde está el mouse (con el mouse fuera de ese techo, solo avisa) */
   if ((ev.ctrlKey || ev.metaKey) && ['c', 'v'].includes(ev.key.toLowerCase()) && E.step === 'paneles') { if (copiarPegarBloque(ev.key.toLowerCase())) { ev.preventDefault(); return; } }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && ['c', 'v'].includes(ev.key.toLowerCase()) && !ev.target.value && !String(window.getSelection())) { if (ev.key.toLowerCase() === 'c' ? copiarSel() : pegarClip()) { ev.preventDefault(); return; } }
   // entrada dinámica mientras se dibuja: un número va al largo, Tab pasa al ángulo (como en AutoCAD)
   if (ev.target.id !== 'cmdIn' && dynTipo() && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
     if (ev.key === 'Tab') { ev.preventDefault(); dynFoco(ev.shiftKey ? 0 : (E.dyn && E.dyn.act === 0 ? 1 : 0)); return; }
@@ -1461,7 +1524,7 @@ function ejecutar(v) {
 }
 function borrarSel() {
   if (enMuro() && !E.sel && MV.borrar()) { log('BORRAR  1 objeto'); return; }
-  if (E.sel && E.sel.t === 'multi') { const its = E.sel.items, p = E.p; antes();
+  if (E.sel && E.sel.t === 'multi') { const its = E.sel.items, p = E.p; antes(); const deMuro = idsMuro(); if (deMuro.length) MV.grupo.quitar(deMuro);
     const quita = (arr, id) => { const i = arr.findIndex(x => x.id === id); if (i >= 0) arr.splice(i, 1); };
     its.forEach(it => quita({ equipo: p.equipos, ruta: p.rutas, cota: p.cotas, texto: p.textos, fig: p.figPaneles || [], zona: p.zonas, det: p.detalles || [], forma: p.figuras || [] }[it.t] || [], it.id));
     log(`BORRAR  ${its.length} objetos`); E.sel = null; despues(); return; }
@@ -1845,9 +1908,9 @@ function propsSel(s, { num, rango, seg }) {
       ${!CANAL[r.k]?.riel && !CANAL[r.k]?.libre && !['sub', 'subcc'].includes(r.k) ? `<label class="chk"><input type="checkbox" data-campo="ruta.aSuelo" ${r.aSuelo ? 'checked' : ''}> Va a suelo (no aplica la altura mínima)</label>` : ''}
       ${['riel', 'perfil'].includes(r.k) && !escala(p) ? num('ruta.mManual', r.mManual ?? '', { l: r.k === 'perfil' ? 'Largo real del perfil' : 'Largo real del riel', u: 'm' }) : ''}
       <dl class="dl"><dt>Largo</dt><dd>${escala(p) ? fmt(largoM(p, r.pts), 2) + ' m' : r.mManual ? fmt(r.mManual, 2) + ' m (escrito)' : '— (sin escala)'}</dd><dt>Vértices</dt><dd>${r.pts.length}</dd></dl><p class="mut">Arrastra los cuadros azules para mover vértices. Clic en la medida de un tramo para escribir su largo o su ángulo (Tab cambia).</p>${del}`; }
-  if (s.t === 'multi') { const N = { equipo: 'equipo(s)', ruta: 'línea(s) o canalización(es)', cota: 'cota(s)', texto: 'texto(s)', fig: 'figura(s) de paneles', zona: 'zona(s)', forma: 'figura(s)' }, c = {};
+  if (s.t === 'multi') { const N = { muro: 'del muro (equipos o canalización)', equipo: 'equipo(s)', ruta: 'línea(s) o canalización(es)', cota: 'cota(s)', texto: 'texto(s)', fig: 'figura(s) de paneles', zona: 'zona(s)', forma: 'figura(s)' }, c = {};
     s.items.forEach(x => { c[x.t] = (c[x.t] || 0) + 1; });
-    return `<p class="mut">${Object.entries(c).map(([t, n]) => `${n} ${N[t] || t}`).join(' · ')}</p><p class="mut">Arrastra cualquiera para mover todo junto. Mayús + clic suma o quita uno. Supr borra todo lo elegido.</p>${del}`; }
+    return `<p class="mut">${Object.entries(c).map(([t, n]) => `${n} ${N[t] || t}`).join(' · ')}</p><p class="mut">Arrastra cualquiera para mover todo junto. Ctrl + clic suma o quita uno. Ctrl+C y Ctrl+V copian y pegan. Supr borra todo lo elegido.</p>${del}`; }
   if (s.t === 'fig') { const f = (p.figPaneles || []).find(x => x.id === s.id); if (!f) return '';
     return `${f.pts.length === 4 ? seg('fig.tipo', f.tipo, [['grid', 'Cuadrícula'], ['poly', 'Figura entera']]) : ''}
       ${f.tipo === 'grid' ? `<div class="f"><span>Paneles</span><span class="row">${stepper('fig.f', f.f)} filas × ${stepper('fig.c', f.c)} col.</span></div>` : ''}
@@ -2062,7 +2125,7 @@ document.addEventListener('input', ev => {
 function migrarPerfiles(x) { if (x.rieles && x.rieles.modo === 'perfil') { const o = x.rieles; x.perfiles ||= { on: true, ...(o.largo ? { largo: o.largo } : {}), ...(o.sob != null ? { sob: o.sob } : {}), ...(o.d ? { d: o.d } : {}) }; delete x.rieles; } }
 function copiarPegarBloque(k) {
   const p = E.p;
-  if (k === 'c') { const bl = bloqueSel(); if (!bl) return false; E.clipBloque = { rid: p.roofs[E.sel.ri].id, b: clone(bl) }; toast('Bloque copiado · Ctrl+V lo pega donde está el mouse'); return true; }
+  if (k === 'c') { const bl = bloqueSel(); if (!bl) return false; CLIP = null; E.clipBloque = { rid: p.roofs[E.sel.ri].id, b: clone(bl) }; toast('Bloque copiado · Ctrl+V lo pega donde está el mouse'); return true; }
   const cb = E.clipBloque; if (!cb) return false;
   const ri = p.roofs.findIndex(r => r.id === cb.rid), r = p.roofs[ri]; if (!r) { toast('El techo del bloque copiado ya no existe'); return true; }
   if (r.modo !== 'manual') { toast('Ese techo ya no está en paneles a mano'); return true; }

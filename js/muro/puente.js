@@ -12,6 +12,7 @@ import { escala, inversorDe, medidaEquipo, largoM } from '../geom.js';
 import { crearMuro, MURO_NUEVO, proyMuro, pisoDe } from './motor.js';
 import { asegurarMuro, holgura } from './hoja.js';
 import { insertarConjunto } from '../conjuntos.js';
+import { datosPlaca, lienzoPlaca } from './placa.js';
 
 /* Tipos del muro → tipos de EQUIPOS y CANAL. Batería y comunicación no existen en CANAL: solo se ven en el muro */
 const A_EQUIPO = { inv: 'inv', bat: 'bat', sg: 'sg', tab: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', caja: 'cdj', bpc: 'bpc', gen: 'otro' };
@@ -22,7 +23,7 @@ const AL_PISO = 2;    // cm: una canalización que termina a menos de esto del p
 /* Motor sin pantalla: trabaja con la hoja que se le ponga en H */
 let H = null, FOTO = () => undefined;
 const visor = { d: 1, pintar() {}, k: 0, leyenda: true };
-const M = crearMuro({ proyecto: () => H, herramienta: () => ({ t: 'sel' }), invSel: () => [], aviso() {}, tiene: () => false, COND: { tri: { de: () => undefined } }, visor,
+const M = crearMuro({ proyecto: () => H, herramienta: () => ({ t: 'sel' }), invSel: () => [], aviso() {}, tiene: () => false, COND: { tri: { de: () => undefined } }, visor, placa: (t, px) => lienzoPlaca(datosPlaca(H), t, px),
   img: id => id === H.muro.foto ? FOTO(H.img) : FOTO(H.fotosEq?.[id]?.img) });
 const con = (p, fn) => { H = p; try { return fn(); } finally { H = null; } };
 

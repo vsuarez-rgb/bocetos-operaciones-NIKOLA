@@ -9,6 +9,7 @@ import { crearMuro, MATERIALES, pisoDe, proyMuro } from './motor.js';
 import { EQUIPOS, INVERSORES, EQUIPOS_USUARIO, MODELOS_EQUIPO, idModelo } from '../catalogo.js';
 import { asegurarMuro, cambiarEscala, cambiarMuros, holgura, recordarFotos } from './hoja.js';
 import { sumarConjunto } from './puente.js';
+import { alCargarLogo, datosPlaca, lienzoPlaca, logoListo } from './placa.js';
 import { inversorDe } from '../geom.js';
 import { cargarImg, dibujar, imgDe } from '../render.js';
 import { topologia } from '../tramos.js';
@@ -36,11 +37,13 @@ export function crearVistaMuro(c) {
   const tri = () => /^t/i.test(inversorDe(p()).fase || '') || inversorDe(p()).fases === 3;
   const tiene = k => k === 'bat' ? topologia(E().proyecto).bat : k === 'dos' ? (p().cantInv || 1) > 1 : k === 'tri' ? tri() : k === 'esq' ? !!p().muro?.esq : false;
   const invSel = () => { const v = inversorDe(p()); return Array(Math.max(1, p().cantInv || 1)).fill({ modelo: 'Huawei ' + v.modelo, anchoCm: v.ancho / 10 || 0, altoCm: v.alto / 10 || 0, cl: holgura(v.libre) }); };
-  const M = crearMuro({
-    proyecto: p, herramienta: () => H, invSel, tiene, COND: { tri: { de: tri } }, aviso: t => toast(t),
+  const marcados = () => E()?.sel?.t === 'multi' ? E().sel.items.filter(x => x.t === 'muro').map(x => x.id) : [];
+  const M = crearMuro({ marcados,
+    proyecto: p, herramienta: () => H, invSel, tiene, placa: (t, px) => lienzoPlaca(datosPlaca(p()), t, px), COND: { tri: { de: tri } }, aviso: t => toast(t),
     visor: { get d() { return dpr(); }, pintar: () => { if (E()) c.dibujarTodo(); } },
     img: id => id === p().muro.foto ? imgDe(p().img) : imgDe(p().fotosEq?.[id]?.img)
   });
+  alCargarLogo(() => { if (E()) c.dibujarTodo(); });
   /* Clave del botón → qué crea el motor. 'mq:<id>' es de Mis equipos */
   function receta(k) {
     if (k.startsWith('mq:')) { const x = EQUIPOS_USUARIO.find(q => idModelo(q) === k.slice(3)); return x && { c: MOTOR_DE[x.k] || 'gen', o: { n: x.item, w: x.ancho / 10, h: (x.alto || x.ancho) / 10, ...(x.prof ? { d: x.prof / 10 } : {}), modelo: idModelo(x) } }; }
@@ -73,7 +76,9 @@ export function crearVistaMuro(c) {
   function trazo(g) {
     const s = E().mouse, V = E().V; if (!E().tool.startsWith('mcan:') || !s) return; const t = M.previa(xy([(s[0] + V.ox) / V.k, (s[1] + V.oy) / V.k])); if (!t) return;
     const a = q => [q[0] * V.k - V.ox, q[1] * V.k - V.oy]; g.save(); g.lineJoin = 'round'; g.beginPath(); t.pts.forEach((q, n) => n ? g.lineTo(...a(q)) : g.moveTo(...a(q)));
-    g.strokeStyle = 'rgba(8,37,55,.6)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = t.color; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#FAB704'; t.esq.forEach(q => { const [x, y] = a(q); g.fillRect(x - 4, y - 4, 8, 8); }); g.restore();
+    g.strokeStyle = 'rgba(8,37,55,.6)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = t.color; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#FAB704'; t.esq.forEach(q => { const [x, y] = a(q); g.fillRect(x - 4, y - 4, 8, 8); });
+    if (t.un) { const [x, y] = a(t.un); g.beginPath(); g.arc(x, y, 8, 0, 7); g.strokeStyle = 'rgba(8,37,55,.6)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#FAB704'; g.lineWidth = 2.6; g.stroke(); }   // ahí queda unida a otra canalización
+    g.restore();
   }
   let verTodos = false, capa = null, clave = '', foto0 = null;
 
@@ -86,7 +91,7 @@ export function crearVistaMuro(c) {
     if (m.foto !== foto0) { foto0 = m.foto; M.limpiar(); }
     cargarFotos();
     const cv = g.canvas, V = E().V, d = dpr(), D = E().D, s = M.elegido(), t = H.t;
-    const k = JSON.stringify([m, V, cv.width, cv.height, edita, t, H.p, s.i?.id, s.c?.id, !!imgDe(p().img), Object.values(p().fotosEq || {}).map(f => !!imgDe(f.img))], (q, v) => q === 'etq' || q === 'verMed' ? undefined : v);   // nombres y medidas van aparte, en render.js
+    const k = JSON.stringify([m, V, cv.width, cv.height, edita, t, H.p, s.i?.id, s.c?.id, marcados(), datosPlaca(p()), logoListo(), !!imgDe(p().img), Object.values(p().fotosEq || {}).map(f => !!imgDe(f.img))], (q, v) => q === 'etq' || q === 'verMed' ? undefined : v);   // nombres y medidas van aparte, en render.js
     if (k !== clave || D?.kind === 'muro' || !capa) {
       capa ||= document.createElement('canvas'); capa.width = cv.width; capa.height = cv.height;
       const x = capa.getContext('2d'); x.setTransform(d * V.k, 0, 0, d * V.k, -d * V.ox, -d * V.oy);
@@ -108,6 +113,14 @@ export function crearVistaMuro(c) {
   function terminaTrazo() { if (!M.trazando()) return false; c.antes(); M.terminar(); c.despues(); c.render(); return true; }
   /* Doble clic en un tramo le agrega esquinas. true si lo hizo */
   function doblar(q, r) { const fut = E().fut; c.antes(); if (!M.doblar(q && xy(q), r)) { E().hist.pop(); E().fut = fut; return false; } c.despues(); return true; }
+
+  /* ---------- Selección en grupo, copiar y pegar: el editor guarda { t: 'muro', id } junto con lo demás ---------- */
+  const grupo = {
+    en: (q, r) => M.en(xy(q), r), contornos: () => M.contornos(), elegir: id => M.elegir(id), quitar: ids => M.quitar(ids),
+    mover: (ids, a, b) => M.moverVarios(ids, xy(a), xy(b)), acomoda: () => M.acomoda(),
+    copiar(ids, q) { const v = M.copiar(ids, xy(q)); if (v) v.fotos = Object.fromEntries(v.items.filter(i => i.fotoId && p().fotosEq?.[i.fotoId]).map(i => [i.fotoId, { ...p().fotosEq[i.fotoId] }])); return v; },
+    pegar(v, q) { const { fotos, ...d } = v, ids = M.pegar(d, xy(q)); if (Object.keys(fotos || {}).length) { p().fotosEq = { ...fotos, ...(p().fotosEq || {}) }; recordarFotos(E().proyecto); } return ids; }
+  };
 
   /* ---------- Acciones del panel (data-act="muro-…") ---------- */
   const usarHerr = t => { M.limpiar(); E().sel = null; E().tool = E().tool === t ? 'sel' : t; c.render(); c.pista(); };
@@ -157,6 +170,7 @@ export function crearVistaMuro(c) {
     if (k === 'mat') { m.mat = v; m.cond.forEach(x => { x.mat = v; }); m.lay.col = m.lay.lin = false; return; }
     if (k === 'canal') { m.lay.col = v === 'color'; m.lay.lin = v === 'lin'; return; }   // tubos, tubos de color o líneas
     if (k === 'c.cols' && s.c) { s.c.cols = v; return; }
+    if (k === 'c.ty' && s.c) return M.circuito(s.c, v);
     if (k.startsWith('c.') && s.c) { s.c[k.slice(2)] = k === 'c.dia' ? +v : v; return; }
     if (!k.startsWith('i.') || !s.i) return;
     const q = k.slice(2);
@@ -238,7 +252,7 @@ export function crearVistaMuro(c) {
     const { i, c: k } = M.elegido(); if (H.t === 'mcal' || (!i && !k)) return '';
     const acc = btn('dup', 'Duplicar') + btn('del', 'Eliminar', { c: 'del' });
     if (k) return k.ty === 'cab' ? caja('Cables a la vista', `${sel('c.cols', k.cols, 'Cables', [...CABLES, ...(CABLES.some(q => q[0] === k.cols) ? [] : [[k.cols, { c: 'Fase', a: 'Neutro' }[k.cols] || 'Otro']])])}${mut('Arrastra un extremo para llevarlo a otro lado o a otro equipo.')}<div class="row">${acc}</div>`, 'pp-prop')
-      : caja('Canalización elegida', `<div class="row">${sel('c.ty', k.ty, 'Circuito', Object.entries(M.CIR).map(([a, v]) => [a, v[0]]))}${sel('c.dia', k.dia, 'Diámetro', [20, 25, 32, 40, 50, 63].map(d => [d, d + ' mm']))}</div>${mut(`Tiene ${M.nEsquinas(k)} esquina${M.nEsquinas(k) === 1 ? '' : 's'}. Arrastra un tramo, una esquina o un extremo para acomodarla; doble clic en un tramo le agrega esquinas.`)}
+      : caja('Canalización elegida', `<div class="row">${sel('c.ty', k.ty, 'Circuito', Object.entries(M.CIR).map(([a, v]) => [a, v[0]]))}${sel('c.dia', k.dia, 'Diámetro', [20, 25, 32, 40, 50, 63].map(d => [d, d + ' mm']))}</div>${mut(`Tiene ${M.nEsquinas(k)} esquina${M.nEsquinas(k) === 1 ? '' : 's'}. Arrastra un tramo, una esquina o un extremo para acomodarla; doble clic en un tramo le agrega esquinas. Un extremo soltado sobre otra canalización del mismo circuito queda unido.`)}
         <div class="row wrap">${btn('doblar', 'Agregar esquinas')}${k.w ? btn('simple', 'Recorrido simple') : ''}${acc}</div>`, 'pp-prop');
     const z = i.k === 'zona', mods = modelosDe(i);
     return caja('Equipo elegido', `<label class="f"><span>Nombre</span><input class="in" data-campo="muro:i.n" value="${esc(i.n)}"></label>
@@ -279,17 +293,18 @@ export function crearVistaMuro(c) {
         ${va && va < E0.length ? btn('ver', verTodos ? 'Ver solo los que calzan' : `Ver los ${E0.length} emplazamientos`) : ''}`)
       + (cf.length ? caja('Holguras', cf.map(x => aviso(esc(M.textoConflicto(x)) + '.')).join('')) : '')
       + caja('Canalización del muro', `${sel('mat', m.mat, 'Material', Object.entries(MATERIALES))}
-        ${B.length ? `<div class="sub">Cubicación</div><dl class="dl">${B.map(o => `<dt>${color(M.CIR[o.ty][1])}${M.CIR[o.ty][0]}, ${o.dia} mm</dt><dd>${fmt(o.l / 100, 1)} m · ${o.b} curva${o.b === 1 ? '' : 's'}</dd>`).join('')}</dl>${mut('Estos metros van aparte: no entran en la caída de tensión.')}` : ''}`)
-      + caja('Vista e imagen', `<div class="row wrap">${[['clr', 'Holguras']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
+        ${B.length ? `<div class="sub">Cubicación</div><dl class="dl">${B.map(o => `<dt>${color(M.CIR[o.ty][1])}${M.CIR[o.ty][0]}, ${o.dia} mm</dt><dd>${fmt(o.l / 100, 1)} m · ${o.b} curva${o.b === 1 ? '' : 's'}${o.t ? ` · ${o.t} T` : ''}</dd>`).join('')}</dl>${mut('Estos metros van aparte: no entran en la caída de tensión.')}` : ''}`)
+      + caja('Vista e imagen', `<div class="row wrap">${[['clr', 'Holguras']].map(([k, n]) => btn('capa', n, { k, on: m.lay[k] })).join('')}${btn('capa', 'Señaléticas', { k: 'sinSen', on: !m.lay.sinSen })}${btn('todo', 'Mover todo', { on: t === 'mtodo', off: !m.items.length || !ok })}</div>
+        ${mut('«Señaléticas» muestra o quita las placas de datos y los triángulos de todos los equipos de esta hoja.')}
         ${mut('Los nombres y las medidas se ven y se editan en el paso Cotas, etiquetas y textos.')}
         <label class="f"><span>Adaptar equipos a la luz de la foto</span><input type="range" data-campo="muro:tone" min="0" max="1" step="0.05" value="${m.tone}"></label>
         <div class="row">${btn('png', 'Descargar imagen', { off: !m.items.length || !ok })}</div>`)
       + (ok ? c.normas(pisoDe(m) !== null, lin ? '' : btn('piso', 'El borde de abajo es el piso')) : '');
   }
   const pistaTxt = () => { const t = H.t, m = p().muro;
-    return t === 'mcal' ? (m?.L ? 'Lleva los dos puntos del medio a la arista y los otros cuatro a los extremos de cada muro · Enter = listo' : 'Arrastra las cuatro esquinas a un rectángulo de medida conocida · Enter = listo') : t === 'mtodo' ? 'Arrastra para mover todo el conjunto · Esc termina' : t.startsWith('mpon:') ? 'Clic en el muro donde va el equipo · Esc cancela' : t.startsWith('mcan:cab') ? 'Clic en el origen y después en el destino · Esc termina' : t.startsWith('mcan:') ? 'Clic en el origen, en cada esquina y en el equipo de destino · Enter o doble clic termina en el muro · Esc cancela'
-      : !m?.cal ? 'Falta la escala del muro: se define en el paso Escala' : 'Clic para elegir · arrastra un equipo, un tramo o una esquina · doble clic en un tubo le agrega esquinas · Supr borra'; };
-  return { herramientas, pintar, terminaTrazo, doblar, hay: (q, r) => M.hay(xy(q), r), agarra, arrastra, suelta, toca, accion, aplicar, borrar, flecha, fotoEquipo, panel, panelEscala, pistaTxt, listoEsquinas, limpiar: () => { M.limpiar(); clave = ''; }, elegido: () => { const s = M.elegido(); return s.i || s.c; } };
+    return t === 'mcal' ? (m?.L ? 'Lleva los dos puntos del medio a la arista y los otros cuatro a los extremos de cada muro · Enter = listo' : 'Arrastra las cuatro esquinas a un rectángulo de medida conocida · Enter = listo') : t === 'mtodo' ? 'Arrastra para mover todo el conjunto · Esc termina' : t.startsWith('mpon:') ? 'Clic en el muro donde va el equipo · Esc cancela' : t.startsWith('mcan:cab') ? 'Clic en el origen y después en el destino · Esc termina' : t.startsWith('mcan:') ? 'Clic en el origen, en cada esquina y en el destino (un equipo u otra canalización) · Enter o doble clic termina en el muro · Esc cancela'
+      : !m?.cal ? 'Falta la escala del muro: se define en el paso Escala' : 'Clic para elegir · arrastra en vacío para elegir varios con un recuadro · Ctrl + clic suma o quita · Ctrl+C y Ctrl+V copian y pegan · doble clic en un tubo le agrega esquinas · Supr borra'; };
+  return { grupo, herramientas, pintar, terminaTrazo, doblar, hay: (q, r) => M.hay(xy(q), r), agarra, arrastra, suelta, toca, accion, aplicar, borrar, flecha, fotoEquipo, panel, panelEscala, pistaTxt, listoEsquinas, limpiar: () => { M.limpiar(); clave = ''; }, elegido: () => { const s = M.elegido(); return s.i || s.c; } };
 }
 
 /* ---------- Lienzo con zoom y desplazamiento (ventana de recorte) ----------

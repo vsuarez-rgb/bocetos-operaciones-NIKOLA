@@ -9,6 +9,7 @@ import { hull, centroid, lerp, dist, fmt, ALTO_RENGLON } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
 import { panelFoto, luzCielo } from './panel-foto.js';
 import { panelesPersp } from './perspectiva.js';
+import { tocan, unir } from './uniones.js';
 
 const imgs = new Map();
 export function cargarImg(src) {
@@ -267,7 +268,9 @@ export function dibujar(g, p, V, o) {
     }
   });
 
-  // Canalización
+  // Canalización. Como tubo, los extremos que tocan otro tubo del mismo circuito se ven unidos (T, codo o copla)
+  const tubos = !p.canalVer || o.bn || !vis('canal') ? [] : p.rutas.filter(r => CON_TUBO.has(r.k) && r.pts.length > 1).map(rt => ({ rt, pts: rt.pts.map(T), R: radioTubo(rt, s, k, (plot ? .6 : 1.1) * TRAZO * u), g: rt.k === 'sub' ? 'ca' : rt.k === 'subcc' ? 'cc' : rt.k }));
+  const union = unir(tubos, tocan(tubos));
   p.rutas.forEach(rt => {
     const C = CANAL[rt.k] || CANAL.ca, pts = rt.pts.map(T), sel = esSel(o, 'ruta', rt.id); if (pts.length < 2) return;
     if (!vis(C.riel ? 'rieles' : 'canal')) return;
@@ -277,9 +280,9 @@ export function dibujar(g, p, V, o) {
     if (C.doble) { lineaDoble(g, pts, plot ? (C.cPlot || colR) : colR, u, mediaPerfil(p, k)); if (sel) grips(g, pts); return; }
     if (comoTubo) {
       const pvc = DE_PVC.has(rt.k), color = p.canalVer === 'color';
-      tubo(g, pts, rT, color ? C.c : pvc ? PVC : ACERO);
+      const corte = union.pts[tubos.findIndex(q => q.rt === rt)]; tubo(g, corte, rT, color ? C.c : pvc ? PVC : ACERO);
       // lo subterráneo lleva su línea al centro: roja en el tubo gris; en el tubo rojo, solo la segmentada de CC
-      if (pvc && (!color || C.dash.length)) { path(g, pts); g.setLineDash(C.dash.map(d => d * u)); g.lineWidth = Math.max(rT * .5, .5 * u); g.strokeStyle = color ? '#fff' : C.c; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
+      if (pvc && (!color || C.dash.length)) { path(g, corte); g.setLineDash(C.dash.map(d => d * u)); g.lineWidth = Math.max(rT * .5, .5 * u); g.strokeStyle = color ? '#fff' : C.c; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
     }
     else { path(g, pts); g.setLineDash(dashR.map(d => d * u)); g.lineWidth = (plot ? .6 : 1.1) * TRAZO * u; g.strokeStyle = plot && C.libre && colR === '#FFFFFF' ? '#222' : plot && C.cPlot ? C.cPlot : colR; g.lineJoin = 'round'; g.stroke(); g.setLineDash([]); }
     if (sel) grips(g, pts);
@@ -287,6 +290,8 @@ export function dibujar(g, p, V, o) {
     if (o.rotulos !== false) { const m = Math.floor((rt.pts.length - 1) / 2), mid = lerp(rt.pts[m], rt.pts[m + 1], .5), a = T(mid);
       etiqueta(g, o, { p, of: 'ruta', id: rt.id, et: rt.etq, txt: rt.etqTxt || C.corto, anchorF: mid, attach: () => a, def: [a[0] + 8 * uE(rt.etq), a[1] - 10 * uE(rt.etq)], k, V, u, plot, color: plot ? (C.cPlot || C.c) : C.c }); }
   });
+
+  union.piezas.forEach(q => { const { rt } = tubos[q.b]; q.tubos.forEach(z => tubo(g, z.pts, z.R, p.canalVer === 'color' ? CANAL[rt.k].c : DE_PVC.has(rt.k) ? PVC : ACERO)); });
 
   // Equipos (a escala, con rótulo al costado como en los planos)
   if (vis('equipos')) p.equipos.forEach(e => {

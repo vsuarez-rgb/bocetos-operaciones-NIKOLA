@@ -8,7 +8,11 @@
 //   herramienta()  herramienta activa: { t: 'sel' | 'mcal' | 'mtodo' | 'mcan:<circuito>', … }
 //   img(id)        imagen o lienzo ya cargado, o undefined
 //   invSel()       inversores elegidos: [{ modelo, anchoCm, altoCm, cl? }]; cl = holgura de su ficha [izq, der, arriba, abajo]
+//   placa(titulo, px) lienzo de la placa de datos del tablero FV (placa.js), o null
+//   marcados()     ids elegidos en grupo (el editor los guarda junto con textos, cotas y líneas)
 //   aviso(texto, malo), visor { d, pintar() }, COND.tri.de(), tiene('bat' | 'tri' | 'dos' | 'esq')
+
+import{unir,enLinea}from'../uniones.js';
 
 export const MATERIALES={emt:'Acero galvanizado',pvc:'PVC gris',bco:'PVC blanco'};
 export const MURO_NUEVO=()=>({foto:null,quad:null,cal:false,cw:300,ch:230,tone:.55,mat:'emt',items:[],cond:[],lay:{col:false,lin:false,clr:false},id:1});
@@ -42,7 +46,7 @@ export function proyMuro(m){const h=muroAFoto(m);if(!h)return null;const k=arist
 /* Nivel de piso en cm del muro, o null si no se marcó. m.piso = [x, y] punto de la foto, o 'base' = borde de abajo del rectángulo */
 export function pisoDe(m){if(m?.piso==null)return null;if(m.piso==='base')return m.ch;const h=proyMuro(m);if(!h)return null;const y=h.aMuro(...m.piso)[1];return Number.isFinite(y)?y:null}
 
-export function crearMuro({proyecto,herramienta,img,invSel,aviso,visor,COND,tiene}){
+export function crearMuro({proyecto,herramienta,img,invSel,aviso,visor,COND,tiene,placa=()=>null,marcados=()=>[]}){
 const f1=n=>(Math.round(n*10)/10).toString().replace('.',','),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 /* ---------- Catálogo (cm). Ancho y alto según planos AutoCAD; d = profundidad ----------
@@ -175,7 +179,10 @@ function body(i,r,c){ // caras laterales de la caja
  return o;
 }
 const face=(i,o,c,lo=.93)=>fill(o,i.d,grad(i.x,i.y,i.x+i.w*.35,i.y+i.h,i.d,[[0,C(c,1.03)],[1,C(c,lo)]]));
-function warn(x,y,s,z){const t=[[x,y-s*.55],[x+s*.6,y+s*.5],[x-s*.6,y+s*.5]];fill(t,z,C('#F2C200'));line(t,z,C('#1b1b1b'),Math.max(.6,s*.09*kAt(x,y,z)));fill([[x+.08*s,y-.2*s],[x-.17*s,y+.17*s],[x-.01*s,y+.15*s],[x-.08*s,y+.4*s],[x+.17*s,y+.05*s],[x+.01*s,y+.06*s]],z,C('#1b1b1b'))}
+/* Señaléticas (placas y triángulos): se ven o no en todos los equipos de la hoja. lay.sinSen = ocultas */
+function warn(x,y,s,z){if(S.lay.sinSen)return;const t=[[x,y-s*.55],[x+s*.6,y+s*.5],[x-s*.6,y+s*.5]];fill(t,z,C('#F2C200'));line(t,z,C('#1b1b1b'),Math.max(.6,s*.09*kAt(x,y,z)));fill([[x+.08*s,y-.2*s],[x-.17*s,y+.17*s],[x-.01*s,y+.15*s],[x-.08*s,y+.4*s],[x+.17*s,y+.05*s],[x+.01*s,y+.06*s]],z,C('#1b1b1b'))}
+/* Placa de datos pegada en la tapa (130 × 80 mm) */
+function letrero(i,titulo,x,y,w){if(S.lay.sinSen)return;const h=w*8/13,c=placa(titulo,w*kAt(x+w/2,y+h/2,i.d));if(c)drawImg(c,{x,y,w,h,d:i.d+.03},rr(x,y,w,h,.15))}
 function screw(x,y,z,r=.45){fill(circ(x,y,r),z,C('#8d959b'));line([[x-r*.6,y-r*.4],[x+r*.6,y+r*.4]],z,C('#4c5358'),Math.max(.4,r*.3*kAt(x,y,z)),false)}
 function pill(x,y,w,h,z,leds){fill(rr(x-w/2,y-h/2,w,h,h/2),z,grad(x,y-h/2,x,y+h/2,z,[[0,C('#23272b')],[1,C('#0b0d0f')]]));leds.forEach(([dx,r,c])=>fill(circ(x+dx*w,y,r*h),z,c))}
 function drawImg(im,i,o){ // foto en perspectiva por malla
@@ -213,7 +220,7 @@ function item(i){
  }else if(i.k==='tab'||i.k==='tev'){
   const p=rr(x+1.3,y+1.3,w-2.6,h-2.6,.5);line(p,d,C('#7d8587'),ed*1.6);line(rr(x+1.6,y+1.6,w-3.2,h-3.2,.4),d,C('#ffffff',1,.7),ed);
   [.16,.84].forEach(t=>{fill(circ(x+w*.9,y+h*t,1.15),q,C('#9aa2a5'));fill(circ(x+w*.9,y+h*t,.8),q,C('#4a5154'));line([[x+w*.9-.5,y+h*t],[x+w*.9+.5,y+h*t]],q,C('#c9cfd1'),ed,false)});
-  warn(x+w*.5,y+h*.4,w*.17,q);
+  if(i.k==='tab'){const W=Math.min(13,w*.86);letrero(i,'TABLERO GENERAL Y FOTOVOLTAICO',x+w*.47-W/2,y+h*.24,W)}else warn(x+w*.5,y+h*.4,w*.17,q);
   fill([[x+w*.09,y+h*.85],[x+w*.45,y+h*.85],[x+w*.45,y+h*.93],[x+w*.09,y+h*.93]],q,C('#f7f8f8'));for(let j=0;j<3;j++)line([[x+w*.11,y+h*(.868+j*.021)],[x+w*(.42-j*.05),y+h*(.868+j*.021)]],q,C('#7a8488'),ed*.7,false);
  }else if(i.k==='ev'){
   line(rr(x+w*.06,y+h*.035,w*.88,h*.93,R*.8),d,C('#b9c1c7',1,.55),ed);
@@ -231,7 +238,8 @@ function item(i){
   fill(rr(x+w*.18,y+h*.16,w*.64,h*.42,1),q,C('#39444b'));fill(rr(x+w*.27,y+h*.23,w*.46,h*.13,.4),q,C('#c9d6c2'));fill(circ(x+w*.5,y+h*.47,w*.045),q,C('#E5484D'));line(rr(x+w*.18,y+h*.16,w*.64,h*.42,1),q,C('#9aa4aa'),ed);
   warn(x+w*.5,y+h*.78,w*.17,q);
  }else if(i.k==='tfv'){
-  const X=x+w*.1,Y=y+h*.2,W=w*.8,B=h*.62;fill(rr(X,Y,W,B,.7),q,C('#39444b'));
+  const con=!S.lay.sinSen,alto=h>=17,PW=Math.min(13,w*.9,h*(alto?.5:.88)*13/8);if(con)letrero(i,'TABLERO FOTOVOLTAICO',x+(w-PW)/2,alto?y+h*.47:y+(h-PW*8/13)/2,PW);if(con&&!alto)return; // en el chico la placa ocupa la tapa
+  const X=x+w*.1,Y=y+h*(con?.07:.2),W=w*.8,B=h*(con?.34:.62);fill(rr(X,Y,W,B,.7),q,C('#39444b'));
   const n=Math.max(4,Math.round(W/2.2));for(let j=0;j<n;j++){const a=X+.5+(W-1)*j/n,b=(W-1)/n;fill([[a+.1,Y+B*.14],[a+b-.1,Y+B*.14],[a+b-.1,Y+B*.86],[a+.1,Y+B*.86]],q,C('#dfe3e5'));fill([[a+b*.3,Y+B*.36],[a+b*.7,Y+B*.36],[a+b*.7,Y+B*.6],[a+b*.3,Y+B*.6]],q,C(j%4===3?'#2F7BFF':'#23292d'))}
   fill([[X+W*.08,Y],[X+W*.4,Y],[X+W*.22,Y+B],[X,Y+B],[X,Y+B*.3]],q,'rgba(255,255,255,.16)');line(rr(X,Y,W,B,.7),q,C('#9aa4aa'),ed);
  }else if(i.k==='caja'){
@@ -246,7 +254,15 @@ function item(i){
 
 /* ---------- Canalizaciones ---------- */
 const DIR={l:[-1,0],r:[1,0],t:[0,-1],b:[0,1]};
+/* Un extremo puede estar unido a otra canalización: { x, y, c: su id }, a mitad de camino, o con f: 'a' | 'b' si sigue desde ese extremo suelto.
+   (x, y) es el último lugar conocido: si la otra se mueve, la unión la sigue; si se borra, el extremo queda ahí */
+const afin=(a,b)=>a===b||(a==='ac'&&b==='int')||(a==='int'&&b==='ac'),enCurso=new Set();
+function union(e,o){
+ const h=S.cond.find(c=>c.id===e.c);if(!h||h.ty==='cab'||enCurso.has(h.id))return null;enCurso.add(h.id);let r;try{r=route(h)}finally{enCurso.delete(h.id)}if(!r)return null;const L=r.pts,sg=v=>v<0?-1:1;
+ if(e.f){const p=e.f==='a'?L[0]:L[L.length-1],q=e.f==='a'?L[1]:L[L.length-2],v=vertical(p,q),k=v?1:0;return{p:[...p],d:(o[k]-p[k])*(q[k]-p[k])>.5?v?[sg(o[0]-p[0]),0]:[0,sg(o[1]-p[1])]:null}} // no se devuelve por encima del otro tubo
+ const{p,j}=enLinea(L,[e.x,e.y]);return{p,d:vertical(L[j],L[j+1])?[sg(o[0]-p[0]),0]:[0,sg(o[1]-p[1])]}}
 function endp(e,o){ // o: otro extremo, para alinear t=null
+ if(e.c!==undefined){const u=union(e,o);if(u)return u}
  if(e.i===undefined)return{p:[e.x,e.y],d:null};
  const i=it(e.i);if(!i)return null;const v=e.s==='t'||e.s==='b',m=Math.min(2,(v?i.w:i.h)/3);let t=e.t;
  if(t==null){const q=v?o[0]:o[1];t=v?(clamp(q,i.x+m,i.x+i.w-m)-i.x)/i.w:(clamp(q,i.y+m,i.y+i.h-m)-i.y)/i.h}
@@ -260,6 +276,23 @@ function conEsquinas(p,da,w,q,db){const n=w.length,f=w[0],l=w[n-1],av=da?!!da[1]
  return limpia([p,sale?[p[0],f[1]]:[f[0],p[1]],...w,llega?[q[0],l[1]]:[l[0],q[1]],q])}
 /* Guarda las esquinas tal como se ven; si el recorrido automático da lo mismo, no hace falta guardarlas */
 function fijar(c){const r=route(c);if(!r)return;const w=r.pts.slice(1,-1).map(q=>[...q]);delete c.m;if(!w.length||(w.length===1&&(c.a.i!==undefined||c.b.i!==undefined)))delete c.w;else c.w=w}
+/* Deja (x, y) de cada unión donde está ahora y suelta las que perdieron su tubo */
+const suelto=e=>{delete e.c;delete e.f};
+function asienta(){S.cond.forEach(c=>[c.a,c.b].forEach(e=>{if(e.c===undefined)return;const u=union(e,[e.x,e.y]);if(u)[e.x,e.y]=u.p;else suelto(e)}))}
+/* ¿La canalización h cuelga de c, directa o indirectamente? Entonces c no se puede unir a ella */
+const cuelga=(h,c,n=0)=>h.id===c.id||n<50&&[h.a,h.b].some(e=>{const q=e.c!==undefined&&S.cond.find(x=>x.id===e.c);return!!q&&cuelga(q,c,n+1)});
+/* Canalización del mismo circuito bajo el punto w (cm): un extremo suelto cerca, o un punto del tubo */
+function iman(w,ty,cd){
+ let b=null;const pon=(d,e)=>{if(!b||d<b.d)b={d,e}};
+ S.cond.forEach(h=>{if(h.ty==='cab'||!afin(h.ty,ty)||(cd&&cuelga(h,cd)))return;const L=route(h)?.pts;if(!L)return;
+  const f=[['a',h.a,L[0]],['b',h.b,L[L.length-1]]].map(([k,e,p])=>({k,p,d:e.i===undefined&&e.c===undefined?Math.hypot(p[0]-w[0],p[1]-w[1]):1e9})).sort((m,n)=>m.d-n.d)[0];
+  if(f.d<6){pon(Math.max(0,f.d-6),{x:f.p[0],y:f.p[1],c:h.id,f:f.k});return}
+  const q=enLinea(L,w),R=h.dia/20;if(q.d<R+2.5)pon(Math.max(0,q.d-R),{x:q.p[0],y:q.p[1],c:h.id})});return b}
+/* Corre la unión hasta quedar a escuadra con el punto u, si está casi enfrente */
+function alinea(e,u){if(e.c===undefined||e.f)return e;const k=endp(e,u).d?.[1]?0:1,n={...e};if(Math.abs(u[k]-(k?e.y:e.x))>4)return e;n[k?'y':'x']=u[k];const p=endp(n,u).p;return Math.abs(p[k]-u[k])<.1?{...n,x:p[0],y:p[1]}:e}
+/* Tubos de la hoja con sus uniones resueltas: { C: canalizaciones, pts: recorridos recortados, piezas } */
+function empalmes(){const C=S.cond.filter(c=>c.ty!=='cab'),T=C.map(c=>({pts:route(c)?.pts||[],R:c.dia/20})),J=[];
+ C.forEach((c,b)=>['a','b'].forEach(kb=>{const e=c[kb],h=e.c===undefined?-1:C.findIndex(x=>x.id===e.c);if(h>=0)J.push({b,kb,h,kh:e.f})}));return{C,...unir(T,J)}}
 const correr=(c,dx,dy)=>{[c.a,c.b].forEach(e=>{if(e.x!==undefined){e.x+=dx;e.y+=dy}});if(c.w)c.w=c.w.map(q=>[q[0]+dx,q[1]+dy])};
 function route(c){
  if(c.w?.length&&c.ty!=='cab'){const A=endp(c.a,c.w[0]),B=endp(c.b,c.w[c.w.length-1]);return A&&B?{pts:conEsquinas(A.p,A.d,c.w,B.p,B.d),mid:-1}:null}
@@ -307,8 +340,15 @@ function tuboL(c,pts,R,z,base){
    const L0=LADO;LADO=q.l;fill(ribbon([[q.mx-m[0]*R*2,p[2]-m[1]*R*2],[q.mx+m[0]*R*2,p[2]+m[1]*R*2]],.75),.4,C('#A9B1B5',.95));[-1,1].forEach(k=>fill(circ(q.mx+m[0]*R*1.62*k,p[2]+m[1]*R*1.62*k,.32),.5,C('#5b6469')));LADO=L0;anillo(s,.75,1.12,S.lay.col?.8:1.04)}}})}
 const MAT={emt:'#B9C0C4',pvc:'#9BA3A8',bco:'#EDEFEF'},WIRE={r:'#D5252B',k:'#24282B',a:'#4A5055',c:'#6E7E8A',g:'#4FA83D'};
 const colorOf=c=>S.lay.col?CIR[c.ty][1]:MAT[c.mat]||MAT.emt;
+let REC=new Map(); // recorridos recortados donde va un codo, solo mientras se dibuja
+/* T, codo o copla de una unión */
+function pieza(u,C_,sh){
+ const c=C_[u.b],z=Math.max(c.dia,C_[u.h].dia)/20+.7;wallMean=medias[muroDe(u.p[0])-1]||medias[0];
+ if(S.lay.lin){if(!sh){const q=P(...u.p,2);g.beginPath();g.arc(q[0],q[1],(u.tipo==='te'?3.4:1.1)*GL,0,7);g.fillStyle=CIR[c.ty][1];g.fill()}return}
+ const base=colorOf(c);u.tubos.forEach(({pts,R})=>{const p=fillet(pts,R*4.2);if(sh)shadow(ribbon(p,R),kAt(...p[0]),1.1,1.7,2.4,.3);
+  else if(K!==null){const e=tubo3(pts,z,R*4.2,R).eje.filter((q,i,a)=>!i||Math.hypot(q.x-a[i-1].x,q.y-a[i-1].y)>.01);if(e.length>1)LUZ.forEach(([w,o,m])=>franja(e,R,w,o,C(base,m)))}else tube(p,R,z,base)})}
 function cond(c,sh){
- const r=route(c);if(!r)return;wallMean=medias[muroDe(r.pts[0][0])-1]||medias[0];
+ const r=route(c);if(!r)return;if(!S.lay.lin&&REC.has(c.id))r.pts=REC.get(c.id);wallMean=medias[muroDe(r.pts[0][0])-1]||medias[0];
  if(c.ty==='cab'){[...c.cols].forEach((w,j)=>{const o=(j-(c.cols.length-1)/2)*1.25,p=r.pts.map(q=>[q[0]+o,q[1]+(c.b.s==='l'||c.b.s==='r'?o:0)]),R=w==='a'?.75:.45;if(S.lay.lin){if(!sh)line(p,4,WIRE[w],1.3*GL,false)}else if(sh)shadow(ribbon(p,R),kAt(...p[0]),.7,1.1,1.3,.35);else if(K!==null){const e=tubo3(p,4,0,R).eje;LUZ.forEach(([a,o,m])=>franja(e,R,a,o,C(WIRE[w],m)))}else tube(p,R,4,WIRE[w])});return}
  if(S.lay.lin){if(!sh){g.lineJoin='round';line(r.pts,2,CIR[c.ty][1],2.2*GL,false)}return} // como líneas: del color del circuito
  const R=c.dia/20,z=R+.6,p=fillet(r.pts,R*4.2),k=kAt(...p[0]);
@@ -341,9 +381,9 @@ function scene(k,edit){
  if(!H)return;const cf=conflicts(),bad=new Set(cf.flatMap(c=>[c[0].id]));
  S.items.forEach(i=>{const z=i.k==='zona';if(z?edit:(S.lay.clr&&i.cl.some(v=>v)))hatch(i,z||bad.has(i.id)?'#E5484D':'#FAB704',k)});
  lineaPiso(k);const vis=S.items.filter(i=>i.k!=='zona');
- S.cond.forEach(c=>cond(c,true));
+ const U=empalmes();REC=new Map(U.C.map((c,j)=>[c.id,U.pts[j]]).filter(q=>q[1].length>1));S.cond.forEach(c=>cond(c,true));U.piezas.forEach(u=>pieza(u,U.C,true));
  vis.forEach(i=>{if(i.fotoId&&imgs[i.fotoId]&&imgs[i.fotoId].alpha)return;partes(i).forEach(i=>enParte(i,()=>{const o=rr(i.x,i.y,i.w,i.h,radOf(i)),q=kAt(i.x+i.w/2,i.y+i.h/2),d=i.d;shadow(o,q,d*.22,d*.42,d*.9,.36);shadow(o,q,.4,.9,1.8,.5)}))});
- S.cond.filter(c=>c.ty!=='cab').forEach(c=>cond(c));S.cond.filter(c=>c.ty==='cab').forEach(c=>cond(c));
+ S.cond.filter(c=>c.ty!=='cab').forEach(c=>cond(c));U.piezas.forEach(u=>pieza(u,U.C));REC=new Map();S.cond.filter(c=>c.ty==='cab').forEach(c=>cond(c));
  [...vis].sort((a,b)=>(a.k==='bpc'?0:1)-(b.k==='bpc'?0:1)).forEach(i=>partes(i).forEach(q=>enParte(q,()=>item(q))));
  return cf;
 }
@@ -375,7 +415,8 @@ function snapMove(i,x,y){
 const hitItem=p=>{for(let j=S.items.length-1;j>=0;j--){const i=S.items[j],[x,y]=unP(...p,i.d);if(x>=i.x&&x<=i.x+i.w&&y>=i.y&&y<=i.y+i.h)return i}return null};
 const segD=(p,a,b)=>{const l=(b[0]-a[0])**2+(b[1]-a[1])**2,t=l?clamp(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/l,0,1):0;return Math.hypot(p[0]-a[0]-t*(b[0]-a[0]),p[1]-a[1]-t*(b[1]-a[1]))};
 function hitCond(p,r0){let best=null;S.cond.forEach(c=>{const r=route(c);if(!r)return;for(let j=0;j<r.pts.length-1;j++){const q=dobla([r.pts[j],r.pts[j+1]],2,false),d=Math.min(...q.slice(1).map((b,n)=>segD(p,q[n],b)))-(c.ty==='cab'?0:c.dia/20*kAt(...r.pts[0]));if(d<r0&&(!best||d<best.d))best={d,c,j,r}}});return best}
-const anchor=(p,reach)=>ancla(unP(...p,3),reach);
+/* Dónde se engancha un extremo: un equipo, otra canalización del mismo circuito (ty), o el muro. cd: la canalización que se está moviendo */
+const anchor=(p,ty,cd)=>{const w=unP(...p,3),a=ancla(w);if(!ty||ty==='cab')return a;const m=iman(w,ty,cd);if(!m)return a;if(a.i!==undefined){const i=it(a.i),d=Math.hypot(w[0]-clamp(w[0],i.x,i.x+i.w),w[1]-clamp(w[1],i.y,i.y+i.h));if(d<=2||d<m.d)return a}return m.e};
 function ancla(w,reach=5){let b=null;S.items.forEach(i=>{if(i.k==='zona')return;const c=[clamp(w[0],i.x,i.x+i.w),clamp(w[1],i.y,i.y+i.h)];if(Math.hypot(c[0]-w[0],c[1]-w[1])>reach)return;
  [['l',Math.abs(w[0]-i.x)],['r',Math.abs(w[0]-i.x-i.w)],['t',Math.abs(w[1]-i.y)],['b',Math.abs(w[1]-i.y-i.h)]].forEach(([s,d])=>{if(!b||d<b.d)b={d,e:{i:i.id,s,t:clamp(s==='l'||s==='r'?(w[1]-i.y)/i.h:(w[0]-i.x)/i.w,.08,.92)}}})});return b?b.e:fr(w[0],w[1])}
 
@@ -404,11 +445,31 @@ function agregar(c,q,o={}){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='
 function conCajas(id){S=proyecto().muro;const i=it(id);if(i?.k!=='inv'||kids(i).some(k=>k.k==='caja'))return false;cajas(i,{ac:1,bat:tiene('bat'),sinTubos:true});return true}
 /* Extremos de un cable a la vista: sale por abajo de un equipo y entra por arriba del otro, o por los lados si están a la misma altura */
 function ladosCable(a,b,wa,wb){const A=it(a.i),B=it(b.i),pon=(e,i,s,w)=>{e.s=s;e.t=clamp(s==='l'||s==='r'?(w[1]-i.y)/i.h:(w[0]-i.x)/i.w,.08,.92)};if(!A||!B)return;const s=B.y>=A.y+A.h-1?'bt':A.y>=B.y+B.h-1?'tb':A.x<B.x?'rl':'lr';pon(a,A,s[0],wa);pon(b,B,s[1],wb)}
-function borrar(){S=proyecto().muro;const id=sel;S.items=S.items.filter(i=>i.id!==id);S.items.forEach(i=>{if(i.par===id)delete i.par});S.cond=S.cond.filter(c=>c.id!==id&&c.a.i!==id&&c.b.i!==id);sel=null}
+const borrar=()=>quitar([sel]);
+function quitar(ids){S=proyecto().muro;asienta();const Q=new Set(ids);S.items=S.items.filter(i=>!Q.has(i.id));S.items.forEach(i=>{if(Q.has(i.par))delete i.par});S.cond=S.cond.filter(c=>!Q.has(c.id)&&!Q.has(c.a.i)&&!Q.has(c.b.i));asienta();sel=null}
+/* ---------- Varios a la vez ---------- */
+/* Equipo o canalización bajo el punto, con la misma prioridad que al arrastrar */
+function en1(p0,r){if(!prep())return null;const p=[p0.x,p0.y],i=hitItem(p);if(i&&i.k!=='zona')return i.id;const c=hitCond(p,r*.65);return c?c.c.id:i?i.id:null}
+/* Contorno de cada uno en px de la foto: [{ id, pts, cierra }] */
+function contornos(){if(!prep())return[];return[...S.items.map(i=>({id:i.id,cierra:true,pts:[[i.x,i.y],[i.x+i.w,i.y],[i.x+i.w,i.y+i.h],[i.x,i.y+i.h]].map(q=>cruza(i)?P(...q,i.d):en(i,()=>P(...q,i.d)))})),...S.cond.map(c=>({id:c.id,pts:dobla(route(c)?.pts||[],2,false)}))].filter(q=>q.pts.length>1)}
+/* Mueve juntos los ids, de un punto de la foto a otro. Los tubos unidos por los dos lados a lo que se mueve van completos */
+function moverVarios(ids,p0,p1){if(!prep())return;const a=unP(p0.x,p0.y),b=unP(p1.x,p1.y),dx=b[0]-a[0],dy=b[1]-a[1],Q=new Set(ids);S.items.forEach(i=>{if(Q.has(i.par))Q.add(i.id)});
+ S.items.forEach(i=>{if(Q.has(i.id)){i.x+=dx;i.y+=dy}});const va=e=>Q.has(e.i)||Q.has(e.c);S.cond.forEach(c=>{if(Q.has(c.id)||(c.w&&va(c.a)&&va(c.b)))correr(c,dx,dy)});asienta()}
+const acomoda=()=>{encajarTodo();asienta()};
+/* Copia los ids; o = punto de la foto que se toma como base, en cm. Un extremo que iba a algo no copiado queda suelto donde estaba */
+function copiar(ids,p0){if(!prep())return null;const Q=new Set(ids),cl=v=>JSON.parse(JSON.stringify(v)),items=cl(S.items.filter(i=>Q.has(i.id)));items.forEach(i=>{if(!Q.has(i.par))delete i.par});
+ const cond=S.cond.filter(c=>Q.has(c.id)).map(c=>{const n=cl(c),R=route(c)?.pts;let corta=false;['a','b'].forEach(k=>{const e=c[k];if(!R||(e.i!==undefined?Q.has(e.i):e.c===undefined||Q.has(e.c)))return;n[k]=fr(...R[k==='a'?0:R.length-1]);corta=true});
+  if(corta&&c.ty!=='cab'){delete n.m;delete n.w;if(R.length>2)n.w=R.slice(1,-1).map(q=>[...q])}return n});
+ return items.length+cond.length?{items,cond,o:unP(p0.x,p0.y)}:null}
+/* Pega una copia con su base en el punto. Devuelve los ids nuevos */
+function pegar(v,p0){if(!prep())return[];const q=unP(p0.x,p0.y),dx=q[0]-v.o[0],dy=q[1]-v.o[1],N=new Map(),n=JSON.parse(JSON.stringify(v));[...n.items,...n.cond].forEach(x=>{N.set(x.id,S.id++)});
+ n.items.forEach(i=>{i.id=N.get(i.id);if(i.par!==undefined)i.par=N.get(i.par);i.x+=dx;i.y+=dy});if(n.items.length===1&&n.items[0].k==='bat'&&pisoDe(S)!==null)n.items[0].y=pisoDe(S)-n.items[0].h;
+ n.cond.forEach(c=>{c.id=N.get(c.id);correr(c,dx,dy);[c.a,c.b].forEach(e=>{if(e.i!==undefined)e.i=N.get(e.i);if(e.c!==undefined)e.c=N.get(e.c)})});S.items.push(...n.items);S.cond.push(...n.cond);acomoda();return[...N.values()]}
+const elegir=id=>{sel=id;drag=null;guides=[]};
 function duplicar(){S=proyecto().muro;const i=it(sel),c=S.cond.find(c=>c.id===sel);if(!i&&!c)return;const n=JSON.parse(JSON.stringify(i||c));n.id=S.id++;
- if(i){n.x+=8;n.y+=8;delete n.par;encaja(n);S.items.push(n)}else{const s=c.dia/10*2;[n.a,n.b].forEach(q=>{if(q.i===undefined){q.x+=s;q.y+=s}else if(q.t!=null){const j=it(q.i);q.t=clamp(q.t+s/(q.s==='t'||q.s==='b'?j.w:j.h),.05,.95)}});if(n.w)n.w=n.w.map(q=>[q[0]+s,q[1]+s]);else n.m=(n.m||0)+s;S.cond.push(n)}sel=n.id}
+ if(i){n.x+=8;n.y+=8;delete n.par;encaja(n);S.items.push(n)}else{const s=c.dia/10*2;[n.a,n.b].forEach(q=>{if(q.f)suelto(q);if(q.i===undefined){q.x+=s;q.y+=s}else if(q.t!=null){const j=it(q.i);q.t=clamp(q.t+s/(q.s==='t'||q.s==='b'?j.w:j.h),.05,.95)}});if(n.w)n.w=n.w.map(q=>[q[0]+s,q[1]+s]);else n.m=(n.m||0)+s;S.cond.push(n);asienta()}sel=n.id}
 function modulos(id,n){S=proyecto().muro;const i=it(id),b=i.y+i.h;i.mod=n;i.h=batH(i);i.y=b-i.h}
-function mover(dx,dy){S=proyecto().muro;const i=it(sel);if(!i)return false;[i,...kids(i)].forEach(k=>{k.x+=dx;k.y+=dy});encajar(i,Math.sign(dx));return true}
+function mover(dx,dy){S=proyecto().muro;const i=it(sel);if(!i)return false;[i,...kids(i)].forEach(k=>{k.x+=dx;k.y+=dy});encajar(i,Math.sign(dx));asienta();return true}
 function agarra(p0,r){
  const p=[p0.x,p0.y],h=herramienta();S=proyecto().muro;drag=null;if(!S.quad)return false;const ok=prep();
  if(h.t==='mcal'){let b=0,m=1e9;const Q=puntosCal();Q.forEach((q,j)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<m){m=d;b=j}});if(m>r*4)return false;drag={c:b,o:[Q[b][0]-p[0],Q[b][1]-p[1]]};return true}
@@ -434,29 +495,33 @@ function arrastra(p0){
  if(drag.c!==undefined)(drag.c>3?S.L.q:S.quad)[drag.c%4]=[clamp(p[0]+drag.o[0],-photo.width*.5,photo.width*1.5),clamp(p[1]+drag.o[1],-photo.height*.5,photo.height*1.5)];
  else if(drag.all){const w=unP(...p),d=[w[0]-drag.all[0],w[1]-drag.all[1]];drag.all=w;S.items.forEach(i=>{if(i.k!=='zona'){i.x+=d[0];i.y+=d[1]}});S.cond.forEach(c=>correr(c,...d))}
  else if(drag.it){const i=drag.it,w=unP(...p,i.d),[x,y]=snapMove(i,w[0]-drag.o[0],w[1]-drag.o[1]);i.x=x;i.y=y;if(encaja(i))guides=[];drag.k.forEach(([k,a,b])=>{k.x=i.x+a;k.y=y+b})}
- else if(drag.end){const o=drag.end==='a'?'b':'a',n=anchor(p);if(n.i===undefined||n.i!==drag.cd[o].i)drag.cd[drag.end]=n}
+ else if(drag.end){const o=drag.end==='a'?'b':'a',n=anchor(p,drag.cd.ty,drag.cd);if(n.i===undefined||n.i!==drag.cd[o].i)drag.cd[drag.end]=n}
  else if(drag.esq||drag.cd?.w){const c=drag.cd,w=unP(...p);if(!drag.base){drag.base=route(c).pts.map(q=>[...q]);c.w=drag.base.slice(1,-1).map(q=>[...q]);delete c.m}
   if(drag.esq)mueveEsquina(c,drag.esq,w[0]+drag.o[0],w[1]+drag.o[1]);else{const a=drag.v?0:1;mueveTramo(c,drag.j,a,drag.base[drag.j][a]+w[a]-drag.w[a])}}
  else if(drag.cd){const c=drag.cd,w=unP(...p),a=drag.v?0:1,d=w[a]-drag.w[a];drag.w=w;const mv=q=>mueveExt(q,a,d);
   if(drag.j===drag.mid)c.m=(c.m||0)+d;else{if(drag.j===0)mv(c.a);if(drag.j===drag.n-2)mv(c.b)}}
- pinta()}
+ if(drag.c===undefined)asienta();pinta()}
 function suelta(){const m=drag&&drag.c!==undefined;if(drag?.all)encajarTodo();if(drag?.cd?.w)fijar(drag.cd);drag=null;guides=[];if(m)clave=clave.replace(/.$/,'')}
 // Devuelve true si cambió el diseño
 function toca(p0){
  const p=[p0.x,p0.y],h=herramienta(),n=nuevo();guides=[];if(drag){drag=null;return false}if(!prep())return false;
  if(!n){if(h.t==='sel')sel=null;return false}
- const a=anchor(p);if(!n.a){h.a=a;h.p=endp(a,[0,0]).p;h.w=unP(...p,3);h.q=[];return false}
+ const a=anchor(p,n.ty);if(!n.a){h.a=a;h.p=endp(a,[0,0]).p;h.w=unP(...p,3);h.q=[];return false}
  if(a.i!==undefined&&a.i===n.a.i){aviso('Elige un destino distinto del origen.',true);return false}
- if(n.ty!=='cab'&&a.i===undefined){const q=recto(n,unP(...p,3)),u=n.q[n.q.length-1]||n.p;if(Math.hypot(q[0]-u[0],q[1]-u[1])>1)h.q=[...n.q,q];return false} // en el muro: una esquina más
- if(n.ty==='cab')ladosCable(n.a,a,h.w,unP(...p,3));return cerrar(n,a)}
+ if(a.c!==undefined&&a.c===n.a.c&&Math.hypot(a.x-n.a.x,a.y-n.a.y)<5)return false; // segundo clic en el mismo lugar
+ if(n.ty!=='cab'&&a.i===undefined&&a.c===undefined){const q=recto(n,unP(...p,3)),u=n.q[n.q.length-1]||n.p;if(Math.hypot(q[0]-u[0],q[1]-u[1])>1)h.q=[...n.q,q];return false} // en el muro: una esquina más
+ if(n.ty==='cab')ladosCable(n.a,a,h.w,unP(...p,3));return cerrar(...enfrenta(n,a))}
+/* Las uniones de los extremos, a escuadra con lo que tienen al frente */
+function enfrenta(n,b){const a=alinea(n.a,n.q[0]||endp(b,n.p).p);return[{...n,a},alinea(b,n.q[n.q.length-1]||endp(a,[b.x??0,b.y??0]).p)]}
 function cerrar(n,b){const h=herramienta(),c=mc(n.ty,n.a,b,n.cols?{cols:n.cols}:n.q.length?{w:n.q}:{});if(c.w)fijar(c);sel=c.id;h.t='sel';delete h.a;delete h.p;delete h.q;return true}
 /* Mientras se traza: el tramo siguiente va a escuadra desde la última esquina; el primero, según el lado del equipo de donde sale */
-function recto(n,w){const u=n.q[n.q.length-1]||n.p,v=!n.q.length&&n.a.i!==undefined?n.a.s==='t'||n.a.s==='b':vertical(u,w);return v?[u[0],w[1]]:[w[0],u[1]]}
+function recto(n,w){const u=n.q[n.q.length-1]||n.p,d=!n.q.length&&n.a.c!==undefined&&endp(n.a,w).d,v=d?!!d[1]:!n.q.length&&n.a.i!==undefined?n.a.s==='t'||n.a.s==='b':vertical(u,w);return v?[u[0],w[1]]:[w[0],u[1]]}
 const trazando=()=>{const n=nuevo();return!!(n?.a&&n.q.length&&n.ty!=='cab')};
 function terminar(){const n=nuevo();S=proyecto().muro;if(!trazando())return false;const u=n.q[n.q.length-1];return cerrar({...n,q:n.q.slice(0,-1)},fr(...u))} // termina en el muro, en la última esquina
 /* Lo trazado más el tramo que sigue al cursor, en px de la foto */
-function previa(p0){const n=nuevo();if(!n?.a||n.ty==='cab'||!prep())return null;const p=[p0.x,p0.y],b=anchor(p),e=b.i!==undefined&&b.i!==n.a.i,w=unP(...p,3);
- const pts=e?route({ty:n.ty,a:n.a,b,w:n.q})?.pts:[n.p,...n.q,recto(n,w)];return pts&&{pts:dobla(pts,2,false),esq:n.q.map(q=>P(...q,2)),color:colorDe(n)}}
+function previa(p0){const n=nuevo();if(!n||n.ty==='cab'||!prep())return null;const p=[p0.x,p0.y],b=anchor(p,n.ty),un=b.c!==undefined?P(b.x,b.y,2):null; // un: donde quedaría unida a otra
+ if(!n.a)return un&&{pts:[],esq:[],color:colorDe(n),un};const e=un||(b.i!==undefined&&b.i!==n.a.i),w=unP(...p,3);
+ const[m,f]=e?enfrenta(n,b):[],pts=e?route({ty:n.ty,a:m.a,b:f,w:n.q})?.pts:[n.p,...n.q,recto(n,w)];return pts&&{pts:dobla(pts,2,false),esq:n.q.map(q=>P(...q,2)),color:colorDe(n),un}}
 /* Agrega un escalón (2 esquinas) en el tramo tocado, o en el más largo de la canalización elegida. Un tramo recto entre dos extremos fijos hace un rodeo (4) */
 function doblar(p0,r){
  if(!prep())return false;let c,j,w;if(p0){const h=hitCond([p0.x,p0.y],r);if(!h||h.c.ty==='cab')return false;c=h.c;j=h.j;w=unP(p0.x,p0.y)}else{c=S.cond.find(c=>c.id===sel);if(!c||c.ty==='cab')return false}
@@ -467,7 +532,11 @@ function doblar(p0,r){
  else if(j>0){const y=hacia(R[j-1][o]);W=[...R.slice(1,j),pt(a[e],y),pt(s,y),pt(s,B)]}
  else{const q=Math.min(L*.2,15)*Math.sign(b[e]-a[e]);W=[pt(s-q,B),pt(s-q,B+D),pt(s+q,B+D),pt(s+q,B)]}
  c.w=W.map(q=>[...q]);delete c.m;sel=c.id;return true}
-function simple(){S=proyecto().muro;const c=S.cond.find(c=>c.id===sel);if(!c)return;delete c.w;delete c.m}
+function simple(){S=proyecto().muro;const c=S.cond.find(c=>c.id===sel);if(!c)return;delete c.w;delete c.m;asienta()}
+/* Cambia el circuito; lo que está unido a ella cambia también: por un mismo tubo no pasan CC y CA */
+function circuito(c,ty){S=proyecto().muro;c.ty=ty;const cola=[c];while(cola.length){const q=cola.pop();S.cond.forEach(x=>{if(x.ty!=='cab'&&!afin(x.ty,ty)&&([x.a,x.b].some(e=>e.c===q.id)||[q.a,q.b].some(e=>e.c===x.id))){x.ty=ty;cola.push(x)}})}}
+/* Uniones de la hoja, para las pruebas */
+const uniones=()=>{S=proyecto().muro;return empalmes().piezas};
 const hay=(p0,r)=>{if(!prep())return false;const p=[p0.x,p0.y],i=hitItem(p);return!!(i&&i.k!=='zona')||!!hitCond(p,r*.65)}; // ¿hay un equipo o una canalización en ese punto?
 const ejeTubo=c=>prep()&&K!==null?tubo3(route(c).pts,c.dia/20+.6,c.dia/20*4.2,c.dia/20).eje:null; // para las pruebas
 const nEsquinas=c=>{S=proyecto().muro;return Math.max(0,(route(c)?.pts.length||2)-2)};
@@ -486,6 +555,7 @@ function dibujar(c,im,edita){
   if(edita){const n=nuevo();
   guides.forEach(q=>{g.setLineDash([6*k,4*k]);line([q[0],q[1]],0,'#FAB704',1.5*k,false);g.setLineDash([]);if(q[2]){const a=P(...q[0]),b=P(...q[1]);chip((a[0]+b[0])/2,(a[1]+b[1])/2,q[2],k)}});
   const o=sel&&it(sel),c=sel&&S.cond.find(c=>c.id===sel);
+  marcados().forEach(id=>{const i=it(id),c=!i&&S.cond.find(c=>c.id===id);if(i)en(i,()=>line(rr(i.x-1,i.y-1,i.w+2,i.h+2,Math.min(radOf(i)+1,9)),i.d,'#FAB704',2.2*k));else if(c){const r=route(c);if(r)line(r.pts,c.ty==='cab'?4:c.dia/20,'#FAB704',3*k,false)}});
   if(o)en(o,()=>line(rr(o.x-1,o.y-1,o.w+2,o.h+2,Math.min(radOf(o)+1,9)),o.d,'#FAB704',2.2*k));
   if(c){const r=route(c);if(r){line(r.pts,c.ty==='cab'?4:c.dia/20,'#FAB704',2*k,false);if(c.ty!=='cab')r.pts.slice(1,-1).forEach(p=>{const q=P(...p,2);g.fillStyle='#FAB704';g.strokeStyle='#082537';g.lineWidth=1.2*k;g.beginPath();g.rect(q[0]-4.5*k,q[1]-4.5*k,9*k,9*k);g.fill();g.stroke()});[r.pts[0],r.pts[r.pts.length-1]].forEach(p=>{const q=P(...p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#FAB704';g.lineWidth=3*k;g.stroke()})}}
   if(n&&n.p){const q=P(...n.p,2);g.beginPath();g.arc(q[0],q[1],7*k,0,7);g.fillStyle=colorDe(n);g.fill();g.strokeStyle='#fff';g.lineWidth=2*k;g.stroke()}
@@ -497,7 +567,7 @@ function dibujar(c,im,edita){
 const textoConflicto=([a,b])=>a.k==='zona'?`${b.n} invade ${a.n.toLowerCase()}`:hit2(box(a),box(b))?`${a.n} y ${b.n} se superponen`:`${b.n} invade la holgura de ${a.n}`;
 function imagen(im){ // foto a tamaño completo, con los equipos dibujados en alta resolución
  const L=Math.max(im.width,im.height);let s=clamp(2800/L,1,3);s=Math.min(s,Math.sqrt(16e6/(im.width*im.height)));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.setTransform(s,0,0,s,0,0);dibujar(x,im,false);return c}
-function cubicacion(){S=proyecto().muro;const r={};S.cond.forEach(c=>{if(c.ty==='cab')return;const p=route(c);if(!p)return;const k=c.ty+c.dia,o=r[k]||(r[k]={ty:c.ty,dia:+c.dia,l:0,b:0});for(let j=1;j<p.pts.length;j++)o.l+=Math.hypot(p.pts[j][0]-p.pts[j-1][0],p.pts[j][1]-p.pts[j-1][1]);o.b+=p.pts.length-2;const ar=aristaDe(S);if(ar!==null)for(let j=1;j<p.pts.length;j++)if((p.pts[j][0]-ar)*(p.pts[j-1][0]-ar)<0)o.b++});return Object.values(r)} // doblar la esquina de la L también es una curva
+function cubicacion(){S=proyecto().muro;const r={};S.cond.forEach(c=>{if(c.ty==='cab')return;const p=route(c);if(!p)return;const k=c.ty+c.dia,o=r[k]||(r[k]={ty:c.ty,dia:+c.dia,l:0,b:0,t:0});for(let j=1;j<p.pts.length;j++)o.l+=Math.hypot(p.pts[j][0]-p.pts[j-1][0],p.pts[j][1]-p.pts[j-1][1]);o.b+=p.pts.length-2;const ar=aristaDe(S);if(ar!==null)for(let j=1;j<p.pts.length;j++)if((p.pts[j][0]-ar)*(p.pts[j-1][0]-ar)<0)o.b++});const U=empalmes();U.piezas.forEach(u=>{const o=r[U.C[u.b].ty+U.C[u.b].dia];if(o&&u.tipo==='te')o.t++;if(o&&u.tipo==='codo')o.b++});return Object.values(r)} // doblar la esquina de la L también es una curva
 // Frente de cada equipo en px de la foto (arriba izq., arriba der., abajo der., abajo izq.): ahí van su nombre y sus medidas (render.js)
 function frentes(){if(!prep())return[];return S.items.filter(i=>i.k!=='zona').map(i=>({i,q:[[i.x,i.y],[i.x+i.w,i.y],[i.x+i.w,i.y+i.h],[i.x,i.y+i.h]].map(r=>en(i,()=>P(...r,i.d)))}))}
 // Largo de cada cable a la vista que llega a un inversor, en cm
@@ -520,5 +590,5 @@ const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
 function enderezar(src,q,i){const M=Math.min(1100,Math.max(src.width,src.height)),k=M/Math.max(i.w,i.h),w=Math.round(i.w*k),h=Math.round(i.h*k),hm=homog([[0,0],[w,0],[w,h],[0,h]],q),sd=src.getContext('2d').getImageData(0,0,src.width,src.height),a=sd.data,W=src.width,o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d'),im=x.createImageData(w,h),d=im.data;
  for(let Y=0,n=0;Y<h;Y++)for(let X=0;X<w;X++,n+=4){const s=ap(hm,X+.5,Y+.5),u=clamp(s[0]-.5,0,W-1.001),v=clamp(s[1]-.5,0,src.height-1.001),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=(iy*W+ix)*4,r=iy<src.height-1?W*4:0,t=ix<W-1?4:0;for(let c=0;c<4;c++)d[n+c]=(a[j+c]*(1-fx)+a[j+t+c]*fx)*(1-fy)+(a[j+r+c]*(1-fx)+a[j+r+t+c]*fx)*fy}
  x.putImageData(im,0,0);return{c:o,al:hasA(o)}}
-return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,hay,ejeTubo,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
+return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,circuito,uniones,hay,ejeTubo,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,quitar,en:en1,contornos,moverVarios,acomoda,copiar,pegar,elegir,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{sel=null;drag=null;guides=[]}};
 }
