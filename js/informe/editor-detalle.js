@@ -10,11 +10,14 @@
 
    Herramientas: Elegir (clic, Mayús suma, ventana arrastrando en vacío, arrastrar mueve) · Línea (clic en cada punto,
    doble clic o Enter termina, Mayús = orto) · Rectángulo y Círculo (dos clics) · Texto (clic y se escribe).
+   Largo y ángulo escritos como en AutoCAD (js/entrada-dinamica.js): después del primer punto, un número va al largo en
+   mm, Tab pasa al ángulo y Enter pone el punto; en el rectángulo, ancho y alto; en el círculo, el radio. El dibujo está en mm.
    Teclas: Supr borra · Ctrl+C / Ctrl+V (pega donde está el mouse) · Ctrl+Z / Ctrl+Y · Esc · rueda = zoom · botón del
    medio o espacio + arrastrar = mover la vista. Doble clic en un texto lo edita.
    ========================================================================== */
 import { esc, toast, areaTexto, textoDe } from '../util.js';
 import { svgElem, mover, clonar } from '../uni-dibujo.js';
+import { entradaDinamica } from '../entrada-dinamica.js';
 
 const COLORES = [['#111111', 'Negro'], ['#DD1111', 'Rojo'], ['#2E5BFF', 'Azul'], ['#00A000', 'Verde'], ['#C800C8', 'Magenta'], ['#D4B000', 'Amarillo'], ['#009CA8', 'Cian'], ['#FF7F00', 'Naranjo'], ['#808080', 'Gris']];
 const GROSOR = [[.35, 'Fino'], [.6, 'Normal'], [1, 'Grueso'], [1.8, 'Muy grueso']];
@@ -85,10 +88,15 @@ export function editarDetalle(el, x, cb) {
     <div class="ed-det-pie mut"></div></div>`;
   const svg = el.querySelector('.ed-det-svg'), gF = svg.querySelector('.ed-det-figs'), gS = svg.querySelector('.ed-det-sel'), gT = svg.querySelector('.ed-det-temp'), pie = el.querySelector('.ed-det-pie');
   svg.querySelector('.ed-det-defs').innerHTML = x.defs || '';
+  /* Largo y ángulo escritos (las unidades del dibujo son mm) */
+  const dyn = entradaDinamica({ host: () => el.querySelector('.ed-det'), unidad: 'mm',
+    tipo: () => (S.temp && { linea: 'polar', rect: 'rect', circ: 'circ' }[S.temp.k]) || null, base: () => S.temp?.pts?.at(-1),
+    cursor: () => S.cur, pantalla: () => S.sp, alCambiar: () => temporal(dyn.punto(S.cur)), alConfirmar: q => ponerPunto(q),
+    alTerminar: () => { if (S.temp?.k === 'linea') terminarLinea(); }, alCancelar: () => { S.temp = null; temporal(); } });
   const papel = svg.querySelector('.ed-det-papel'); papel.setAttribute('width', x.vb[0]); papel.setAttribute('height', x.vb[1]);
 
   const PISTA = { sel: 'Clic elige (Mayús suma) · arrastra en vacío para elegir con ventana · arrastra lo elegido para moverlo · doble clic en un texto lo edita',
-    linea: 'Clic en cada punto · doble clic o Enter termina · Mayús = horizontal/vertical', rect: 'Clic en una esquina y luego en la opuesta', circ: 'Clic en el centro y luego en el borde', texto: 'Clic donde va el texto' };
+    linea: 'Clic en cada punto · escribe el largo en mm, Tab para el ángulo y Enter pone el punto · Enter sin nada o doble clic termina · Mayús = horizontal/vertical', rect: 'Clic en una esquina y luego en la opuesta · o escribe el ancho, Tab y el alto en mm', circ: 'Clic en el centro y luego en el borde · o escribe el radio en mm', texto: 'Clic donde va el texto' };
   function barra() {
     el.querySelectorAll('[data-h]').forEach(b => b.classList.toggle('pri', b.dataset.h === S.tool));
     el.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === S.color));
@@ -125,6 +133,7 @@ export function editarDetalle(el, x, cb) {
   const estilo = () => ({ c: S.color, sw: r2(S.grosor * U) });
   function temporal(q) {
     const t = S.temp, st = `fill="none" stroke="${S.color}" stroke-width="${S.grosor * U}" stroke-dasharray="${2 * U} ${1.5 * U}"`;
+    dyn.actualizar();
     if (!t) { gT.innerHTML = ''; return; }
     if (t.k === 'linea') gT.innerHTML = `<polyline points="${[...t.pts, q].map(v => v.join(',')).join(' ')}" ${st}/>`;
     if (t.k === 'rect') { const [a] = t.pts; gT.innerHTML = `<rect x="${Math.min(a[0], q[0])}" y="${Math.min(a[1], q[1])}" width="${Math.abs(q[0] - a[0])}" height="${Math.abs(q[1] - a[1])}" ${st}/>`; }
@@ -188,20 +197,24 @@ export function editarDetalle(el, x, cb) {
     }
     const qs = enganche(q);
     if (S.tool === 'texto') { escribirTexto(qs); return; }
-    if (S.tool === 'linea') { const a = S.temp?.pts?.at(-1); const v = orto(a, qs, ev); if (!S.temp) S.temp = { k: 'linea', pts: [v] }; else S.temp.pts.push(v); temporal(v); return; }
+    if (S.tool === 'linea' || S.tool === 'rect' || S.tool === 'circ') { const a = S.temp?.pts?.at(-1), v = dyn.punto(S.tool === 'linea' ? orto(a, qs, ev) : qs); dyn.limpiar(); ponerPunto(v); }
+  });
+  /* Pone un punto de la línea, el rectángulo o el círculo en curso (con clic, o con Enter después de escribir el largo) */
+  function ponerPunto(qs) {
+    if (S.tool === 'linea') { if (!S.temp) S.temp = { k: 'linea', pts: [qs] }; else S.temp.pts.push(qs); S.cur = qs; temporal(qs); return; }
     if (S.tool === 'rect' || S.tool === 'circ') {
-      if (!S.temp) { S.temp = { k: S.tool, pts: [qs] }; return; }
+      if (!S.temp) { S.temp = { k: S.tool, pts: [qs] }; S.cur = qs; temporal(qs); return; }
       const [a] = S.temp.pts; antes();
       if (S.tool === 'rect') { const w = Math.abs(qs[0] - a[0]), h = Math.abs(qs[1] - a[1]); if (w > 0 && h > 0) x.elems.push({ t: 'r', x: Math.min(a[0], qs[0]), y: Math.min(a[1], qs[1]), w: r2(w), h: r2(h), ...estilo(), fill: S.relleno }); }
       else { const r = Math.hypot(qs[0] - a[0], qs[1] - a[1]); if (r > 0) x.elems.push({ t: 'c', x: a[0], y: a[1], r: r2(r), ...estilo(), fill: S.relleno }); }
       S.temp = null; temporal(); dibujar();
     }
-  });
+  }
   svg.addEventListener('pointermove', ev => {
-    const q = pt(ev); S.mouse = q;
+    const q = pt(ev); S.mouse = q; S.sp = [ev.clientX, ev.clientY];
     if (D && D.k === 'pan') { const k = pxU(); S.vista[0] = D.v[0] - (ev.clientX - D.sx) * k; S.vista[1] = D.v[1] - (ev.clientY - D.sy) * k; vistaSVG(); return; }
     if (D && D.k === 'mover') { const dx = q[0] - D.a[0], dy = q[1] - D.a[1]; D.d = [dx, dy]; D.gs.forEach(g => g.setAttribute('transform', `translate(${dx} ${dy})`)); gS.setAttribute('transform', `translate(${dx} ${dy})`); return; }
-    if (S.temp) { const a = S.temp.pts.at(-1); temporal(S.temp.k === 'ventana' ? q : orto(a, enganche(q), ev)); }
+    if (S.temp) { const a = S.temp.pts.at(-1); if (S.temp.k === 'ventana') temporal(q); else { S.cur = orto(a, enganche(q), ev); temporal(dyn.punto(S.cur)); } }
   });
   svg.addEventListener('pointerup', ev => {
     if (!D) return; const d = D; D = null;
@@ -227,6 +240,7 @@ export function editarDetalle(el, x, cb) {
     if (ev.target.matches('input, textarea, select')) return;
     ev.stopPropagation();                                           // nada llega al informe de atrás
     const k = ev.key.toLowerCase(), c = ev.ctrlKey || ev.metaKey;
+    if (dyn.tecla(ev)) { ev.preventDefault(); return; }             // largo / Tab / ángulo / Enter, como en AutoCAD
     if (ev.key === ' ') { S.espacio = true; ev.preventDefault(); return; }
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (S.temp) { S.temp = null; temporal(); } else { S.sel.clear(); marcar(); barra(); } return; }   // Esc no cierra la ventana
     if (ev.key === 'Enter' && S.tool === 'linea') { ev.preventDefault(); terminarLinea(); return; }

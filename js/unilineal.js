@@ -20,6 +20,7 @@ import { datosProyecto, revisarInversor, usarInversor } from './fuente-datos.js'
 import { inconsistencias } from './consistencia.js';
 import { topologia, basePar, migrarTramos, TRAMOS, bombaCalor } from './tramos.js';
 import { COLORES_LINEA, SIMBOLOS, BLOQUES_INCLUIDOS, dibujoLibreEditor, descomponer, mover, clonar, normalizar, elemsSimbolo, svgElem, vbLibre, LW_UNI, GROSORES, RELLENOS_UNI, HOJAS_UNI, hojaUni, vbHoja, LADOS_LIM, tiradoresLim, arrastrarLim, migrarLimites } from './uni-dibujo.js';
+import { entradaDinamica } from './entrada-dinamica.js';
 
 /* En proyectos grandes el unilineal va en dos láminas (AC y DC): S.parte dice cuál se está viendo */
 const parteAct = () => !libre() && unilinealEnDos(S.p) ? (S.parte || 'ac') : undefined;
@@ -69,7 +70,7 @@ function dibujarSVG() {
 }
 function ayuda() {
   return { sel: libre() ? 'Clic o ventana para elegir · arrastra para mover · doble clic en un texto para escribirlo · Supr borra · Ctrl+C / Ctrl+V' : 'Clic en un texto para cambiarlo (Shift + Enter = otra línea) · arrastra las esquinas o los lados de los límites · usa la barra de arriba para dibujar, elegir y mover partes',
-    linea: 'Clic en cada punto · Enter o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, fig: S.fig === 'circ' ? 'Clic en el centro y otro clic en el borde · Esc para terminar' : S.fig === 'rect' ? 'Clic en una esquina y otro en la esquina opuesta · Esc para terminar' : 'Clic donde va el punto · Esc para terminar', bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
+    linea: 'Clic en cada punto · escribe el largo en mm, Tab para el ángulo y Enter pone el punto · Enter sin nada o doble clic termina · Esc cancela', texto: 'Clic donde va el texto', sim: `Clic donde va: ${SIMBOLOS[S.sim]?.n || ''} · Esc para terminar`, fig: S.fig === 'circ' ? 'Clic en el centro y otro clic en el borde (o escribe el radio en mm) · Esc para terminar' : S.fig === 'rect' ? 'Clic en una esquina y otro en la esquina opuesta (o escribe el ancho, Tab y el alto en mm) · Esc para terminar' : 'Clic donde va el punto · Esc para terminar', bloque: 'Clic donde va el bloque (esquina superior izquierda)' }[S.tool] || '';
 }
 
 /* ---------- Barra de herramientas del dibujo ---------- */
@@ -229,16 +230,24 @@ function ajustarPunto(q) {
   if (S.orto && base && !bq) r = Math.abs(r[0] - base[0]) > Math.abs(r[1] - base[1]) ? [r[0], base[1]] : [base[0], r[1]];
   return r;
 }
+/* Largo y ángulo escritos como en AutoCAD (mm de la hoja): Línea, y Círculo/Rectángulo de Figuras */
+const dyn = entradaDinamica({ host: () => S.el, unidad: 'mm',
+  tipo: () => !S.temp ? null : S.tool === 'linea' ? 'polar' : S.tool === 'fig' && ['circ', 'rect'].includes(S.fig) ? S.fig : null,
+  base: () => S.temp?.at(-1), cursor: () => S.mouse && ajustarPunto(S.mouse), pantalla: () => S.sp,
+  alCambiar: () => temporal(), alConfirmar: q => ponerPunto(q),
+  alTerminar: () => { if (S.tool === 'linea') terminarLinea(); }, alCancelar: () => { S.temp = null; temporal(); } });
+const cursorUni = () => dyn.punto(ajustarPunto(S.mouse));
 function temporal() {
+  dyn.actualizar();
   const g = S.el?.querySelector('#uniTemp'); if (!g) return;
   let s = '';
   const col = colAct();
-  if (S.tool === 'fig' && S.mouse) { const q = ajustarPunto(S.mouse), n = S.temp && figuraDe(S.temp[0], q); s += n ? `<g opacity=".7">${svgElem(n)}</g>` : ''; if (!S.temp && !['circ', 'rect'].includes(S.fig)) s += `<g opacity=".6">${svgElem(figuraDe(q, q))}</g>`; s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
-  if (S.tool === 'linea' && S.temp) { const pts = S.mouse ? [...S.temp, ajustarPunto(S.mouse)] : S.temp; s += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${col.c}" stroke-width="${S.w}" ${col.dash ? `stroke-dasharray="${col.dash}"` : ''} opacity=".8"/>`; }
+  if (S.tool === 'fig' && S.mouse) { const q = cursorUni(), n = S.temp && figuraDe(S.temp[0], q); s += n ? `<g opacity=".7">${svgElem(n)}</g>` : ''; if (!S.temp && !['circ', 'rect'].includes(S.fig)) s += `<g opacity=".6">${svgElem(figuraDe(q, q))}</g>`; s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
+  if (S.tool === 'linea' && S.temp) { const pts = S.mouse ? [...S.temp, cursorUni()] : S.temp; s += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${col.c}" stroke-width="${S.w}" ${col.dash ? `stroke-dasharray="${col.dash}"` : ''} opacity=".8"/>`; }
   if (S.mouse && S.tool === 'sim') s += `<g opacity=".55">${elemsSimbolo(S.sim, red(S.mouse[0]), red(S.mouse[1])).map(svgElem).join('')}</g>`;
   if (S.mouse && S.tool === 'bloque') { const B = bloquePorId(S.bloque); if (B) s += `<g opacity=".5" transform="translate(${red(S.mouse[0])} ${red(S.mouse[1])})">${B.elems.map(svgElem).join('')}</g>`; }
   if (S.D && S.D.modo === 'caja') { const a = S.D.a, b = S.D.b, izq = b[0] >= a[0]; s += `<rect x="${Math.min(a[0], b[0])}" y="${Math.min(a[1], b[1])}" width="${Math.abs(b[0] - a[0])}" height="${Math.abs(b[1] - a[1])}" fill="${izq ? 'rgba(61,123,255,.12)' : 'rgba(47,208,107,.12)'}" stroke="${izq ? '#3D7BFF' : '#2FD06B'}" stroke-width=".3" ${izq ? '' : 'stroke-dasharray="1.5 1"'}/>`; }
-  if (S.mouse && S.tool === 'linea') { const q = ajustarPunto(S.mouse); s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
+  if (S.mouse && S.tool === 'linea') { const q = cursorUni(); s += `<path d="M${q[0] - 1.5} ${q[1]}h3M${q[0]} ${q[1] - 1.5}v3" stroke="#FAB704" stroke-width=".3"/>`; }
   g.innerHTML = s;
 }
 /* Figura nueva entre dos puntos (círculo: centro y borde; rectángulo: esquinas opuestas; puntos: solo el primero) */
@@ -261,17 +270,7 @@ document.addEventListener('pointerdown', ev => {
   if (ti && S.tir) { ev.preventDefault(); S.D = { modo: 'tir', O: S.tir, h: S.tir.ts[+ti.dataset.tir], primero: true }; return; }
   if (S.tool === 'sel' && !libre() && ev.target.closest('text[data-u]')) return;          // clic en un texto del unilineal generado: se escribe (ver 'click')
   ev.preventDefault();
-  if (S.tool === 'linea') {
-    const r = ajustarPunto(q);
-    if (!S.temp) S.temp = [r]; else if (!(r[0] === S.temp[S.temp.length - 1][0] && r[1] === S.temp[S.temp.length - 1][1])) S.temp.push(r);
-    temporal(); return;
-  }
-  if (S.tool === 'fig') {
-    const r = ajustarPunto(q);
-    if (['circ', 'rect'].includes(S.fig) && !S.temp) { S.temp = [r]; temporal(); return; }
-    const n = figuraDe(S.temp ? S.temp[0] : r, r); S.temp = null; if (!n) { temporal(); return; }
-    const L = asegurarLibre(); antes(); L.elems.push(n); S.sel = new Set([L.elems.length - 1]); listo(false); barra(); return;
-  }
+  if (S.tool === 'linea' || S.tool === 'fig') { const r = dyn.punto(ajustarPunto(q)); dyn.limpiar(); ponerPunto(r); return; }
   if (S.tool === 'texto') { const L = asegurarLibre(); antes(); L.elems.push({ t: 'x', x: red(q[0]), y: red(q[1]), s: 'Texto', size: 1.6, a: 'start', b: false, it: true, c: '#111' }); const i = L.elems.length - 1; S.sel = new Set([i]); S.tool = 'sel'; listo(); barra(); editarTextoLibre(i, true); return; }
   if (S.tool === 'sim') { const L = asegurarLibre(); antes(); const es = elemsSimbolo(S.sim, red(q[0]), red(q[1])), i0 = L.elems.length; L.elems.push(...es); S.sel = new Set(es.map((_, k) => i0 + k)); listo(false); barra(); return; }
   if (S.tool === 'bloque') { const B = bloquePorId(S.bloque); if (!B) return; const L = asegurarLibre(); antes(); const es = clonar(B.elems); es.forEach(e => mover(e, red(q[0]), red(q[1]))); const i0 = L.elems.length; L.elems.push(...es); S.sel = new Set(es.map((_, k) => i0 + k)); S.tool = 'sel'; listo(); barra(); return; }
@@ -287,8 +286,21 @@ document.addEventListener('pointerdown', ev => {
   } else { if (!ev.shiftKey) S.sel.clear(); S.D = { modo: 'caja', a: q, b: q }; }
   dibujarSVG(); barra(); S.cb.panel && S.cb.panel();
 });
+/* Pone un punto de la línea o de la figura en curso (con clic, o con Enter después de escribir el largo) */
+function ponerPunto(r) {
+  if (S.tool === 'linea') {
+    if (!S.temp) S.temp = [r]; else if (!(r[0] === S.temp[S.temp.length - 1][0] && r[1] === S.temp[S.temp.length - 1][1])) S.temp.push(r);
+    temporal(); return;
+  }
+  if (S.tool === 'fig') {
+    if (['circ', 'rect'].includes(S.fig) && !S.temp) { S.temp = [r]; temporal(); return; }
+    const n = figuraDe(S.temp ? S.temp[0] : r, r); S.temp = null; if (!n) { temporal(); return; }
+    const L = asegurarLibre(); antes(); L.elems.push(n); S.sel = new Set([L.elems.length - 1]); listo(false); barra();
+  }
+}
 document.addEventListener('pointermove', ev => {
   if (!activo()) return;
+  S.sp = [ev.clientX, ev.clientY];
   const enSvg = ev.target.closest?.('.uni-papel svg');
   if (!enSvg && !S.D) { if (S.mouse) { S.mouse = null; temporal(); } return; }
   const q = ptSVG(ev); if (!q) return; S.mouse = q;
@@ -349,6 +361,7 @@ function editarTextoLibre(i, nuevo) {
 document.addEventListener('keydown', ev => {
   if (!activo() || ev.target.matches?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
   const k = ev.key.toLowerCase(), ctrl = ev.ctrlKey || ev.metaKey;
+  if (dyn.tecla(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }   // largo / Tab / ángulo / Enter, como en AutoCAD
   if (ctrl && k === 'z') { ev.preventDefault(); deshacer(); return; }
   if (ctrl && k === 'y') { ev.preventDefault(); rehacer(); return; }
   if (ctrl && k === 'c') { ev.preventDefault(); copiar(); return; }
