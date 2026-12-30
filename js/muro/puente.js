@@ -16,6 +16,8 @@ import { datosPlaca, lienzoPlaca } from './placa.js';
 
 /* Tipos del muro → tipos de EQUIPOS y CANAL. Batería y comunicación no existen en CANAL: solo se ven en el muro */
 const A_EQUIPO = { inv: 'inv', bat: 'bat', sg: 'sg', tab: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', caja: 'cdj', bpc: 'bpc', gen: 'otro' };
+/* Color de un equipo del muro en los planos */
+export const colorEq = i => EQUIPOS[i.c === 'cp' ? 'cp' : A_EQUIPO[i.k]]?.c || '#FFFFFF';
 const A_CANAL = { dc: 'cc', ac: 'ca', int: 'ca' };
 const TOL = 5;        // mm: los emplazamientos dejan los equipos justo a 2,00 m del piso
 const AL_PISO = 2;    // cm: una canalización que termina a menos de esto del piso va a suelo
@@ -23,7 +25,7 @@ const AL_PISO = 2;    // cm: una canalización que termina a menos de esto del p
 /* Motor sin pantalla: trabaja con la hoja que se le ponga en H */
 let H = null, FOTO = () => undefined;
 const visor = { d: 1, pintar() {}, k: 0, leyenda: true };
-const M = crearMuro({ proyecto: () => H, herramienta: () => ({ t: 'sel' }), invSel: () => [], aviso() {}, tiene: () => false, COND: { tri: { de: () => undefined } }, visor, placa: (t, px) => lienzoPlaca(datosPlaca(H), t, px),
+const M = crearMuro({ proyecto: () => H, herramienta: () => ({ t: 'sel' }), invSel: () => [], aviso() {}, tiene: () => false, COND: { tri: { de: () => undefined } }, visor, colorEq, placa: (t, px) => lienzoPlaca(datosPlaca(H), t, px),
   img: id => id === H.muro.foto ? FOTO(H.img) : FOTO(H.fotosEq?.[id]?.img) });
 const con = (p, fn) => { H = p; try { return fn(); } finally { H = null; } };
 
@@ -70,11 +72,11 @@ export function extensionMuro(p) {
 /* Imágenes que hay que tener cargadas antes de dibujar la hoja */
 export const imagenesHoja = p => [p.img, ...(tieneMuro(p) ? Object.values(p.fotosEq || {}).map(f => f.img) : [])].filter(Boolean);
 /* V = { k, ox, oy } como en dibujar(); foto(src) = imagen ya cargada; mmPx = mm de papel por píxel (textos legibles al imprimir) */
-export function pintarMuro(g, p, V, foto, { mmPx, leyenda = true } = {}) {
+export function pintarMuro(g, p, V, foto, { mmPx, leyenda = true, plot = false } = {}) {
   if (!tieneMuro(p) || !foto(p.img)) return;
   asegurarMuro(p); if (!p.muro.cal) return;
   FOTO = src => src ? foto(src) || undefined : undefined; visor.k = mmPx ? Math.min(2.2 / mmPx, g.canvas.width * .022) / 12 : 0;   // letra de 2,2 mm, menos en recuadros chicos
-  visor.leyenda = leyenda;
+  visor.leyenda = leyenda; visor.plot = plot;
   g.save(); g.transform(V.k, 0, 0, V.k, -V.ox, -V.oy);
   try { con(p, () => M.dibujar(g, null, false)); } finally { g.restore(); }
 }
@@ -93,14 +95,15 @@ export const resumenPaso = p => { const L = (p.rutas || []).filter(r => DE_CANAL
 function itemDe(p, e, s) {
   const real = { ...e, modo: 'real' }, md = medidaEquipo(p, real), D = e.modelo && (modeloPorId(e.modelo) || e.modeloDatos), Q = EQUIPOS[e.k] || {}, inv = inversorDe(p);
   const gira = Math.abs(Math.sin((e.ang || 0) * Math.PI / 180)) > .7, w = (gira ? md.h : md.w) / 10, h = (gira ? md.w : md.h) / 10;
-  const c = { inv: M.tipoDe({ anchoCm: inv.ancho / 10 }) || 'map0', bat: /S1/.test(D?.modelo || '') || Math.abs(w - 59) < 1 ? 's1' : 's0', sg: w > 42 ? 'sgt' : 'sgs', tg: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', bpc: 'bpc', cdj: 'cdc', cp: 'cp', dcdc: 'dcdc', sm: 'sm', bc: 'bc' }[e.k] || 'gen', T = M.CAT[c];
+  const c = { inv: M.tipoDe({ anchoCm: inv.ancho / 10 }) || 'map0', bat: /S1/.test(D?.modelo || '') || Math.abs(w - 59) < 1 ? 's1' : 's0', sg: w > 42 ? 'sgt' : 'sgs', tg: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', bpc: 'bpc', cdj: 'cdc', cp: 'cp', dcdc: 'dcdc', sm: 'sm', bc: 'bc', libre: 'lib' }[e.k] || 'gen', T = M.CAT[c];
   const i = { id: p.muro.id++, c, k: T.k, n: e.rotulo || e.txt || (e.k === 'inv' ? 'Inversor ' + inv.modelo : ['bat', 'sg'].includes(e.k) ? T.n : Q.n || T.n), x: e.x * s / 10 - w / 2, y: e.y * s / 10 - h / 2, w, h,
     d: (e.k === 'inv' ? inv.prof : D?.prof) / 10 || T.d, cl: [...((e.k === 'inv' && holgura(inv.libre)) || T.cl || [0, 0, 0, 0])] };
   if (e.k === 'inv') i.elegido = true;
   if (e.k === 'bat') i.mod = Math.max(1, Math.min(3, e.mods || 3));
   if (e.ubic) i.ubic = e.ubic;
-  if (T.k === 'caja' || e.etq?.oculta) i.etq = { oculta: true };
-  if (T.k === 'caja') i.verMed = false; else if (e.verMed != null) i.verMed = e.verMed;
+  if (T.k === 'lib') { i.txt = e.txt || ''; if (e.color) i.col = e.color; }
+  if (['caja', 'lib'].includes(T.k) || e.etq?.oculta) i.etq = { oculta: true };
+  if (['caja', 'lib'].includes(T.k)) i.verMed = false; else if (e.verMed != null) i.verMed = e.verMed;
   return i;
 }
 /* Pone en el muro un conjunto guardado por el usuario, centrado en el punto q de la foto. false si no trae equipos */

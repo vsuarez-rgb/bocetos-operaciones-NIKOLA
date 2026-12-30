@@ -7,6 +7,7 @@ import { ZONAS, EQUIPOS, CANAL, DIA_DUCTO, COLORES_STRING, CAPAS } from './catal
 import { zonaPoly, escala, largoReal, largoM, tamEquipoPx, altoTextoPx, esReal, inclPanelesDe, bajaDe } from './geom.js';
 import { hull, centroid, lerp, dist, fmt, ALTO_RENGLON } from './util.js';
 import { frentesMuro, pintarMuro, tieneMuro } from './muro/puente.js';
+import { colorPlot, logoHuawei } from './equipo-dibujo.js';
 import { panelFoto, luzCielo } from './panel-foto.js';
 import { panelesPersp } from './perspectiva.js';
 import { tocan, unir } from './uniones.js';
@@ -127,7 +128,7 @@ export function dibujar(g, p, V, o) {
   if (plot && im && vis('foto')) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-V.ox, -V.oy, p.w * k, p.h * k); }
   if (o.soloFoto) return;
   // Muro de equipos: entre la foto y el resto del dibujo. El editor pone el suyo en o.fondo (null = sin muro)
-  if (o.fondo) o.fondo(g); else if (o.fondo !== null && vis('equipos')) pintarMuro(g, p, V, imgDe, { mmPx: o.mmPx, leyenda: !o.sinDetalles });
+  if (o.fondo) o.fondo(g); else if (o.fondo !== null && vis('equipos')) pintarMuro(g, p, V, imgDe, { mmPx: o.mmPx, leyenda: !o.sinDetalles, plot });
 
   // Techos
   if (vis('techos')) p.roofs.forEach((r, i) => {
@@ -606,7 +607,7 @@ export function vistaNitida(p, W, wmm, hmm, PX, { R, SI, fotoAlpha = 1, borrador
   dibujar(g2, p, V, { ...o, ...(aparte ? { fondo: null } : {}), capas: new Set(CAPAS.map(x => x.id).filter(id => id !== 'foto')) });
   if (bn) monocromo(c2);
   if (aparte) {
-    const c3 = document.createElement('canvas'); c3.width = PX; c3.height = H; pintarMuro(c3.getContext('2d'), p, V, imgDe, { mmPx: o.mmPx, leyenda: false });   // la leyenda es de colores
+    const c3 = document.createElement('canvas'); c3.width = PX; c3.height = H; pintarMuro(c3.getContext('2d'), p, V, imgDe, { mmPx: o.mmPx, leyenda: false, plot: true });   // la leyenda es de colores
     g2.save(); g2.globalCompositeOperation = 'destination-over'; g2.filter = 'grayscale(1)'; g2.drawImage(c3, 0, 0); g2.restore();
   }
   return { foto, capa: c2.toDataURL('image/png') };
@@ -663,14 +664,6 @@ export function dibujarNorte(g, c, angDeg, L, negro, sel) {
 const SIN_MARCO = new Set(['bpc', 'marca', 'cp']);
 const rrect = (g, x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 /* Logo tipo Huawei: pétalos en abanico (contorno, como en los bloques de AutoCAD) */
-function logoHuawei(g, cx, cy, r, col, lw) {
-  g.save(); g.strokeStyle = col; g.lineWidth = lw;
-  for (let i = 0; i < 8; i++) {
-    const a = (-168 + i * 22.3) * Math.PI / 180;
-    g.save(); g.translate(cx, cy + r * .45); g.rotate(a + Math.PI / 2); g.beginPath(); g.ellipse(0, -r * .5, r * .13, r * .5, 0, 0, Math.PI * 2); g.stroke(); g.restore();
-  }
-  g.restore();
-}
 /* Pastilla del frente (donde va el logo y las luces) */
 function pastilla(g, w, h, y, col, lw, u) {
   const pw = Math.min(w * .42, h * 2.6), ph = Math.max(pw * .3, 3 * UD);
@@ -692,7 +685,7 @@ function textoMultilinea(g, txt, w, h, col, u) {
   lineas.forEach((l, i) => texto(g, l, 0, (i - (lineas.length - 1) / 2) * size * 1.2, { size, color: col, align: 'center', base: 'middle', italic: true }));
 }
 export function equipoFrente(g, e, E, md, w, h, plot, u) {
-  const col = plot ? (E.c === '#FFE14D' ? '#C9A800' : E.c === '#FF3DFF' ? '#C000C0' : E.c === '#00E5FF' ? '#0097A7' : E.c === '#FFFFFF' ? '#222' : E.c) : E.c;
+  const col = plot ? colorPlot(E.c) : E.c;
   const lw = (plot ? TRAZO_PLOT : 1) * u, relleno = plot ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.08)';
   g.strokeStyle = col; g.lineWidth = lw;
   const caja = (r = 0) => { rrect(g, -w / 2, -h / 2, w, h, r); g.fillStyle = relleno; g.fill(); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };

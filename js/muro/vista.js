@@ -8,7 +8,7 @@ import { $, esc, fmt, uid, ic, toast } from '../util.js';
 import { crearMuro, MATERIALES, pisoDe, proyMuro } from './motor.js';
 import { EQUIPOS, INVERSORES, EQUIPOS_USUARIO, MODELOS_EQUIPO, idModelo } from '../catalogo.js';
 import { asegurarMuro, cambiarEscala, cambiarMuros, holgura, recordarFotos } from './hoja.js';
-import { sumarConjunto } from './puente.js';
+import { colorEq, sumarConjunto } from './puente.js';
 import { alCargarLogo, datosPlaca, lienzoPlaca, logoListo } from './placa.js';
 import { inversorDe } from '../geom.js';
 import { cargarImg, dibujar, imgDe } from '../render.js';
@@ -19,10 +19,11 @@ export const HERR_MURO = /^(mcal|mtodo|mcan:|mpon:)/;   // herramientas propias 
 export * from './hoja.js';
 
 /* ---------- Equipos que se pueden poner uno por uno ---------- */
-const GRUPOS_EQ = [['Inversor y batería', ['elegido', 'elegido+', 'lc0', 'map0', 's0', 's1', 'dcdc', 'sgs', 'sgt']], ['Tableros y medidores', ['tg', 'tfv', 'tfv8', 'tev', 'med', 'sm']], ['Cajas y bandeja', ['cdc', 'cac', 'cp', 'bpc']], ['Otros', ['ev', 'bc', 'gen', 'zona']]];
+const GRUPOS_EQ = [['Inversor y batería', ['elegido', 'elegido+', 'lc0', 'map0', 's0', 's1', 'dcdc', 'sgs', 'sgt']], ['Tableros y medidores', ['tg', 'tfv', 'tfv8', 'tev', 'med', 'sm']], ['Cajas y bandeja', ['cdc', 'cac', 'cp', 'bpc']], ['Otros', ['ev', 'bc', 'gen', 'lib', 'zona']]];
 /* Cables a la vista: r rojo, k negro, c fase, a neutro, g tierra (colores de los planos) */
 /* Sigla y color del ícono en la barra lateral (los colores son los de EQUIPOS) */
-const SIGLA = { elegido: 'INV', 'elegido+': 'INV+', lc0: 'LC0', map0: 'MAP', s0: 'S0', s1: 'S1', dcdc: 'DC', sgs: 'SG1', sgt: 'SG3', tg: 'TG', tfv: 'FV', tfv8: 'FV+', tev: 'TEV', med: 'M', sm: 'SPS', cdc: 'CDC', cac: 'CAC', cp: 'CP', bpc: 'BPC', ev: 'EV', bc: 'BC', gen: '+', zona: 'NO' };
+const SIGLA = { elegido: 'INV', 'elegido+': 'INV+', lc0: 'LC0', map0: 'MAP', s0: 'S0', s1: 'S1', dcdc: 'DC', sgs: 'SG1', sgt: 'SG3', tg: 'TG', tfv: 'FV', tfv8: 'FV+', tev: 'TEV', med: 'M', sm: 'SPS', cdc: 'CDC', cac: 'CAC', cp: 'CP', bpc: 'BPC', ev: 'EV', bc: 'BC', gen: '+', lib: 'T', zona: 'NO' };
+const COLORES_LIB = ['#FFFFFF', '#FFE14D', '#FF3DFF', '#00E5FF', '#52C892', '#FF2B2B', '#3D6BFF', '#FF8A00'];
 const CABLES = [['rk', 'CC (+ y −)'], ['cag', 'CA (fase, neutro y tierra)'], ['g', 'Tierra']];
 const K_APP = { inv: 'inv', bat: 'bat', sg: 'sg', tab: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', gen: 'otro' };
 const MOTOR_DE = { bat: 's0', sg: 'sgs', tg: 'tg', tfv: 'tfv', tev: 'tev', ev: 'ev', med: 'med', dcdc: 'dcdc', sm: 'sm', bc: 'bc', cdj: 'cdc', cp: 'cp' };
@@ -38,7 +39,7 @@ export function crearVistaMuro(c) {
   const tiene = k => k === 'bat' ? topologia(E().proyecto).bat : k === 'dos' ? (p().cantInv || 1) > 1 : k === 'tri' ? tri() : k === 'esq' ? !!p().muro?.esq : false;
   const invSel = () => { const v = inversorDe(p()); return Array(Math.max(1, p().cantInv || 1)).fill({ modelo: 'Huawei ' + v.modelo, anchoCm: v.ancho / 10 || 0, altoCm: v.alto / 10 || 0, cl: holgura(v.libre) }); };
   const marcados = () => E()?.sel?.t === 'multi' ? E().sel.items.filter(x => x.t === 'muro').map(x => x.id) : [];
-  const M = crearMuro({ marcados,
+  const M = crearMuro({ marcados, colorEq,
     proyecto: p, herramienta: () => H, invSel, tiene, placa: (t, px) => lienzoPlaca(datosPlaca(p()), t, px), COND: { tri: { de: tri } }, aviso: t => toast(t),
     visor: { get d() { return dpr(); }, pintar: () => { if (E()) c.dibujarTodo(); } },
     img: id => id === p().muro.foto ? imgDe(p().img) : imgDe(p().fotosEq?.[id]?.img)
@@ -168,12 +169,15 @@ export function crearVistaMuro(c) {
     if (k === 'tone') { m.tone = n; return; }
     if (k === 'esq') { if (v) m.esq = true; else delete m.esq; return; }
     if (k === 'mat') { m.mat = v; m.cond.forEach(x => { x.mat = v; }); m.lay.col = m.lay.lin = false; return; }
+    if (k === 'equipos') { if (v === 'dib') m.lay.dib = true; else delete m.lay.dib; return; }   // equipos como dibujo o con su aspecto real
     if (k === 'canal') { m.lay.col = v === 'color'; m.lay.lin = v === 'lin'; return; }   // tubos, tubos de color o líneas
     if (k === 'c.cols' && s.c) { s.c.cols = v; return; }
     if (k === 'c.ty' && s.c) return M.circuito(s.c, v);
     if (k.startsWith('c.') && s.c) { s.c[k.slice(2)] = k === 'c.dia' ? +v : v; return; }
     if (!k.startsWith('i.') || !s.i) return;
     const q = k.slice(2);
+    if (q === 'txt') { s.i.txt = v; return; }
+    if (q === 'col') { s.i.col = v; return; }
     if (q === 'n') { const t = String(v).trim(); if (t) s.i.n = t; }
     else if (q === 'modelo') ponerModelo(s.i, v);
     else if (q === 'ubic') s.i.ubic = v;
@@ -254,15 +258,17 @@ export function crearVistaMuro(c) {
     if (k) return k.ty === 'cab' ? caja('Cables a la vista', `${sel('c.cols', k.cols, 'Cables', [...CABLES, ...(CABLES.some(q => q[0] === k.cols) ? [] : [[k.cols, { c: 'Fase', a: 'Neutro' }[k.cols] || 'Otro']])])}${mut('Arrastra un extremo para llevarlo a otro lado o a otro equipo.')}<div class="row">${acc}</div>`, 'pp-prop')
       : caja('Canalización elegida', `<div class="row">${sel('c.ty', k.ty, 'Circuito', Object.entries(M.CIR).map(([a, v]) => [a, v[0]]))}${sel('c.dia', k.dia, 'Diámetro', [20, 25, 32, 40, 50, 63].map(d => [d, d + ' mm']))}</div>${mut(`Tiene ${M.nEsquinas(k)} esquina${M.nEsquinas(k) === 1 ? '' : 's'}. Arrastra un tramo, una esquina o un extremo para acomodarla; doble clic en un tramo le agrega esquinas. Un extremo soltado sobre otra canalización del mismo circuito queda unido.`)}
         <div class="row wrap">${btn('doblar', 'Agregar esquinas')}${k.w ? btn('simple', 'Recorrido simple') : ''}${acc}</div>`, 'pp-prop');
-    const z = i.k === 'zona', mods = modelosDe(i);
+    const z = i.k === 'zona', lib = i.k === 'lib', mods = modelosDe(i);
     return caja('Equipo elegido', `<label class="f"><span>Nombre</span><input class="in" data-campo="muro:i.n" value="${esc(i.n)}"></label>
       ${mods.length ? sel('i.modelo', i.modelo || '', 'Modelo', [['', i.elegido ? 'El del proyecto' : 'Genérico'], ...mods.map(x => [x.id, x.n])]) : ''}
-      <div class="row">${num('i.w', i.w, 'Ancho (cm)')}${num('i.h', i.h, 'Alto (cm)')}${z ? '' : num('i.d', i.d, 'Fondo (cm)')}</div>
+      ${lib ? `<label class="f"><span>Texto adentro</span><textarea class="in" rows="2" data-campo="muro:i.txt" placeholder="Escribe lo que es (Enter = otra línea)">${esc(i.txt || '')}</textarea></label>
+        <div class="f"><span>Color</span><div class="colores">${COLORES_LIB.map(q => `<button data-act="set" data-campo="muro:i.col" data-v="${q}" aria-pressed="${(i.col || '#FFFFFF') === q}" style="--c:${q}" title="${q}"></button>`).join('')}</div></div>` : ''}
+      <div class="row">${num('i.w', i.w, 'Ancho (cm)')}${num('i.h', i.h, 'Alto (cm)')}${z || lib ? '' : num('i.d', i.d, 'Fondo (cm)')}</div>
       ${i.k === 'bat' ? sel('i.mod', i.mod, 'Módulos', [[1, '1'], [2, '2'], [3, '3']]) : ''}
       ${['tab', 'tfv', 'tev'].includes(i.k) ? sel('i.ubic', i.ubic || 'armario', 'Ubicación del tablero', [['armario', 'En armario'], ['intemperie', 'A la intemperie']]) : ''}
       ${M.MAIN[i.k] || z ? `<div class="sub">Holguras (cm)</div><div class="row">${['Izq.', 'Der.', 'Arriba', 'Abajo'].map((n, q) => num('i.cl' + q, i.cl[q], n)).join('')}</div>` : ''}
       ${i.fotoId ? `<label class="f"><span>Esquinas redondeadas</span><input type="range" data-campo="muro:i.rad" min="0" max="${(i.w * .25).toFixed(1)}" step="0.1" value="${M.radOf(i)}"></label>` : ''}
-      <div class="row wrap">${z ? '' : `<label class="btn sm">${ic('upload', 14)} ${i.fotoId ? 'Cambiar foto' : 'Usar foto real'}<input type="file" accept="image/*" data-act="muro-foto-eq" hidden></label>`}${i.fotoId ? btn('sinfoto', 'Quitar foto') : ''}${i.k === 'inv' ? btn('cajas', 'Poner cajas y cables', { off: p().muro.items.some(q => q.par === i.id && q.k === 'caja') }) : ''}${acc}</div>`, 'pp-prop');
+      <div class="row wrap">${z || lib ? '' : `<label class="btn sm">${ic('upload', 14)} ${i.fotoId ? 'Cambiar foto' : 'Usar foto real'}<input type="file" accept="image/*" data-act="muro-foto-eq" hidden></label>`}${i.fotoId ? btn('sinfoto', 'Quitar foto') : ''}${i.k === 'inv' ? btn('cajas', 'Poner cajas y cables', { off: p().muro.items.some(q => q.par === i.id && q.k === 'caja') }) : ''}${acc}</div>`, 'pp-prop');
   }
   const subir = t => `<label class="btn sm">${ic('upload', 14)} ${t}<input type="file" accept="image/*" data-act="foto" hidden></label>`;
   const sinFoto = () => caja('Foto del muro', `${mut('Que se vea completo el muro donde irán los equipos. Sirve también en ángulo.')}${subir('Subir foto')}`);

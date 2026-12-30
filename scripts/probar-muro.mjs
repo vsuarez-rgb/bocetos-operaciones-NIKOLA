@@ -312,6 +312,18 @@ const nuevoTrazo = (tool = 'mcan:ac') => { const h = { t: tool }, p = { muro: { 
   const antes = N.rutas()[0].pts, solo = N.pegar(N.copiar([c.id], T.px(0, 0)), T.px(0, 20)), R = N.rutas().find(x => x.c.id === solo[0]); ok(R.c.a.i === undefined && R.pts.length === antes.length && R.pts.every((q, j) => casi(q[0], antes[j][0], .6) && casi(q[1], antes[j][1] + 20, .6)), 'un tubo copiado solo conserva su forma, con los extremos sueltos', JSON.stringify([antes, R.pts]));
   N.quitar([a2.id, b2.id, ...solo]); ok(W.items.length === 2 && W.cond.length === 3 && d2.a.c === undefined, 'borrar varios se lleva los tubos que llegan a esos equipos', JSON.stringify(W.cond));
 }
+// ==================== Equipos como dibujo y equipo libre ====================
+{
+  const T = nuevoTrazo('sel'), N = T.N, W = T.p.muro, a = N.agregar('tg', T.px(60, 60)), i = N.agregar('lib', T.px(200, 100)); Object.assign(i, { txt: 'TERMO|ELÉCTRICO', col: '#FF8A00' });
+  // Lienzo que anota los textos, los colores de línea y las sombras
+  const pinta = () => { const r = { t: [], c: new Set(), s: 0 }, g = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'canvas' ? { width: 1000, height: 700 } : k === 'measureText' ? s => ({ width: String(s).length * 5 }) : k === 'fillText' ? s => r.t.push(s) : k === 'getTransform' ? () => ({ a: 1, d: 1 }) : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /Gradient|Pattern/.test(k) ? () => ({ addColorStop() {}, setTransform() {} }) : () => {},
+    set: (o, k, v) => { o[k] = v; if (k === 'strokeStyle') r.c.add(v); if (k === 'shadowBlur' && v) r.s++; return true; } }); N.dibujar(g, null, false); return r; };
+  const real = pinta(); W.lay.dib = true; const dib = pinta();
+  ok(!real.t.includes('FOTOVOLTAICO') && dib.t.includes('FOTOVOLTAICO'), 'Dibujo escribe el nombre del tablero; Real no');
+  ok([real, dib].every(r => r.t.includes('TERMO') && r.t.includes('ELÉCTRICO') && r.c.has('#FF8A00')), 'el equipo libre se dibuja igual en los dos, con su texto y color', JSON.stringify([real.t, dib.t]));
+  const q = N.contornos().find(c => c.id === a.id).pts[0], z = T.px(a.x, a.y); ok(casi(q[0], z.x) && casi(q[1], z.y), 'en Dibujo el equipo va plano sobre el muro', JSON.stringify([q, z]));
+  ok(casi(i.w, 40) && casi(i.h, 30) && N.en(T.px(200, 100), 5) === i.id, '  y se elige donde se ve');
+}
 // ==================== Placa del tablero FV ====================
 {
   const d = datosPlaca(hoja({ cantInv: 2 })), v = INVERSORES.find(x => x.id === idInv(/LC0/)); ok(d.pmax === Math.round(v.kw * 2) && d.imax === Math.round(v.iac * 2) && d.fase === 'MONOFÁSICO' && d.vop === null, 'placa: datos del inversor, y en blanco lo que falta', JSON.stringify(d));

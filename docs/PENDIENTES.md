@@ -27,6 +27,7 @@ Estado al 09-12-2026. Ya hecho: Unilineal parte 1 (F1–F5) y parte 2 (F6–F8: 
    - Nombres de equipos encimados cuando la vista del informe es chica.
    - Batería de 3 módulos: no cabe bajo el inversor con 40 cm libres; falta un emplazamiento con la batería al lado.
    - Dos muros en L: supone muros a 90° y las holguras se miden siguiendo el muro; no avisa si un equipo de un muro choca con el fondo de otro en el rincón. Falta probarlo con una foto real.
+10. **Cubicador en la app.** Operaciones tiene un cubicador en Excel que quiere incluir; el usuario lo va a compartir. Va después de que el diseño funcione bien. Ahí se ven también el margen y las tiras o rollos para pedir canalización.
 
 ## Esperan una decisión
 
