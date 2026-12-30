@@ -109,10 +109,34 @@ TABLA.forEach(([nombre, ancho, revisa], n) => {
 const ofrece = (m, inv = []) => { marcas = m; inversores = inv; const r = M.emplazamientos().filter(e => e.va).map(e => e.n).join(' | '); marcas = {}; inversores = []; return r; };
 const LC0 = { modelo: 'Huawei SUN2000-10K-LC0', anchoCm: 42.5, altoCm: 37.7 };
 let r = ofrece({ bat: true }, [LC0]);
-ok(r === 'LC0, batería, Smart Guard', 'un LC0 con batería ofrece su emplazamiento', `→ ${r}`);
+ok(r === '10K-LC0, batería, Smart Guard', 'un LC0 con batería ofrece su emplazamiento', `→ ${r}`);
 r = ofrece({}, [LC0, LC0]);
-ok(r === '2 × LC0, en línea | 2 × LC0, triangular', 'dos LC0 sin batería ofrecen los dos emplazamientos', `→ ${r}`);
+ok(r === '2 × 10K-LC0, en línea | 2 × 10K-LC0, triangular', 'dos LC0 sin batería ofrecen los dos emplazamientos', `→ ${r}`);
 
+// ---------- Emplazamientos con el inversor del proyecto ----------
+inversores = [LC0]; ok(new Set(M.emplazamientos().map(e => e.n)).size === 9, 'los 9 emplazamientos tienen nombres distintos'); inversores = [];
+const deCat = re => { const v = INVERSORES.find(q => re.test(q.modelo)), L = v.libre; return { modelo: 'Huawei ' + v.modelo, anchoCm: v.ancho / 10, altoCm: v.alto / 10, profCm: v.prof / 10, cl: L ? [L.lados / 10, L.lados / 10, L.arriba / 10, L.abajo / 10] : null }; };
+const L1 = deCat(/5KTL-L1/), M1 = deCat(/10KTL-M1/), MB0 = deCat(/15K-MB0/), M3 = deCat(/30KTL-M3/), MAP = deCat(/10K-MAP0/);
+r = ofrece({}, [L1]); ok(r === '1 × 5KTL-L1, tablero FV', 'un 5KTL-L1 ofrece su emplazamiento, con su nombre', r);
+r = ofrece({ bat: true }, [L1]); ok(r === '5KTL-L1, batería, Smart Guard', 'un 5KTL-L1 con batería, también', r);
+r = ofrece({ bat: true, tri: true }, [M1]); ok(r === '10KTL-M1, batería, Smart Guard' && M.CAT.sgt, 'un M1 trifásico con batería usa el plano trifásico', r);
+[['5KTL-L1', L1], ['10KTL-M1', M1], ['15K-MB0', MB0], ['30KTL-M3', M3]].forEach(([nom, v]) => TABLA.forEach(([, , ], n) => {
+  if (n === 8) return; const G = poner(n).map(i => ({ ...i })); inversores = [v, v]; const I = poner(n), N = I.filter(i => i.k === 'inv'), g = [G, I].map(Q => { const a = de(Q, 'inv', Q.filter(i => i.k === 'inv').length - 1), b = de(Q, 'tab') || de(Q, 'tfv', n === 1 ? 1 : 0); return b ? lado(a, b) : 0; });
+  const t = nom + ' en ' + TABLA[n][0], bat = de(I, 'bat'), corta = nom === '30KTL-M3' && bat;   // a un M3 le faltan cm para sus 60 bajo el inversor: tiene que avisar
+  ok(N.every(i => i.w === v.anchoCm && i.h === v.altoCm && i.d === v.profCm && i.n.endsWith(nom)), t + ': medidas y nombre');
+  ok(casi(g[0], g[1], 1e-6), '  misma distancia al tablero que en el plano', '→ ' + g);
+  ok(N.every(i => { const K = I.filter(k => k.par === i.id), a = K.find(k => k.c === 'cac'); return K.every(k => k.y > i.y + i.h + 10 && k.y < i.y + i.h + 15) && casi(K[0].x, i.x, 1e-6) && (!a || casi(a.x + 15, i.x + i.w, 1e-6)); }), '  las cajas siguen bajo el inversor');
+  ok(!bat || casi(alPiso(bat), 0, 1e-9) && casi(bat.x + bat.w / 2, N[0].x + N[0].w / 2, .1), '  batería en el piso y centrada');
+  const cf = M.conflictos(P.muro); ok(corta ? cf.length === 1 : !cf.length, corta ? '  avisa el espacio libre' : '  sin conflictos de holgura', cf.map(M.textoConflicto).join(' · '));
+  ok(M.cubicacion().every(q => q.l > 0 && Number.isFinite(q.l)), '  la canalización se puede medir'); inversores = [];
+}));
+{
+  inversores = [LC0]; poner(3); const id = de(P.muro.items, 'sg').id, tubo = P.muro.cond.length; ok(de(P.muro.items, 'inv').w === 42.5, 'LC0: queda como en el plano');
+  inversores = [L1]; M.actualizar(); let I = P.muro.items; ok(de(I, 'inv').w === 36.5 && casi(lado(de(I, 'inv'), de(I, 'tab')), 35) && de(I, 'sg').id === id && P.muro.cond.length === tubo, 'al cambiar el inversor del proyecto, el emplazamiento se rehace solo y conserva los ids');
+  inversores = [MAP]; marcas = { tri: true }; M.actualizar(); I = P.muro.items; ok(de(I, 'inv').w === 49 && de(I, 'sg').c === 'sgt' && casi(lado(de(I, 'tab'), de(I, 'sg')), 50), 'de monofásico a trifásico cambia también el SmartGuard', de(I, 'sg').c);
+  const t = de(I, 'tab'); t.x += 7; const x = t.x, sg = de(I, 'sg').x; inversores = [M1]; M.actualizar(); I = P.muro.items; const i = de(I, 'inv');
+  ok(de(I, 'tab').x === x && de(I, 'sg').x === sg && i.w === 52.5 && casi(I.find(k => k.c === 'cac').x + 15, i.x + i.w, 1e-6), 'si ya se movió algo, solo cambia el inversor y sus cajas'); inversores = []; marcas = {};
+}
 // ---------- Escala con una línea: el rectángulo es la foto completa y su borde de abajo no es el piso ----------
 {
   const m = muro([[0, 0], [1000, 0], [1000, 700], [0, 700]]); Object.assign(m, { modoEsc: 'linea', cw: 400, ch: 280 }); M.usar(3);

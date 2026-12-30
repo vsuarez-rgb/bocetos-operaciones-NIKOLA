@@ -7,7 +7,7 @@
 //   proyecto()     objeto con .muro (ver MURO_NUEVO)
 //   herramienta()  herramienta activa: { t: 'sel' | 'mcal' | 'mtodo' | 'mcan:<circuito>', … }
 //   img(id)        imagen o lienzo ya cargado, o undefined
-//   invSel()       inversores elegidos: [{ modelo, anchoCm, altoCm, cl? }]; cl = holgura de su ficha [izq, der, arriba, abajo]
+//   invSel()       inversores elegidos: [{ modelo, anchoCm, altoCm, profCm?, cl? }]; cl = holgura de su ficha [izq, der, arriba, abajo]
 //   placa(titulo, px) lienzo de la placa de datos del tablero FV (placa.js), o null
 //   colorEq(i)     color de un equipo en los planos, para verlo como dibujo (lay.dib)
 //   marcados()     ids elegidos en grupo (el editor los guarda junto con textos, cotas y líneas)
@@ -120,6 +120,22 @@ const PRE=[
  ['2 × MAP0, batería, Smart Guard',377,()=>{const u=unit('map0',35,30,{bat:1}),v=unit('map0',119,30,{}),b=torre('s1',30),t=mk('tg',203,30),s=mk('sgt',292.9,30),p=mk('bpc',57.5,105,{w:298.7}),m=mk('cac',177.7,200),q=mk('cac',257.3,200);cabBat(u,b);noAc(u,p);noAc(v,p);mc('int',at(u.dc,'b',.7),at(p,'l'));mc('int',at(v.dc,'b',.5),at(p,'t'));bpcTubes(p,t,s,[m,q])}],
  ['Esquina, muro del inversor',112.5,()=>{const u=unit('lc0',35,30,{ac:1,bat:1}),b=torre('s1',26.7);cabBat(u,b);mc('ac',at(u.ac,'r',.5),fr(112.5,u.ac.y+7.5))}],
  ['Esquina, muro del tablero',147,()=>{const t=mk('tg',0,30),s=mk('sgs',76.9,30),p=mk('bpc',0,85.1),m=mk('cac',51.5,200);bpcTubes(p,t,s,[m])}]];
+
+/* Pasa un emplazamiento recién puesto (I = sus equipos, en cm del plano) al inversor del proyecto: cambia el cuerpo y corre lo que va
+   al lado y abajo, para conservar las distancias del plano. Si la ficha del inversor pide más espacio que el plano, se agrega. Devuelve el ancho nuevo */
+function adapta(I,w,v){
+ const N=I.filter(i=>i.k==='inv').sort((a,b)=>a.x-b.x);if(!v?.anchoCm||!N.length)return w;N.forEach(i=>{i.elegido=true});if(N.every(i=>tipoDe(v)===i.c))return w;
+ const cl=v.cl||CAT[N[0].c].cl,mas=CAT[N[0].c].cl.map((q,j)=>Math.max(0,cl[j]-q)),O=N.map(i=>({x:i.x,y:i.y,w:i.w,h:i.h})),dw=v.anchoCm-O[0].w,dh=v.altoCm-O[0].h,Y0=new Map(I.map(i=>[i.id,i.y]));
+ const X=x=>O.reduce((s,o)=>s+(x>=o.x-.01?mas[0]:0)+dw*clamp((x-o.x)/o.w,0,1)+(x>=o.x+o.w-.01?mas[1]:0),x),bajo=j=>O.some(o=>O[j].y>=o.y+o.h);
+ I.forEach(i=>{if(i.k==='inv'||i.par||i.k==='bat')return;const x=X(i.x);if(i.k==='bpc')i.w=X(i.x+i.w)-x;i.x=x;if(i.y<190)i.y+=mas[2]+(i.k==='bpc'?dh:0)}); // bajo 190 cm van las cajas del medidor: no se mueven
+ N.forEach((i,j)=>{const x=X(O[j].x)-i.x,y=mas[2]+(bajo(j)?dh+Math.max(0,cl[2]-50,cl[3]-50):0);[i,...I.filter(k=>k.par===i.id)].forEach(k=>{k.x+=x;k.y+=y});cuerpo(i,v)}); // el segundo del triangular va 50 cm más abajo que el primero
+ I.filter(i=>i.k==='bat').forEach(b=>{b.x=Math.max(0,N[0].x+N[0].w/2-b.w/2)}); // centrada bajo el inversor y en el piso
+ S.cond.forEach(c=>[[c.a,c.b],[c.b,c.a]].forEach(([e,o])=>{if(e.x===undefined)return;e.x=X(e.x);if(e.y>0&&e.y<190&&o.i!==undefined)e.y+=it(o.i).y-Y0.get(o.i)}));
+ return X(w)}
+/* Medidas, fondo y holgura del inversor v. Sus cajas lo siguen: la DC al borde izquierdo y la AC al derecho */
+function cuerpo(i,v){
+ const dw=v.anchoCm-i.w,dh=v.altoCm-i.h,K=S.items.filter(k=>k.par===i.id&&k.k==='caja');
+ K.forEach(k=>{if(k.c==='cac')k.x+=dw;k.y+=dh});Object.assign(i,{w:v.anchoCm,h:v.altoCm,cl:[...(v.cl||CAT[i.c].cl)],...(v.profCm?{d:v.profCm}:{})})}
 
 /* ---------- Geometría: homografía + profundidad ---------- */
 const convex=q=>{let s=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(z<=50)return false;s+=z}return s>0};
@@ -465,17 +481,24 @@ const nuevo=()=>{const h=herramienta();if(!h.t.startsWith('mcan:'))return null;c
 const colorDe=n=>n.ty==='cab'?WIRE[n.cols[0]]:CIR[n.ty][1];
 const tipoDe=v=>v?.anchoCm===42.5?'lc0':v?.anchoCm===49?'map0':null;
 // Los inversores del muro llevan el modelo elegido en Equipos cuando el cuerpo es el mismo
-function nombrar(){S=proyecto().muro;const I=invSel();S.items.filter(i=>i.k==='inv'&&!i.modelo).forEach((i,j)=>{const v=I[j]||I[0];if(v?.anchoCm&&(i.elegido||tipoDe(v)===i.c))Object.assign(i,{n:v.modelo.replace('Huawei ','Inversor ')},i.elegido?{w:v.anchoCm,h:v.altoCm}:{})})}
+function nombrar(){S=proyecto().muro;const I=invSel();S.items.filter(i=>i.k==='inv'&&!i.modelo).forEach((i,j)=>{const v=I[j]||I[0];if(!v?.anchoCm||!i.elegido&&tipoDe(v)!==i.c)return;i.n=v.modelo.replace('Huawei ','Inversor ');if(i.elegido&&(Math.abs(i.w-v.anchoCm)>.1||Math.abs(i.h-v.altoCm)>.1))cuerpo(i,v)})}
+/* Cambió el inversor del proyecto. Si el emplazamiento sigue tal como se puso, se arma de nuevo con el inversor nuevo; si ya se le movió algo, solo cambia el inversor en su lugar */
+const firma=()=>{const t=JSON.stringify([S.items,S.cond.map(c=>({...c,mat:0}))]);let h=0;for(let i=0;i<t.length;i++)h=h*31+t.charCodeAt(i)|0;return h};
+const PAR_FASE={lc0:{5:3,6:4},map0:{3:5,4:6}}; // el mismo emplazamiento con el SmartGuard de la otra fase
+function actualizar(){S=proyecto().muro;const e=S.empl;if(e&&e.f===firma()&&prep()){const id=S.id;S.id=e.id;usar(PAR_FASE[base()]?.[e.n]??e.n);S.id=Math.max(S.id,id)}else nombrar()}
+/* De qué plano parte el inversor del proyecto: por su cuerpo o, si es otra familia, por la fase */
+const base=()=>tipoDe(invSel()[0])||(tiene('tri')?'map0':'lc0');
 function usar(n){
- if(!prep())return;const[,w,fn]=PRE[n];S.items=S.items.filter(i=>i.k==='zona');S.cond=[];const z=new Set(S.items.map(i=>i.id));fn();
+ if(!prep())return;const[,w0,fn]=PRE[n],id0=S.id;S.items=S.items.filter(i=>i.k==='zona');S.cond=[];const z=new Set(S.items.map(i=>i.id));fn();const w=adapta(S.items.filter(i=>!z.has(i.id)),w0,invSel()[0]);
  const ar=aristaDe(S),L=ar===null?0:corte(S.items.filter(i=>!z.has(i.id)),w),full=S.modoEsc!=='linea'&&S.ch>=190&&S.ch<=320&&(S.cw>=120||ar!==null),c=full?[S.cw/2,0]:unP(photo.width/2,photo.height/2),dx=ar===null?c[0]-w/2:ar-L,piso=pisoDe(S),dy=piso!==null?piso-PISO:full?S.ch-PISO:c[1]-100;
  S.items.forEach(i=>{if(!z.has(i.id)){i.x+=dx;i.y+=dy}});
  S.cond.forEach(k=>[k.a,k.b].forEach(e=>{if(e.x!==undefined){e.x+=dx;e.y+=dy;if(full&&Math.abs(e.y-dy)<.1)e.y=0}}));
  sel=null;nombrar();if(ar!==null){encajarTodo();const[a,b]=S.L.lado==='izq'?[S.L.cw,S.cw]:[S.cw,S.L.cw];if(L>a+.5||w-L>b+.5)aviso(`Este emplazamiento usa ${f1(L)} cm a la izquierda de la esquina y ${f1(w-L)} cm a la derecha; los muros miden ${f1(a)} y ${f1(b)} cm.`,true)}
- else if(w>S.cw&&full)aviso(`Este emplazamiento usa ${f1(w)} cm y el rectángulo mide ${f1(S.cw)} cm.`,true)}
+ else if(w>S.cw&&full)aviso(`Este emplazamiento usa ${f1(w)} cm y el rectángulo mide ${f1(S.cw)} cm.`,true);
+ S.empl={n,id:id0,f:firma()}}
 /* Por dónde se dobla un emplazamiento en la L: antes del tablero, como en los planos en esquina; si no hay, entre dos equipos */
 function corte(I,w){const t=I.find(i=>i.k==='tab');if(t)return t.x;const J=I.filter(i=>i.k!=='bpc'),x=J.map(i=>i.x).filter(v=>v>1&&!J.some(i=>i.x<v-.1&&i.x+i.w>v+.1)&&J.some(i=>i.x<v));return x.sort((a,b)=>Math.abs(a-w/2)-Math.abs(b-w/2))[0]??w}
-function agregar(c,q,o={}){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,elegido:true,...(v.cl?{cl:[...v.cl]}:{})})}else i=mk(c,0,0,o);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;if(i.k==='bat'&&pisoDe(S)!==null)i.y=pisoDe(S)-i.h;encaja(i);sel=i.id;return i}
+function agregar(c,q,o={}){if(!prep())return;const p=unP(q.x,q.y);let i;if(c==='elegido'){const v=invSel()[0],k=tipoDe(v)||'map0';i=mk(k,0,0,{n:v.modelo.replace('Huawei ','Inversor '),w:v.anchoCm,h:v.altoCm,...(v.profCm?{d:v.profCm}:{}),elegido:true,...(v.cl?{cl:[...v.cl]}:{})})}else i=mk(c,0,0,o);i.x=p[0]-i.w/2;i.y=p[1]-i.h/2;if(i.k==='bat'&&pisoDe(S)!==null)i.y=pisoDe(S)-i.h;encaja(i);sel=i.id;return i}
 // Caja DC, caja AC y sus cables, a la misma distancia que en los planos. false si el inversor ya tiene cajas
 function conCajas(id){S=proyecto().muro;const i=it(id);if(i?.k!=='inv'||kids(i).some(k=>k.k==='caja'))return false;cajas(i,{ac:1,bat:tiene('bat'),sinTubos:true});return true}
 /* Extremos de un cable a la vista: sale por abajo de un equipo y entra por arriba del otro, o por los lados si están a la misma altura */
@@ -622,11 +645,11 @@ function rutas(){S=proyecto().muro;return S.cond.filter(c=>c.ty!=='cab').map(c=>
 function tender(ty,pts,o={}){S=proyecto().muro;const a=ancla(pts[0]);let b=ancla(pts[pts.length-1]);if(a.i!==undefined&&a.i===b.i)b=fr(...pts[pts.length-1]);const c=mc(ty,a,b,o),r=route(c);
  if(r?.mid===1&&pts.length===4){const j=Math.abs(r.pts[1][0]-r.pts[0][0])<.01?1:0;c.m=pts[1][j]-r.pts[1][j]}
  return{c,pts:route(c)?.pts||[]}}
-let minis=null;
+let minis=null,minisDe='';
 function emplazamientos(){ // miniaturas de los planos y si corresponden a los equipos elegidos
- if(!minis){const S0=S;minis=PRE.map(([n,w,fn])=>{S={items:[],cond:[],id:1};fn();const m=Math.max(w,170),r=S.cond.filter(c=>c.ty!=='cab').map(c=>`<polyline points="${route(c).pts.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ')}" fill="none" stroke="${CIR[c.ty][1]}" stroke-width="3"/>`).join('')+S.items.map(i=>`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" rx="${i.k==='inv'||i.k==='sg'?7:1}" class="${i.k==='bpc'||i.k==='caja'?'c':'e'}"/>`).join('');
-   const I=S.items.filter(i=>i.k==='inv');return{n,w,nInv:I.length,c:I[0]?.c,bat:S.items.some(i=>i.k==='bat'),svg:`<svg viewBox="${(w-m)/2} 0 ${m} 232" aria-hidden="true">${r}</svg>`}});S=S0}
- const I=invSel(),c=I.length?tipoDe(I[0])||'otro':COND.tri.de()===undefined?null:tiene('tri')?'map0':'lc0',n=I.length>1||tiene('dos')?2:1;return minis.map((m,i)=>({...m,i,va:i===8?tiene('esq'):(i===7)===tiene('esq')&&m.nInv===(i===7?1:n)&&m.bat===tiene('bat')&&(!c||m.c===c)})).sort((a,b)=>b.va-a.va||a.i-b.i)}
+ const v=invSel()[0],cl=JSON.stringify([v,v&&base()]);if(!minis||minisDe!==cl){minisDe=cl;const S0=S,corto=v?.anchoCm&&v.modelo.replace(/^Huawei (SUN2000-)?/,'');minis=PRE.map(([n0,w0,fn])=>{S={items:[],cond:[],id:1};fn();const c0=S.items.find(i=>i.k==='inv')?.c,w=adapta(S.items,w0,v),n=corto?n0.replace(/LC0|MAP0/,corto)+(c0&&c0!==base()&&/Smart/.test(n0)?c0==='lc0'?' monofásico':' trifásico':''):n0,m=Math.max(w,170),r=S.cond.filter(c=>c.ty!=='cab').map(c=>`<polyline points="${route(c).pts.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ')}" fill="none" stroke="${CIR[c.ty][1]}" stroke-width="3"/>`).join('')+S.items.map(i=>`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" rx="${i.k==='inv'||i.k==='sg'?7:1}" class="${i.k==='bpc'||i.k==='caja'?'c':'e'}"/>`).join('');
+   const I=S.items.filter(i=>i.k==='inv');return{n,w,nInv:I.length,c:c0,bat:S.items.some(i=>i.k==='bat'),svg:`<svg viewBox="${(w-m)/2} 0 ${m} 232" aria-hidden="true">${r}</svg>`}});S=S0}
+ const I=invSel(),c=I.length?base():COND.tri.de()===undefined?null:tiene('tri')?'map0':'lc0',n=I.length>1||tiene('dos')?2:1;return minis.map((m,i)=>({...m,i,va:i===8?tiene('esq'):(i===7)===tiene('esq')&&m.nInv===(i===7?1:n)&&m.bat===tiene('bat')&&(!c||m.c===c)})).sort((a,b)=>b.va-a.va||a.i-b.i)}
 const elegido=()=>{S=proyecto().muro;return{i:it(sel),c:S.cond.find(c=>c.id===sel)}};
 const conflictos=m=>{S=m;return conflicts()};
 const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
@@ -634,5 +657,5 @@ const esquinas=(w,h)=>[[w*.2,h*.2],[w*.8,h*.2],[w*.8,h*.8],[w*.2,h*.8]];
 function enderezar(src,q,i){const M=Math.min(1100,Math.max(src.width,src.height)),k=M/Math.max(i.w,i.h),w=Math.round(i.w*k),h=Math.round(i.h*k),hm=homog([[0,0],[w,0],[w,h],[0,h]],q),sd=src.getContext('2d').getImageData(0,0,src.width,src.height),a=sd.data,W=src.width,o=document.createElement('canvas');o.width=w;o.height=h;const x=o.getContext('2d'),im=x.createImageData(w,h),d=im.data;
  for(let Y=0,n=0;Y<h;Y++)for(let X=0;X<w;X++,n+=4){const s=ap(hm,X+.5,Y+.5),u=clamp(s[0]-.5,0,W-1.001),v=clamp(s[1]-.5,0,src.height-1.001),ix=u|0,iy=v|0,fx=u-ix,fy=v-iy,j=(iy*W+ix)*4,r=iy<src.height-1?W*4:0,t=ix<W-1?4:0;for(let c=0;c<4;c++)d[n+c]=(a[j+c]*(1-fx)+a[j+t+c]*fx)*(1-fy)+(a[j+r+c]*(1-fx)+a[j+r+t+c]*fx)*fy}
  x.putImageData(im,0,0);return{c:o,al:hasA(o)}}
-return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,circuito,uniones,hay,ejeTubo,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,quitar,en:en1,contornos,moverVarios,acomoda,copiar,pegar,elegir,duplicar,modulos,mover,nombrar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{viaje=null;sel=null;drag=null;guides=[]}};
+return{CAT,CIR,MAIN,f1,radOf,convex,esquinasOk,encajarTodo,ancho,doblar,simple,circuito,uniones,hay,ejeTubo,nEsquinas,trazando,terminar,previa,usar,agregar,borrar,quitar,en:en1,contornos,moverVarios,acomoda,copiar,pegar,elegir,duplicar,modulos,mover,nombrar,actualizar,agarra,arrastra,suelta,toca,dibujar,imagen,cubicacion,frentes,rutas,colas,conCajas,tender,emplazamientos,elegido,conflictos,textoConflicto,esquinas,enderezar,tipoDe,tieneAlfa:hasA,limpiar:()=>{viaje=null;sel=null;drag=null;guides=[]}};
 }

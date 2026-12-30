@@ -36,7 +36,7 @@ export function crearVistaMuro(c) {
   const H = { get t() { const t = HERR_MURO.test(E().tool) ? E().tool : 'sel'; if (t !== H._t) { H._t = t; delete H.a; delete H.p; delete H.q; } return t; }, set t(v) { E().tool = H._t = v; } };
   const tri = () => /^t/i.test(inversorDe(p()).fase || '') || inversorDe(p()).fases === 3;
   const tiene = k => k === 'bat' ? topologia(E().proyecto).bat : k === 'dos' ? (p().cantInv || 1) > 1 : k === 'tri' ? tri() : k === 'esq' ? !!p().muro?.esq : false;
-  const invSel = () => { const v = inversorDe(p()); return Array(Math.max(1, p().cantInv || 1)).fill({ modelo: 'Huawei ' + v.modelo, anchoCm: v.ancho / 10 || 0, altoCm: v.alto / 10 || 0, cl: holgura(v.libre) }); };
+  const invSel = () => { const v = inversorDe(p()); return Array(Math.max(1, p().cantInv || 1)).fill({ modelo: 'Huawei ' + v.modelo, anchoCm: v.ancho / 10 || 0, altoCm: v.alto / 10 || 0, profCm: v.prof / 10 || 0, cl: holgura(v.libre) }); };
   const marcados = () => E()?.sel?.t === 'multi' ? E().sel.items.filter(x => x.t === 'muro').map(x => x.id) : [];
   const M = crearMuro({ marcados, colorEq,
     proyecto: p, herramienta: () => H, invSel, tiene, placa: (t, px) => lienzoPlaca(datosPlaca(p()), t, px), COND: { tri: { de: tri } }, aviso: t => toast(t),
@@ -282,7 +282,9 @@ export function crearVistaMuro(c) {
   }
   function panel() {
     const P = p(), m = asegurarMuro(P); if (!m) return sinFoto();
-    const clv = [P.inversor, P.cantInv || 1].join(); if (m.inv !== clv) { m.inv = clv; M.nombrar(); }
+    const clv = [P.inversor, P.cantInv || 1].join(); const otro = m.inv && m.inv.split(',')[0] !== P.inversor;
+    if (m.inv !== clv && otro && m.empl && !imgDe(P.img)) cargarImg(P.img).then(() => { if (E() && p() === P) c.panel(); }, () => {});   // rehacer el emplazamiento necesita la foto
+    else if (m.inv !== clv) { m.inv = clv; otro ? M.actualizar() : M.nombrar(); if (otro) requestAnimationFrame(() => { if (E()) c.dibujarTodo(); }); }
     const ok = m.cal, lin = m.modoEsc === 'linea', v = invSel()[0], cf = M.conflictos(m), B = M.cubicacion(), t = H.t;
     // los equipos y la canalización se eligen en la barra de arriba (herramientas())
     const E0 = M.emplazamientos(), va = E0.filter(e => e.va).length, L = va && !verTodos ? E0.filter(e => e.va) : E0;
@@ -291,7 +293,7 @@ export function crearVistaMuro(c) {
         ${m.L ? mut('Dos muros en L: el emplazamiento se dobla en la esquina, con el tablero en el muro de la derecha.') : `<label class="chk"><input type="checkbox" data-campo="muro:esq" ${m.esq ? 'checked' : ''}> Equipos en esquina, en dos muros (una hoja por muro)</label>
         ${lin ? '' : mut('Si los dos muros salen en la misma foto, elige «L» en el paso Escala.')}`}
         ${!ok ? mut('Primero define la escala, en el paso Escala.') : mut(va ? 'Elige cómo van los equipos. Reemplaza lo que haya en el muro, menos las zonas a evitar.' : 'Ningún emplazamiento tipo reúne todas las condiciones. Elige el más parecido y ajústalo.')}
-        ${!M.tipoDe(v) ? aviso(`Los emplazamientos son para LC0 y MAP0. Para el ${esc(inversorDe(P).modelo)} usa «Inversor del proyecto» en el botón Equipo de la barra de arriba.`) : ''}
+        ${v.anchoCm ? mut(`Van con el inversor del proyecto: ${esc(inversorDe(P).modelo)}, de ${n1(v.anchoCm)} × ${n1(v.altoCm)} cm.${v.cl ? '' : ' Su ficha no trae espacio libre: se usan las distancias de los planos de Ops (35 cm a los lados, 30 arriba y 40 abajo).'}`) : ''}
         <div class="muro-empl">${L.map(e => `<button type="button" data-act="muro-empl" data-n="${e.i}" class="${e.va ? 'va' : ''}" ${ok ? '' : 'disabled'}>${e.svg}<span>${esc(e.n)}</span></button>`).join('')}</div>
         ${va && va < E0.length ? btn('ver', verTodos ? 'Ver solo los que calzan' : `Ver los ${E0.length} emplazamientos`) : ''}`)
       + (cf.length ? caja('Holguras', cf.map(x => aviso(esc(M.textoConflicto(x)) + '.')).join('')) : '')
