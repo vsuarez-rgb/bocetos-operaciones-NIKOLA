@@ -73,7 +73,7 @@ function texto(g, txt, x, y, { size = 12, color = '#fff', halo = null, align = '
   g.textAlign = align; g.textBaseline = base;
   // varios renglones (Shift + Enter): hacia abajo; los apoyados por abajo, hacia arriba; los centrados, a ambos lados
   const ls = String(txt).split('\n');
-  if (ls.length > 1) { const y0 = y - subeTexto(ls.length, base) * size; ls.forEach((l, i) => texto(g, l, x, y0 + i * size * ALTO_RENGLON, { size, color, halo, align, base, bold, italic, font, peso, nota })); return; }
+  if (ls.length > 1) { const y0 = y - subeTexto(ls.length, base) * size; ls.forEach((l, i) => texto(g, l, x, y0 + i * size * ALTO_RENGLON, { size, color, halo, align, base, bold, italic, font, peso })); return; }
   // letra fina: borde delgado y nítido en los planos (~5 % del alto a cada lado)
   if (halo && LETRA === 'fina') { g.lineWidth = PLOT ? Math.max(1, size * .1) : Math.max(1.5, size / 7); g.strokeStyle = halo; g.lineJoin = 'round'; g.strokeText(txt, x, y); }
   // letra de AutoCAD: sin borde en los planos (como sus planos); en la pantalla del editor, un borde tenue para leerla sobre la foto
