@@ -133,6 +133,7 @@ export const CAPAS = [
   { id: 'rieles', n: 'RIELES', c: NARANJO },
   { id: 'strings', n: 'STRINGS', c: '#00E5FF' },
   { id: 'canal', n: 'CANALIZACION', c: '#3D6BFF' },
+  { id: 'medidas', n: 'MEDIR CANALIZACION', c: '#C3CCD3' },
   { id: 'equipos', n: 'EQUIPOS', c: '#FF3DFF' },
   { id: 'figuras', n: 'FIGURAS', c: '#FFD21F' },
   { id: 'cotas', n: 'COTAS', c: '#FFFFFF' },

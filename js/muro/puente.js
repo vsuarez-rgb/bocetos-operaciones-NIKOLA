@@ -62,6 +62,8 @@ export function puntosMuro(p, id) {
   if (i) return [[i.x, i.y], [i.x + i.w, i.y], [i.x + i.w, i.y + i.h], [i.x, i.y + i.h]].map(a);
   return (con(p, () => [...M.rutas(), ...M.colas()]).find(r => 'm' + r.c.id === id)?.pts || []).map(a);
 }
+/* Tubos del muro en px de la foto, para medir la canalización (medidas.js) */
+export const tubosMuro = p => { if (!tieneMuro(p) || !p.muro.cal) return []; asegurarMuro(p); return con(p, M.rutas).map(r => ({ id: 'm' + r.c.id, pts: puntosMuro(p, 'm' + r.c.id), tipo: r.c.mat || 'emt', dia: +r.c.dia })); };
 /* Todo lo que ocupa el muro en la foto, para encuadrar la vista del informe o la lámina */
 export function extensionMuro(p) {
   if (!tieneMuro(p) || !p.muro.cal) return [];

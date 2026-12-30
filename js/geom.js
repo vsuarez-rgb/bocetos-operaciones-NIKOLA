@@ -6,7 +6,7 @@
    ========================================================================== */
 import { PANELES, INVERSORES, ZONAS, GAP_FILA, GAP_COL, SOL_MIN, T_MIN, CANAL, EQUIPOS, OTROS_EMAT, modeloPorId } from './catalogo.js';
 import { dist, rotP, centroid, polyArea, pointInPoly, convexOverlap, distSeg, lerp, polyLen } from './util.js';
-import { muroAFoto, inv3, ap } from './muro/motor.js';
+import { muroAFoto, inv3, ap, proyMuro } from './muro/motor.js';
 import { seccionFicha } from './fuente-datos.js';
 
 export const escala = p => p.ref && p.ref.mm ? p.ref.mm / dist(p.ref.a, p.ref.b) : null;          // mm por px
@@ -14,6 +14,7 @@ export const escala = p => p.ref && p.ref.mm ? p.ref.mm / dist(p.ref.a, p.ref.b)
    se mide sobre el muro, corrigiendo la perspectiva; en las demás hojas, con la línea de referencia. */
 export function largoReal(p, a, b) {
   const m = p.muro;
+  if (m?.cal && m.L) { const h = proyMuro(m); if (!h) return null; const A = h.aMuro(...a), B = h.aMuro(...b), L = Math.hypot(A[0] - B[0], A[1] - B[1]) * 10; return Number.isFinite(L) ? L : null; }   // dos muros: se mide siguiendo la esquina
   if (m?.cal && m.quad && m.modoEsc !== 'linea') { const h = muroAFoto(m), i = h && inv3(h);
     if (i) { const A = ap(i, ...a), B = ap(i, ...b), L = Math.hypot(A[0] - B[0], A[1] - B[1]) * 10; return A[2] * B[2] > 0 && Number.isFinite(L) ? L : null; } }
   const s = escala(p); return s ? dist(a, b) * s : null;
